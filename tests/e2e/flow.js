@@ -2,7 +2,7 @@
 // setup or sign-in, sample data, waiting for the processing, then every main page and every tab of every document, desktop or phone.
 // Fails on a page that does not answer 200, on a script error in the console and when the sample documents are not what they should be.
 //   cd tests/e2e && npm install && node flow.js http://localhost:2308            (SHOTS=<folder> keeps screenshots, MOBILE=1 for 390 px)
-// The administrator is admin@example.com / Start-12345-Mesh (created on a fresh stack).
+// The administrator is admin@example.com / Start12345 (created on a fresh stack; the test account of every Mat app).
 const { chromium } = require('playwright-core');
 const fs = require('fs');
 
@@ -10,7 +10,7 @@ const base = process.argv[2] || 'http://localhost:2308';
 const shots = process.env.SHOTS;
 const mobile = process.env.MOBILE === '1';
 const email = 'admin@example.com';
-const password = 'Start-12345-Mesh';
+const password = 'Start12345';
 
 function fail(message) {
   console.error('FAIL ' + message);
