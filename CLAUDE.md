@@ -71,6 +71,7 @@ The NAS tests need Samba on 445 (`INVOICEMESH_TEST_SMB`, the CI starts one). On 
 ## UI conventions
 
 - MatUi only, flat look; app classes `im-*` in `app.css`; no inline styles or scripts (CSP `default-src 'self'`): data becomes a custom property in `app.js`
+- The look is `airy` (`data-look="airy"` on `<html>` in every layout, MatDesign rule COLOR-12).
   (`data-bar`). Icons from the sprite (`Ui.Icon`; own icons and the logo glyph in `ui/im-icons.svg`).
 - Lists: toolbar above (search, filter, sort), table, pager directly below, actions below on the left. CRUD = list + separate edit page. Buttons in one row from
   positive to negative, delete spaced apart (`im-buttons`). Dependent fields with `show-if` (also on `im-card`). Several controls of one kind per page: ids derive from the control id.
