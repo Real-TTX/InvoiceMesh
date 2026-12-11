@@ -1,18 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="InvoiceMesh">
-  <title>InvoiceMesh</title>
-  <!-- The tile in the blue of the app; a white page with a folded corner in baby blue; on the page a mesh of four nodes: many formats, one model. Flat, no gradient. -->
-  <rect width="64" height="64" rx="14" fill="#1a73c8"/>
-  <path d="M19.5 9h18.5l10 10v33.5a2.5 2.5 0 0 1-2.5 2.5h-26a2.5 2.5 0 0 1-2.5-2.5v-41A2.5 2.5 0 0 1 19.5 9z" fill="#ffffff"/>
-  <path d="M38 9v8a2 2 0 0 0 2 2h8z" fill="#9fd0ff"/>
-  <g stroke="#1a73c8" stroke-width="2.4" stroke-linecap="round" fill="none">
-    <line x1="25" y1="28" x2="40" y2="33"/>
-    <line x1="25" y1="28" x2="26" y2="45"/>
-    <line x1="40" y1="33" x2="26" y2="45"/>
-    <line x1="40" y1="33" x2="39" y2="46"/>
-    <line x1="26" y1="45" x2="39" y2="46"/>
-  </g>
-  <circle cx="25" cy="28" r="3.6" fill="#0d4f94"/>
-  <circle cx="40" cy="33" r="3.6" fill="#1a73c8"/>
-  <circle cx="26" cy="45" r="3.6" fill="#1a73c8"/>
-  <circle cx="39" cy="46" r="3.6" fill="#0d4f94"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- InvoiceMesh: eine Rechnung mit Eselsohr, darauf ein Netz aus vier verbundenen Knoten: viele Formate, ein Modell. Icon system (Matthix.Apps proposals/icon-system): main colour #1A73C8. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0.55" y2="1">
+      <stop offset="0" stop-color="#45A2EE"/>
+      <stop offset="1" stop-color="#0E61AE"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E6F1FF"/>
+    </linearGradient>
+    <filter id="lift" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#02274C" flood-opacity="0.4"/>
+    </filter>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#tile)"/>
+  <path d="M70 62Q70 52 80 52H146L186 92V196Q186 206 176 206H80Q70 206 70 196Z" fill="url(#paper)" filter="url(#lift)"/>
+  <path d="M146 52V82Q146 92 156 92H186Z" fill="#034D8E" fill-opacity="0.22"/>
+  <rect x="88" y="72" width="38" height="10" rx="5" fill="#034D8E" fill-opacity="0.22"/>
+  <path d="M98 114L158 130L104 176L154 180L158 130M98 114L104 176" fill="none" stroke="#034D8E" stroke-opacity="0.4" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="98" cy="114" r="11" fill="#034D8E"/>
+  <circle cx="158" cy="130" r="11" fill="#034D8E" fill-opacity="0.72"/>
+  <circle cx="104" cy="176" r="11" fill="#034D8E" fill-opacity="0.72"/>
+  <circle cx="154" cy="180" r="11" fill="#034D8E"/>
 </svg>
