@@ -103,7 +103,7 @@ public sealed class DatabaseConfig
 
 public sealed class ServerConfig
 {
-    /// <summary>The address people use, for the links that are handed on ("https://rechnungen.example.de"). Empty: taken from the request.</summary>
+    /// <summary>The address people use, for the links that are handed on ("https://rechnungen.example.com"). Empty: taken from the request.</summary>
     public string PublicUrl { get; set; } = "";
 
     /// <summary>"Europe/Berlin": the time zone of the installation, for dates and schedules.</summary>

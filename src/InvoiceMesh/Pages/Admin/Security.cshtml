@@ -24,7 +24,7 @@
         <im-tab id="address" title="Adresse" icon="globe">
             <im-card>
                 <div class="mat-form__grid">
-                    <im-input for="Input.PublicUrl" label="Öffentliche Adresse" type="url" full="true" hint="@(Model.UrlFromEnvironment ? "Wird gerade von der Umgebungsvariable INVOICEMESH__Server__PublicUrl bestimmt." : $"Steht in den Links, die du weitergibst, zum Beispiel https://projekte.example.de. Leer: die Adresse der Anfrage (jetzt {Model.CurrentBase}).")" />
+                    <im-input for="Input.PublicUrl" label="Öffentliche Adresse" type="url" full="true" hint="@(Model.UrlFromEnvironment ? "Wird gerade von der Umgebungsvariable INVOICEMESH__Server__PublicUrl bestimmt." : $"Steht in den Links, die du weitergibst, zum Beispiel https://projekte.example.org. Leer: die Adresse der Anfrage (jetzt {Model.CurrentBase}).")" />
                     <im-switch for="Input.ForceSecureCookie" label="Cookie immer als „Secure“ markieren (wenn die Seite über HTTPS erreichbar ist)" full="true" />
                 </div>
             </im-card>
