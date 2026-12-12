@@ -1,7 +1,7 @@
 Müller Bürobedarf GmbH
 Lindenallee 7
 80331 München
-Tel.: +49 89 555 1234   E-Mail: buchhaltung@mueller-buero.de
+Tel.: +49 89 555 1234   E-Mail: buchhaltung@mueller-buero.example.com
 
 Rechnungsempfänger
 Hansen & Söhne KG
