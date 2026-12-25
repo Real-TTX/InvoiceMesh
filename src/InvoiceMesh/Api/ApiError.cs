@@ -22,6 +22,9 @@ public static class ApiError
     /// <summary>It cannot be made from this document.</summary>
     public const string NotPossible = "not_possible";
 
+    /// <summary>The file is stored somewhere that does not answer (a NAS that is off): the request was fine and may be sent again.</summary>
+    public const string StorageUnavailable = "storage_unavailable";
+
     /// <summary>The application failed: the request was fine and may be sent again.</summary>
     public const string Internal = "internal_error";
 }

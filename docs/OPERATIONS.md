@@ -159,6 +159,7 @@ Every call sends the key as `Authorization: Bearer im_…` or `X-Api-Key: im_…
 | 413 | `too_large` | larger than the limit of a request |
 | 422 | `nothing_taken` | none of the files could be taken, `problems` says why |
 | 500 | `internal_error` | the application failed; send it again later |
+| 503 | `storage_unavailable` | the file store (a NAS) does not answer; ask again later |
 
 The description for programs is at `/api/v1/openapi.json` (OpenAPI 3, no key needed), the short one for people at *Einstellungen › API › Anleitung*. A typical client posts the file, keeps the `id`, polls `GET /invoices/{id}` until `processingStatus` is `processed` or `failed`,
 then fetches what it needs.

@@ -71,8 +71,8 @@ public sealed class ValidationReport
         CheckScope.En16931 => "EN 16931",
         CheckScope.XRechnung => "XRechnung",
         CheckScope.Peppol => "Peppol BIS",
-        CheckScope.Schema => "Zielschema",
-        CheckScope.Mapping => "Mapping",
+        CheckScope.Schema => "Meine Felder",
+        CheckScope.Mapping => "Quellen",
         _ => "Plausibilität",
     };
 }

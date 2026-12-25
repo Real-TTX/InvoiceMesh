@@ -64,13 +64,19 @@ public sealed class ApiTests : IClassFixture<AppFixture>
     }
 
     [DatabaseFact]
-    public async Task An_error_of_the_application_is_a_500_in_JSON_and_not_an_empty_400()
+    public async Task An_error_of_the_application_is_a_500_in_JSON_and_a_file_that_is_not_in_the_store_a_503()
     {
         using var client = await ClientAsync();
         var (doc, original) = await _app.CreateDocumentAsync("API-500");
         await _app.WithScopeAsync(async sp => await sp.GetRequiredService<FileStoreService>().DeleteAsync(await sp.GetRequiredService<ImDbContext>().StoredFile.FirstAsync(f => f.Id == original.Id)));
 
         var (status, code, message) = await FailureAsync(await client.GetAsync($"/api/v1/invoices/{doc.Id}/original"));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, status);
+        Assert.Equal("storage_unavailable", code);
+        Assert.Contains("liegt nicht an deiner Anfrage", message, StringComparison.Ordinal);
+
+        await _app.WithScopeAsync(async sp => await sp.GetRequiredService<ImDbContext>().InvoiceExtraction.Where(e => e.InvoiceId == doc.Id).ExecuteUpdateAsync(s => s.SetProperty(e => e.SemanticJson, "5")));
+        (status, code, message) = await FailureAsync(await client.GetAsync($"/api/v1/invoices/{doc.Id}/extracted"));
         Assert.Equal(HttpStatusCode.InternalServerError, status);
         Assert.Equal("internal_error", code);
         Assert.Contains("liegt nicht an deiner Anfrage", message, StringComparison.Ordinal);

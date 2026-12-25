@@ -79,7 +79,7 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
         Assert.Contains("Zu erledigen", start);
         Assert.Contains("Notizen.docx", start);
         Assert.Contains("Dieses Dateiformat wird nicht unterstützt", start);
-        Assert.Contains("In der Rechnung steht 1.234,50, gerechnet sind es 1.243,50", start);
+        Assert.Contains("Gesamtbetrag mit USt: In der Rechnung steht 1.234,50, gerechnet sind es 1.243,50", start);
     }
 
     [DatabaseFact]

@@ -90,7 +90,7 @@ public static class InvoiceApi
         catch (Exception ex) when (!http.Response.HasStarted && !http.RequestAborted.IsCancellationRequested)
         {
             var bad = ex as BadHttpRequestException;
-            if (bad is null)
+            if (bad is null && ex is not StorageException)
             {
                 http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(InvoiceApi)).LogError(ex, "{Method} {Path} failed ({Trace}).", http.Request.Method, http.Request.Path, http.TraceIdentifier);
             }
@@ -98,6 +98,7 @@ public static class InvoiceApi
             http.Response.Clear();
             await (bad switch
             {
+                null when ex is StorageException => NoStorage(),
                 null => Error(500, ApiError.Internal, $"Das hat nicht geklappt, es liegt nicht an deiner Anfrage. Versuche es später noch einmal. Im Protokoll steht der Fehler unter {http.TraceIdentifier}."),
                 { StatusCode: 413 } => TooLarge(),
                 _ => Error(bad.StatusCode, ApiError.BadRequest, "Die Anfrage ist unvollständig oder hat das falsche Format."),
@@ -108,11 +109,13 @@ public static class InvoiceApi
         if (!http.Response.HasStarted && http.Response.StatusCode >= 400 && http.Response.ContentType is null)
         {
             var status = http.Response.StatusCode;
-            await (status == 413 ? TooLarge() : Error(status, status == 404 ? ApiError.NotFound : ApiError.BadRequest, "Die Anfrage ist unvollständig oder hat das falsche Format.")).ExecuteAsync(http);
+            await (status == 413 ? TooLarge() : status == 503 ? NoStorage() : Error(status, status == 404 ? ApiError.NotFound : ApiError.BadRequest, "Die Anfrage ist unvollständig oder hat das falsche Format.")).ExecuteAsync(http);
         }
     }));
 
     private static IResult TooLarge() => Error(413, ApiError.TooLarge, $"Die Anfrage ist größer als {MaxRequestMb} MB. Sende die Dateien einzeln.");
+
+    private static IResult NoStorage() => Error(503, ApiError.StorageUnavailable, "Die Datei ist gerade nicht erreichbar, es liegt nicht an deiner Anfrage. Versuche es später noch einmal.");
 
     private static ApiKey Key(HttpContext http) => (ApiKey)http.Items[KeyItem]!;
 

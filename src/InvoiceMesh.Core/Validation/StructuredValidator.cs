@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 using InvoiceMesh.Core.Extraction;
 using InvoiceMesh.Core.Formats;
@@ -115,7 +116,7 @@ public static class StructuredValidator
     {
         var places = new Places(model);
         var ownById = own.Where(f => f.Scope != CheckScope.Plausibility).ToLookup(f => f.RuleId, StringComparer.Ordinal);
-        foreach (var rule in official.GroupBy(f => f.RuleId))
+        foreach (var rule in official.GroupBy(f => f.RuleId).OrderBy(g => SumOrder(g.Key)))
         {
             var said = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var isFailure = rule.All(f => f.Failure is not null);
@@ -142,6 +143,9 @@ public static class StructuredValidator
             }
         }
     }
+
+    /// <summary>The sums in the order they are calculated in, after everything else: a wrong net makes the total wrong and the total the amount due, and the first one is the one to look at.</summary>
+    private static int SumOrder(string rule) => rule.StartsWith("BR-CO-1", StringComparison.Ordinal) && int.TryParse(rule.AsSpan(6), CultureInfo.InvariantCulture, out var number) ? number : 0;
 
     /// <summary>"Position 2: " for a key inside of an item, nothing for a term of the document.</summary>
     public static string Prefix(string? key)
