@@ -1,0 +1,20 @@
+@model InvoiceMesh.Pages.Schemas.SchemaPage
+@* The draft: that there is one, and the way to put it in force or to throw it away. *@
+@if (Model.Work.HasDraft)
+{
+    var changes = Model.Work.Changes().Count;
+    <div class="mat-alert mat-alert--info im-draft">
+        @Ui.Icon("edit")
+        <div class="mat-alert__body">
+            <strong>@(Model.Work.Active is null ? "Noch nicht aktiv." : changes == 1 ? "Entwurf mit einer Änderung." : $"Entwurf mit {changes} Änderungen.")</strong>
+            @(Model.Work.Active is null ? "Aktiviere die Felder, damit Rechnungen sie bekommen." : "Für Rechnungen gilt noch der aktive Stand.")
+        </div>
+        <div class="im-draft__actions">
+            <a class="mat-btn mat-btn--primary mat-btn--sm" href="/Schemas/Activate?id=@Model.Id">@Ui.Icon("check")<span>Aktivieren</span></a>
+            @if (Model.Work.Active is not null)
+            {
+                <form method="post" action="/Schemas/Edit?handler=Discard&amp;id=@Model.Id" class="im-inline-form"><button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" data-confirm="Den Entwurf von „@Model.Work.Schema.Name“ verwerfen?" data-confirm-ok="Verwerfen" data-confirm-danger>@Ui.Icon("undo")<span>Verwerfen</span></button></form>
+            }
+        </div>
+    </div>
+}

@@ -34,10 +34,11 @@ public abstract class InvoicePage(InvoiceService invoices) : PageModelBase
     /// <summary>Whether a person should still look at it (the same condition as the view "Zu prüfen" of the list).</summary>
     public bool IsOpen => Doc.ProcessingStatus == ProcessingStatus.Processed && Doc.ReviewedDate is null && (Doc.NeedsReview || Doc.ValidationStatus == Core.Validation.ValidationStatus.Invalid);
 
-    protected async Task<bool> LoadAsync()
+    /// <summary>Loads the document; with a number, the data as they were in that earlier state.</summary>
+    protected async Task<bool> LoadAsync(int? state = null)
     {
-        var ctx = await invoices.LoadAsync(Id, HttpContext.RequestAborted);
-        if (ctx is null)
+        var ctx = await invoices.LoadAsync(Id, HttpContext.RequestAborted, state);
+        if (ctx is null || (state is not null && ctx.Revision is null))
         {
             return false;
         }

@@ -1,0 +1,45 @@
+@page
+@model InvoiceMesh.Pages.Schemas.SettingsModel
+@{ var name = Model.Work.Schema.Name; }
+
+<div class="im-split im-split--half">
+    <form class="mat-form" method="post" asp-route-id="@Model.Id" data-validate novalidate>
+        <im-summary />
+        <im-card title="Allgemein" icon="columns">
+            <div class="im-stack">
+                <mat-field name="Input.Name" label="Name" value="@Model.Input.Name" required maxlength="200" autocomplete="off" msg-required="Bitte gib einen Namen ein." />
+                <mat-field name="Input.Description" label="Beschreibung" value="@Model.Input.Description" optional maxlength="1000" autocomplete="off" />
+                @if (Model.Work.Schema.IsDefault)
+                {
+                    <p class="im-okline">@Ui.Icon("check-circle") Neue Belege bekommen diese Felder.</p>
+                }
+                else
+                {
+                    <mat-field name="Input.IsDefault" label="Neue Belege bekommen diese Felder" kind="switch" value="@Model.Input.IsDefault" />
+                }
+            </div>
+        </im-card>
+        <im-buttons back-href="@Model.EditUrl" delete-url="@($"/Schemas/Settings?id={Model.Id}&handler=Delete")" delete-confirm="@($"„{name}“ mit allen Feldern löschen? Belege behalten ihre Daten im Verlauf.")" />
+    </form>
+    <div class="im-stack">
+        <section class="mat-card" aria-labelledby="file-title">
+            <div class="mat-card__head">@Ui.Icon("file")<h2 class="mat-card__title" id="file-title">Datei</h2></div>
+            <div class="mat-card__body im-stack">
+                <form method="post" enctype="multipart/form-data" asp-page-handler="Import" asp-route-id="@Model.Id" class="im-stack">
+                    <mat-field name="file" id="import-file" label="Felder aus einer Datei übernehmen" kind="file" accept=".json,application/json" />
+                    <div class="mat-btn-row mat-btn-row--plain">
+                        <button type="submit" class="mat-btn mat-btn--secondary">@Ui.Icon("upload")<span>Übernehmen</span></button>
+                        <a class="mat-btn mat-btn--secondary" href="/Schemas/Settings?id=@Model.Id&amp;handler=Export" download>@Ui.Icon("download")<span>Als Datei speichern</span></a>
+                    </div>
+                </form>
+            </div>
+        </section>
+        <section class="mat-card" aria-labelledby="variants-title">
+            <div class="mat-card__head">@Ui.Icon("shuffle")<h2 class="mat-card__title" id="variants-title">Eigene Quellen je Format</h2></div>
+            <div class="mat-card__body im-stack">
+                <p class="mat-muted">@(Model.Work.Mappings.Count <= 1 ? "Nur nötig, wenn ein Format seine Werte an anderer Stelle hat." : string.Join(", ", Model.Work.Mappings.Skip(1).Select(m => m.Set.Name)))</p>
+                <div><a class="mat-btn mat-btn--secondary" href="/Mappings?schema=@Model.Id">@Ui.Icon("list")<span>@(Model.Work.Mappings.Count <= 1 ? "Einrichten" : "Ansehen")</span></a></div>
+            </div>
+        </section>
+    </div>
+</div>

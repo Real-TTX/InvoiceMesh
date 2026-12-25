@@ -1,14 +1,16 @@
-using MatUi.Razor;
-using InvoiceMesh.Data;
+using System.Globalization;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.UiKit;
-using Microsoft.EntityFrameworkCore;
+using MatUi.Razor;
 
 namespace InvoiceMesh.Pages.Mappings;
 
-/// <summary>The mappings: how the sources fill a schema, per format, profile or version. The most specific one that fits a document is used.</summary>
-public sealed class IndexModel(ImDbContext db) : PageModelBase
+/// <summary>
+/// The sources that apply to some formats only. Every list of fields has sources for all formats, which belong to its fields; only somebody whose documents of one format keep a value in
+/// another place needs this list.
+/// </summary>
+public sealed class IndexModel(DefinitionLists lists) : PageModelBase
 {
     public ToolbarModel Toolbar { get; private set; } = null!;
 
@@ -16,45 +18,44 @@ public sealed class IndexModel(ImDbContext db) : PageModelBase
 
     public TableModel Table { get; private set; } = null!;
 
+    /// <summary>The list of fields a new entry is for.</summary>
+    public long? SchemaId { get; private set; }
+
     public async Task OnGetAsync()
     {
-        Head("Mappings", "Wie Quellfelder aus UBL, CII, XRechnung, ZUGFeRD und dem Text von PDFs und Scans auf die Felder deiner Schemas abgebildet werden.", ("Mappings", null));
-        var schemas = await db.TargetSchema.AsNoTracking().OrderBy(s => s.Name).ToListAsync();
+        var schemas = await lists.NamesAsync(HttpContext.RequestAborted);
+        SchemaId = schemas.FirstOrDefault(s => s.Id.ToString(CultureInfo.InvariantCulture) == Request.Query["schema"])?.Id ?? schemas.FirstOrDefault()?.Id;
+        Head("Eigene Quellen je Format", "Für Rechnungen, die ihre Werte an anderer Stelle haben.", ("Meine Felder", "/Schemas"), ("Eigene Quellen je Format", null));
+        ViewData["ActiveHref"] = "/Schemas";
         var spec = new ListSpec<MappingSet>
         {
             Id = "mappings",
             Action = "/Mappings",
-            Label = "Mappings",
-            Noun = "Mappings",
-            SearchPlaceholder = "Name, Standard oder Profil ...",
-            Search = (q, text) => q.Where(m => EF.Functions.ILike(m.Name, Like.Contains(text)) || EF.Functions.ILike(m.Standard ?? "", Like.Contains(text)) || EF.Functions.ILike(m.Profile ?? "", Like.Contains(text))),
+            Label = "Eigene Quellen je Format",
+            Noun = "Einträge",
+            SearchPlaceholder = "Name oder Format ...",
+            Search = DefinitionLists.Search,
             Filters =
             [
-                new FilterSpec<MappingSet>("schema", "Zielschema", [.. schemas.Select(s => new FilterOption(s.Id.ToString(), s.Name))], (q, v) => q.Where(m => m.TargetSchemaId == long.Parse(v))),
-                new FilterSpec<MappingSet>("aktiv", "Eingeschaltet", [new("ja", "Eingeschaltet"), new("nein", "Ausgeschaltet")], (q, v) => q.Where(m => m.IsEnabled == (v == "ja"))),
+                new FilterSpec<MappingSet>("schema", "Felder", [.. schemas.Select(s => new FilterOption(s.Id.ToString(CultureInfo.InvariantCulture), s.Name))], (q, v) => long.TryParse(v, CultureInfo.InvariantCulture, out var id) ? q.Where(m => m.TargetSchemaId == id) : q),
+                new FilterSpec<MappingSet>("aktiv", "Zustand", [new("ja", "Eingeschaltet"), new("nein", "Ausgeschaltet")], (q, v) => q.Where(m => m.IsEnabled == (v == "ja"))),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<MappingSet>, bool, IOrderedQueryable<MappingSet>>)>
             {
                 ["name"] = ("Name", (q, d) => d ? q.OrderByDescending(m => m.Name) : q.OrderBy(m => m.Name)),
-                ["prio"] = ("Priorität", (q, d) => d ? q.OrderBy(m => m.Priority) : q.OrderByDescending(m => m.Priority)),
             },
             DefaultSort = "name",
         };
 
-        var result = await ListBuilder.RunAsync(db.MappingSet.AsNoTracking().Include(m => m.TargetSchema).Include(m => m.Versions), Request, spec, HttpContext.RequestAborted);
-        Toolbar = result.Toolbar;
-        Pager = result.Pager;
-        Table = TableModel.Of("mapping-table", "Mappings", result.Items,
+        var result = await ListBuilder.RunAsync(lists.Variants(), Request, spec, HttpContext.RequestAborted);
+        (Toolbar, Pager) = (result.Toolbar, result.Pager);
+        Table = TableModel.Of("mapping-table", "Eigene Quellen je Format", result.Items,
         [
-            (new TableColumn("Mapping"), m => Ui.NameWithSub(m.Name, $"/Mappings/Edit?id={m.Id}", m.Description)),
-            (new TableColumn("Zielschema", HideOnPhone: true), m => Ui.Link(m.TargetSchema?.Name ?? "–", $"/Schemas/Edit?id={m.TargetSchemaId}")),
-            (new TableColumn("Gilt für"), m => Ui.Text(DefinitionService.SelectorText(m))),
-            (new TableColumn("Priorität", Numeric: true, HideOnPhone: true), m => Ui.Text(m.Priority.ToString())),
-            (new TableColumn("Version", HideOnPhone: true), m => m.Versions.Where(v => v.State == VersionState.Active).Select(v => (int?)v.Number).FirstOrDefault() is { } n
-                ? Ui.Concat(Ui.Text("v" + n + " "), m.Versions.Any(v => v.State == VersionState.Draft) ? Labels.Pill(VersionState.Draft) : Ui.None())
-                : Ui.Pill("keine aktive", "warn")),
-            (new TableColumn("Status"), m => m.IsEnabled ? Ui.Pill("an", "ok") : Ui.Pill("aus", "plain")),
+            (new TableColumn("Name"), m => Ui.NameWithSub(m.Name, $"/Schemas/Edit?id={m.TargetSchemaId}&fuer={m.Id}", DefinitionService.SelectorText(m))),
+            (new TableColumn("Felder"), m => Ui.Text(m.TargetSchema!.Name)),
+            (new TableColumn("Zustand"), m => m.IsEnabled ? Ui.Pill("Eingeschaltet", "ok", "check") : Ui.Pill("Aus", "neutral")),
         ],
-        m => [new RowAction("edit", "Bearbeiten", $"/Mappings/Edit?id={m.Id}"), new RowAction("flask", "Testen", $"/Mappings/Test?id={m.Id}")]);
+        m => [new RowAction("settings", "Einstellungen", $"/Mappings/Variant?id={m.Id}"), new RowAction("edit", "Quellen bearbeiten", $"/Schemas/Edit?id={m.TargetSchemaId}&fuer={m.Id}")])
+        with { EmptyTitle = "Keine eigenen Quellen", EmptyText = "Alle Formate nehmen die Quellen, die bei den Feldern stehen.", EmptyIcon = "shuffle" };
     }
 }

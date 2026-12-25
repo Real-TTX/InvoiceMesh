@@ -114,8 +114,7 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
             ]),
             new("Regeln",
             [
-                new("Zielschemas", "/Schemas", "layers", c.SchemaDrafts > 0 ? NavBadge.Dot("info", "Schema-Entwürfe") : null),
-                new("Mappings", "/Mappings", "shuffle", c.MappingDrafts > 0 ? NavBadge.Dot("info", "Mapping-Entwürfe") : null),
+                new("Meine Felder", "/Schemas", "columns", c.SchemaDrafts + c.MappingDrafts > 0 ? NavBadge.Dot("info", "Entwurf noch nicht aktiv") : null),
                 new("Formate", "/Formats", "file-code"),
             ]),
         ]);
@@ -128,7 +127,6 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
             new("Benutzer", "/Admin/Users", "user"),
             new("Freigaben", "/Admin/Shares", "share"),
             new("Verarbeitung", "/Admin/Processing", "sliders"),
-            new("Formate", "/Admin/Formats", "file-code"),
         ]),
         new("Automatisierung",
         [

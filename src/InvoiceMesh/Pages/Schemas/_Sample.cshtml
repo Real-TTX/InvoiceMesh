@@ -1,0 +1,10 @@
+@model InvoiceMesh.Pages.Schemas.SchemaPage
+@* The document the values on the page come from. *@
+@if (Model.SampleChoices.Count > 0)
+{
+    <form method="get" class="im-sample" data-send-on-change>
+        <input type="hidden" name="id" value="@Model.Id" />
+        @if (Model.For is { } set) { <input type="hidden" name="fuer" value="@set" /> }
+        <mat-field name="beispiel" label="Beispiel" kind="picker" options="@Model.SampleChoices" value="@Model.Sample?.Doc.Id" />
+    </form>
+}

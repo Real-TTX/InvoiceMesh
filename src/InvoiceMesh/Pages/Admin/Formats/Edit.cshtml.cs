@@ -10,7 +10,7 @@ public sealed class EditModel(ConfigStore config, ActivityLogger log) : PageMode
 {
     public sealed class InputModel
     {
-        [Required(ErrorMessage = "Bitte gib die Kennung ein."), StringLength(300)]
+        [Required(ErrorMessage = "Bitte gib die Kennung ein."), StringLength(300, ErrorMessage = "Die Kennung ist zu lang.")]
         public string Identifier { get; set; } = "";
 
         public bool IsPrefix { get; set; }
@@ -42,9 +42,9 @@ public sealed class EditModel(ConfigStore config, ActivityLogger log) : PageMode
 
     private void Prepare()
     {
-        var title = Index is null ? "Neues Format" : Input.Standard.Length > 0 ? $"{Input.Standard} · {Input.Profile}" : "Format";
-        Head(title, "Erkannt wird an der Spezifikationskennung (BT-24): cbc:CustomizationID in UBL, GuidelineSpecifiedDocumentContextParameter in CII.", ("Einstellungen", null), ("Formate", "/Admin/Formats"), (title, null));
-        ViewData["ActiveHref"] = "/Admin/Formats";
+        var title = Index is null ? "Eigenes Format" : Input.Standard.Length > 0 ? $"{Input.Standard} · {Input.Profile}" : "Format";
+        Head(title, "Woran InvoiceMesh das Format erkennt.", ("Formate", "/Formats"), (title, null));
+        ViewData["ActiveHref"] = "/Formats";
     }
 
     public IActionResult OnGet()
@@ -68,6 +68,12 @@ public sealed class EditModel(ConfigStore config, ActivityLogger log) : PageMode
     public async Task<IActionResult> OnPostAsync()
     {
         Prepare();
+        if (Input.Identifier is { } wanted && config.Current.Formats.Custom.Where((c, i) => i != Index).Any(c => string.Equals(c.Identifier.Trim(), wanted.Trim(), StringComparison.OrdinalIgnoreCase)))
+        {
+            // The first one that matches wins, so a second one with the same identifier would never be used.
+            ModelState.AddModelError("Input.Identifier", "Diese Kennung hat schon ein eigenes Format.");
+        }
+
         if (!ModelState.IsValid)
         {
             return Page();
@@ -90,8 +96,8 @@ public sealed class EditModel(ConfigStore config, ActivityLogger log) : PageMode
             }
         });
         await log.LogAsync("Format gespeichert", "Settings", null, entry.Identifier);
-        Flash("Gespeichert. Neue Belege werden damit erkannt; vorhandene nach „Neu verarbeiten“.");
-        return RedirectToPage("/Admin/Formats/Index");
+        Flash("Gespeichert. Neue Belege werden damit erkannt.");
+        return RedirectToPage("/Formats/Index");
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
@@ -106,9 +112,9 @@ public sealed class EditModel(ConfigStore config, ActivityLogger log) : PageMode
                 }
             });
             await log.LogAsync("Format gelöscht", "Settings");
-            Flash("Das Format ist entfernt.");
+            Flash("Das Format ist gelöscht.");
         }
 
-        return RedirectToPage("/Admin/Formats/Index");
+        return RedirectToPage("/Formats/Index");
     }
 }

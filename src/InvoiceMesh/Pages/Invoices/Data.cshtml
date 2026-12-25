@@ -19,6 +19,10 @@ else
     <im-tabs id="data" label="Daten des Belegs" selected="@(Model.RawSearch is null ? null : "raw")">
         <im-tab id="target" title="Zieldaten" icon="columns">
             <div id="fields" data-swap-area>
+                @if (Model.Ctx.IsOldRevision)
+                {
+                    <div class="mat-alert mat-alert--info im-draft">@Ui.Icon("history")<div class="mat-alert__body"><strong>Stand vom @Fmt.Moment(Model.Ctx.Revision!.CreateDate).</strong> Inzwischen gelten neuere Daten.</div><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/Invoices/Data?id=@Model.Id">@Ui.Icon("back")<span>Zu den aktuellen Daten</span></a></div>
+                }
                 @if (Model.Open is not null)
                 {
                     <partial name="_EditField" model="Model" />
@@ -43,7 +47,7 @@ else
                             </section>
                         }
                         <div class="mat-card__foot im-part__foot">
-                            <span class="mat-muted">Schema „@report.SchemaName“ v@(report.SchemaVersion) · <a href="/Mappings/Edit?id=@report.MappingSetId">Mapping „@report.MappingName“ v@(report.MappingVersion)</a></span>
+                            <span class="mat-muted">Felder: <a href="/Mappings/Edit?id=@report.MappingSetId">@report.SchemaName</a></span>
                             @if (Model.EmptyCount > 0 || Model.ShowEmpty)
                             {
                                 <a class="mat-btn mat-btn--ghost mat-btn--sm" href="?id=@Model.Id@(Model.ShowEmpty ? "" : "&leer=true")" data-swap>@Ui.Icon(Model.ShowEmpty ? "eye-off" : "eye")<span>@(Model.ShowEmpty ? "Leere Felder ausblenden" : $"{Ui.CountNoun(Model.EmptyCount, "Felder")} ohne Wert zeigen")</span></a>
@@ -53,19 +57,31 @@ else
                     @if (report.Unused.Count > 0)
                     {
                         <details class="im-more">
-                            <summary>@Ui.CountNoun(report.Unused.Count, "Werte") ohne Zielfeld</summary>
+                            <summary>@Ui.CountNoun(report.Unused.Count, "Werte") noch in keinem Feld</summary>
                             <div class="mat-table-wrap">
                                 <table class="mat-table">
-                                    <caption class="mat-sr-only">Ausgelesene Werte, die kein Zielfeld haben</caption>
-                                    <thead><tr><th scope="col">Quelle</th><th scope="col">Wert</th></tr></thead>
+                                    <caption class="mat-sr-only">Ausgelesene Werte, die in keinem Feld stehen</caption>
+                                    <thead><tr><th scope="col">Angabe</th><th scope="col">Wert</th><th scope="col"><span class="mat-sr-only">Aktionen</span></th></tr></thead>
                                     <tbody>
                                         @foreach (var u in report.Unused)
                                         {
-                                            <tr><td data-label="Quelle">@Ui.NameWithSub(u.Label, null, u.Reference)</td><td data-label="Wert"><span class="im-break">@u.Value</span></td></tr>
+                                            <tr><td data-label="Angabe">@u.Label</td><td data-label="Wert"><span class="im-break">@SchemaUi.SourceText(u.Reference, u.Value)</span></td><td class="mat-table__cell-actions"><a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="@SchemaUi.NewFieldUrl(report.TargetSchemaId, u)" aria-label="@u.Label als Feld übernehmen" data-tip="Als Feld übernehmen">@Ui.Icon("plus")</a></td></tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
+                        </details>
+                    }
+                    @if (Model.EarlierStates.Count > 0)
+                    {
+                        <details class="im-more" open="@Model.Ctx.IsOldRevision">
+                            <summary>Frühere Daten</summary>
+                            <ul class="mat-itemlist mat-itemlist--inset mat-itemlist--compact" aria-label="Frühere Daten">
+                                @foreach (var s in Model.EarlierStates)
+                                {
+                                    <li class="mat-item"><a class="mat-item__main" href="/Invoices/Data?id=@Model.Id&amp;stand=@s.Number" aria-current="@(s.Number == Model.State ? "true" : null)"><span class="mat-item__body"><span class="mat-item__title">@Fmt.Moment(s.Date)</span></span><span class="mat-item__end"><span class="mat-item__note">@s.Reason</span></span></a></li>
+                                }
+                            </ul>
                         </details>
                     }
                 }

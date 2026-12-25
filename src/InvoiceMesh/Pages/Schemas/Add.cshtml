@@ -1,0 +1,54 @@
+@page
+@model InvoiceMesh.Pages.Schemas.AddModel
+
+<div class="im-fieldbar">
+    <partial name="_Sample" model="Model" />
+</div>
+
+@if (Model.Offers.Count == 0)
+{
+    <div class="mat-empty mat-empty--framed">
+        <span class="mat-empty__icon">@Ui.Icon("check-circle")</span>
+        <div class="mat-empty__title">Alles schon dabei</div>
+        <p>Eigene Felder legst du einzeln an.</p>
+        <a class="mat-btn mat-btn--secondary" href="/Schemas/Field?id=@Model.Id">@Ui.Icon("plus")<span>Eigenes Feld</span></a>
+    </div>
+}
+else
+{
+    <form method="post" asp-route-id="@Model.Id" class="im-stack" data-pick-form>
+        <div class="im-known__bar">
+            <div class="mat-input-icon">@Ui.Icon("search")<input class="mat-input" type="search" data-item-filter="known" placeholder="Suchen ..." aria-label="Felder suchen" autocomplete="off" /></div>
+            @if (Model.OnlyFilled)
+            {
+                <mat-field name="filled" label="Nur was im Beispiel steht" kind="switch" value="@true" />
+            }
+        </div>
+        <ul class="mat-itemlist mat-itemlist--inset im-known @(Model.OnlyFilled ? "is-filled" : "")" id="known" data-itemlist aria-label="Bekannte Angaben">
+            @foreach (var g in Model.Offers)
+            {
+                <li class="mat-itemlist__group">
+                    <h2 class="mat-itemlist__divider">@g.Title</h2>
+                    <ul class="mat-itemlist__items">
+                        @foreach (var o in g.Offers)
+                        {
+                            <li class="mat-item @(o.Value is null ? "is-empty" : "")">
+                                <label class="mat-item__main">
+                                    <span class="mat-item__lead"><input type="checkbox" class="mat-item__check" name="pick" value="@o.Source" checked="@(o.Source == Model.Source)" /></span>
+                                    <span class="mat-item__body"><span class="mat-item__title">@o.Label</span></span>
+                                    <span class="mat-item__end"><span class="im-fields__value @(o.Value is null ? "mat-muted" : "")">@(o.Value ?? "leer")</span></span>
+                                </label>
+                            </li>
+                        }
+                    </ul>
+                </li>
+            }
+            <li class="mat-itemlist__empty" hidden>Nichts gefunden</li>
+        </ul>
+        <div class="mat-btn-row im-stickyfoot">
+            <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("plus")<span data-pick-count="Hinzufügen">Hinzufügen</span></button>
+            <a class="mat-btn mat-btn--secondary" href="@Model.EditUrl">@Ui.Icon("back")<span>Zurück</span></a>
+            <a class="mat-btn mat-btn--ghost mat-btn--end" href="/Schemas/Field?id=@Model.Id">@Ui.Icon("edit")<span>Eigenes Feld</span></a>
+        </div>
+    </form>
+}

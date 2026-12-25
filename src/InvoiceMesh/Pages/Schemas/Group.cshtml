@@ -1,23 +1,55 @@
 @page
 @model InvoiceMesh.Pages.Schemas.GroupModel
-
-<form class="mat-form" method="post" asp-route-id="@Model.Id" asp-route-group="@Model.Group" novalidate>
+@{
+    ViewData["Width"] = "narrow";
+    var isVariant = Model.Work.IsVariant;
+    var isList = Model.Group?.Repeating == true;
+    var inner = Model.Group is null ? [] : Model.Work.Definition.ChildrenOf(Model.Group).ToList();
+    var count = (Model.Group?.Fields.Count ?? 0) + inner.Sum(g => g.Fields.Count);
+}
+<form class="mat-form" method="post" data-validate novalidate>
     <im-summary />
-    <im-card title="Gruppe" icon="folder">
-        <div class="mat-form__grid">
-            <im-input for="Input.Label" label="Bezeichnung" required="true" autocomplete="off" />
-            <im-input for="Input.Key" label="Schlüssel" required="true" autocomplete="off" hint="Der Name der Gruppe in JSON und XML." />
-            <im-textarea for="Input.Description" label="Beschreibung" rows="2" full="true" />
-            <im-switch for="Input.Repeating" label="Wiederholte Gruppe (eine Liste, z. B. Positionen oder Steuern)" />
+    <im-card>
+        <div class="im-stack">
+            @if (!isVariant)
+            {
+                <mat-field name="Input.Label" label="Name" value="@Model.Input.Label" required maxlength="120" autocomplete="off" msg-required="Bitte gib der Gruppe einen Namen." autofocus="@Model.IsNew" />
+            }
+            @if (Model.CanSwitch && !isVariant)
+            {
+                <mat-field name="Input.Repeating" label="Kann mehrere Einträge haben" kind="switch" value="@Model.Input.Repeating" hint="Wie Positionen oder Steuersätze." />
+                <mat-field name="Input.List" label="Einträge kommen aus" kind="picker" options="@Model.Lists" value="@Model.Input.List" show-if="Input.Repeating" show-value="true" placeholder="Wählen" />
+            }
+            else if (isList)
+            {
+                <mat-field name="Input.List" label="Einträge kommen aus" kind="picker" options="@Model.Lists" value="@Model.Input.List" placeholder="Wählen" />
+            }
+            else if (isVariant)
+            {
+                <p class="mat-muted">Diese Gruppe ist keine Liste, ihre Quellen stehen bei den Feldern.</p>
+            }
+            @if (!isVariant)
+            {
+                <details class="im-more">
+                    <summary>Technische Angaben</summary>
+                    <div class="mat-form__grid im-more__body">
+                        <mat-field name="Input.Key" label="Name in Dateien und Schnittstellen" value="@Model.Input.Key" maxlength="64" autocomplete="off" mono placeholder="@(Model.IsNew ? "Wird aus dem Namen gemacht" : null)" hint="@(Model.IsNew ? null : "Korrekturen und Exporte ziehen mit um.")" />
+                        <mat-field name="Input.Description" label="Beschreibung" value="@Model.Input.Description" maxlength="500" autocomplete="off" />
+                    </div>
+                </details>
+            }
         </div>
-        <p class="mat-hint">Eine wiederholte Gruppe wird im Mapping einer Liste der Quelle zugeordnet (z. B. den Positionen BG-25). In JSON ist sie eine Liste, in CSV auf Wunsch eine Zeile je Eintrag.</p>
     </im-card>
-    @if (Model.IsNew)
-    {
-        <im-buttons back-href="@($"/Schemas/Edit?id={Model.Id}")" />
-    }
-    else
-    {
-        <im-buttons back-href="@($"/Schemas/Edit?id={Model.Id}")" delete-url="@Url.Page("/Schemas/Group", "Delete", new { id = Model.Id, group = Model.Group })" delete-confirm="Diese Gruppe mit allen Feldern aus dem Entwurf entfernen?" />
-    }
+    <div class="mat-btn-row">
+        @if (!isVariant || isList)
+        {
+            <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("save")<span>Speichern</span></button>
+        }
+        <a class="mat-btn mat-btn--secondary" href="@Model.EditUrl">@Ui.Icon("back")<span>Zurück</span></a>
+        @if (!Model.IsNew && !isVariant)
+        {
+            <span class="mat-btn-row__spacer"></span>
+            <button type="submit" asp-page-handler="Delete" asp-route-id="@Model.Id" asp-route-group="@Model.Group!.Key" formnovalidate class="mat-btn mat-btn--danger" data-confirm="@(count == 0 ? $"Die Gruppe „{Model.Group.Label}“ löschen?" : $"Die Gruppe „{Model.Group.Label}“ mit {Ui.Plural(count, "Feld", "Feldern")} löschen?")" data-confirm-ok="Löschen" data-confirm-danger>@Ui.Icon("trash")<span>Löschen</span></button>
+        }
+    </div>
 </form>

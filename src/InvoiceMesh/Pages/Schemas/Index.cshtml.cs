@@ -1,14 +1,13 @@
-using MatUi.Razor;
-using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.UiKit;
-using Microsoft.EntityFrameworkCore;
+using MatUi.Razor;
+using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages.Schemas;
 
-/// <summary>The target schemas: what fields the normalized data have. Each is versioned; the documents keep the version they were made with.</summary>
-public sealed class IndexModel(ImDbContext db) : PageModelBase
+/// <summary>The lists of fields: which one new documents get, how many documents have it, and whether a draft waits.</summary>
+public sealed class IndexModel(DefinitionLists lists, DefinitionUpdates updates, OutdatedDocuments outdated) : PageModelBase
 {
     public ToolbarModel Toolbar { get; private set; } = null!;
 
@@ -16,22 +15,23 @@ public sealed class IndexModel(ImDbContext db) : PageModelBase
 
     public TableModel Table { get; private set; } = null!;
 
+    public DefinitionUpdates.Progress Progress => updates.Current;
+
+    /// <summary>Documents that still have an older state of their fields. Normally none: they are brought up to date by themselves.</summary>
+    public int Outdated { get; private set; }
+
     public async Task OnGetAsync()
     {
-        Head("Zielschemas", "Welche Felder und Spalten deine normalisierten Rechnungsdaten haben. Änderungen entstehen als Entwurf und gelten erst nach dem Aktivieren.", ("Zielschemas", null));
+        Head("Meine Felder", "Welche Angaben du aus deinen Rechnungen bekommst.", ("Meine Felder", null));
         var spec = new ListSpec<TargetSchema>
         {
             Id = "schemas",
             Action = "/Schemas",
-            Label = "Zielschemas",
-            Noun = "Schemas",
+            Label = "Feldlisten",
+            Noun = "Feldlisten",
             SearchPlaceholder = "Name oder Beschreibung ...",
-            Search = (q, text) => q.Where(s => EF.Functions.ILike(s.Name, Like.Contains(text)) || EF.Functions.ILike(s.Description ?? "", Like.Contains(text))),
-            Filters =
-            [
-                new FilterSpec<TargetSchema>("entwurf", "Entwurf", [new("ja", "Mit offenem Entwurf"), new("nein", "Ohne Entwurf")], (q, v) => v == "ja"
-                    ? q.Where(s => s.Versions.Any(x => x.State == VersionState.Draft)) : q.Where(s => !s.Versions.Any(x => x.State == VersionState.Draft))),
-            ],
+            Search = DefinitionLists.Search,
+            Filters = [new FilterSpec<TargetSchema>("entwurf", "Entwurf", [new("ja", "Mit Entwurf"), new("nein", "Ohne Entwurf")], (q, v) => lists.WithDraft(q, v == "ja"))],
             Sorts = new Dictionary<string, (string, Func<IQueryable<TargetSchema>, bool, IOrderedQueryable<TargetSchema>>)>
             {
                 ["name"] = ("Name", (q, d) => d ? q.OrderByDescending(s => s.Name) : q.OrderBy(s => s.Name)),
@@ -40,29 +40,25 @@ public sealed class IndexModel(ImDbContext db) : PageModelBase
             DefaultSort = "name",
         };
 
-        var result = await ListBuilder.RunAsync(db.TargetSchema.AsNoTracking().Include(s => s.Versions), Request, spec, HttpContext.RequestAborted);
-        Toolbar = result.Toolbar;
-        Pager = result.Pager;
-        var ids = result.Items.Select(s => s.Id).ToList();
-        var mappings = await db.MappingSet.Where(m => ids.Contains(m.TargetSchemaId)).GroupBy(m => m.TargetSchemaId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count);
-        var documents = await db.Invoice.Where(i => i.SchemaVersionId != null).Join(db.TargetSchemaVersion, i => i.SchemaVersionId, v => v.Id, (i, v) => v.TargetSchemaId)
-            .Where(sid => ids.Contains(sid)).GroupBy(sid => sid).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count);
-
-        Table = TableModel.Of("schema-table", "Zielschemas", result.Items,
+        Outdated = Progress.IsRunning ? 0 : (await outdated.IdsAsync(ct: HttpContext.RequestAborted)).Count;
+        var result = await ListBuilder.RunAsync(lists.Schemas(), Request, spec, HttpContext.RequestAborted);
+        (Toolbar, Pager) = (result.Toolbar, result.Pager);
+        Table = TableModel.Of("schema-table", "Feldlisten", await lists.RowsAsync(result.Items, HttpContext.RequestAborted),
         [
-            (new TableColumn("Schema"), s => Ui.NameWithSub(s.Name + (s.IsDefault ? " (Standard)" : ""), $"/Schemas/Edit?id={s.Id}", s.Description)),
-            (new TableColumn("Aktive Version"), s => s.Versions.Where(v => v.State == VersionState.Active).Select(v => (int?)v.Number).FirstOrDefault() is { } n ? Ui.Text("v" + n) : Ui.Pill("keine", "warn")),
-            (new TableColumn("Entwurf", HideOnPhone: true), s => s.Versions.Any(v => v.State == VersionState.Draft) ? Labels.Pill(VersionState.Draft) : Ui.None()),
-            (new TableColumn("Felder", Numeric: true, HideOnPhone: true), s => Ui.Text(FieldCount(s).ToString())),
-            (new TableColumn("Mappings", Numeric: true, HideOnPhone: true), s => Ui.Text(mappings.GetValueOrDefault(s.Id).ToString())),
-            (new TableColumn("Belege", Numeric: true), s => Ui.Text(documents.GetValueOrDefault(s.Id).ToString())),
+            (new TableColumn("Name"), r => Ui.NameWithSub(r.Schema.Name, $"/Schemas/Edit?id={r.Schema.Id}", r.Schema.Description)),
+            (new TableColumn("Stand"), r => !r.IsActive ? Ui.Pill("Noch nicht aktiv", "warn", "clock") : r.HasDraft ? Ui.Pill("Entwurf", "info", "edit") : Ui.Pill("Aktiv", "ok", "check")),
+            (new TableColumn("Neue Belege"), r => r.Schema.IsDefault ? Ui.Text("bekommen diese Felder") : Ui.None()),
+            (new TableColumn("Felder", Numeric: true, HideOnPhone: true), r => Ui.Text(Fmt.Integer(r.Fields))),
+            (new TableColumn("Belege", Numeric: true), r => Ui.Text(Fmt.Integer(r.Documents))),
         ],
-        s => [new RowAction("edit", "Bearbeiten", $"/Schemas/Edit?id={s.Id}"), new RowAction("history", "Versionen", $"/Schemas/Versions?id={s.Id}")]);
+        r => [new RowAction("edit", "Bearbeiten", $"/Schemas/Edit?id={r.Schema.Id}")]) with { EmptyTitle = "Keine Feldliste", EmptyText = "Lege eine an oder ändere die Suche.", EmptyIcon = "columns" };
     }
 
-    private static int FieldCount(TargetSchema s)
+    /// <summary>Brings the documents that were left behind up to date.</summary>
+    public IActionResult OnPostUpdate()
     {
-        var version = s.Versions.FirstOrDefault(v => v.State == VersionState.Draft) ?? s.Versions.FirstOrDefault(v => v.State == VersionState.Active);
-        return version is null ? 0 : DefinitionService.Definition(version).AllFields().Count();
+        updates.Signal();
+        Flash("Die Belege werden jetzt angepasst.");
+        return RedirectToPage();
     }
 }

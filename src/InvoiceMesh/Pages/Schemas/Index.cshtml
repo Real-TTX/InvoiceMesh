@@ -1,11 +1,20 @@
 @page
 @model InvoiceMesh.Pages.Schemas.IndexModel
 
+<partial name="_Progress" model="Model.Progress" />
+@if (Model.Outdated > 0)
+{
+    <form method="post" asp-page-handler="Update" class="mat-alert mat-alert--warning im-draft">
+        @Ui.Icon("history")
+        <div class="mat-alert__body"><strong>@Ui.CountNoun(Model.Outdated, "Belege") mit älterem Stand der Felder.</strong></div>
+        <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm">@Ui.Icon("refresh")<span>Jetzt anpassen</span></button>
+    </form>
+}
 <div class="mat-list">
     <partial name="_MatToolbar" model="Model.Toolbar" />
     <partial name="_Table" model="Model.Table" />
     <partial name="_MatPager" model="Model.Pager" />
     <div class="mat-actions">
-        <a class="mat-btn mat-btn--primary" href="/Schemas/Edit">@Ui.Icon("plus")<span>Neues Schema</span></a>
+        <a class="mat-btn mat-btn--primary" href="/Schemas/New">@Ui.Icon("plus")<span>Neue Feldliste</span></a>
     </div>
 </div>
