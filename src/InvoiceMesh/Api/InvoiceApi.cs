@@ -8,6 +8,7 @@ using InvoiceMesh.Services;
 using InvoiceMesh.Services.Automation;
 using InvoiceMesh.Storage;
 using InvoiceMesh.UiKit;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Api;
@@ -46,7 +47,7 @@ public static class InvoiceApi
             return await next(context);
         });
 
-        api.MapPost("/invoices", ImportAsync);
+        api.MapPost("/invoices", ImportAsync).WithMetadata(new RequestSizeLimitAttribute(UploadLimits.Upload)).WithFormOptions(multipartBodyLengthLimit: UploadLimits.Upload);
         api.MapGet("/invoices", ListAsync);
         api.MapGet("/invoices/{id:long}", GetAsync);
         api.MapGet("/invoices/{id:long}/normalized", async (long id, HttpContext http, InvoiceService invoices)
@@ -56,6 +57,7 @@ public static class InvoiceApi
         api.MapGet("/invoices/{id:long}/report", async (long id, HttpContext http, InvoiceService invoices)
             => await ReadAsync(http, invoices, id, ctx => ctx.ReportJson(), "Der Beleg ist noch nicht geprüft."));
         api.MapGet("/invoices/{id:long}/original", OriginalAsync);
+        api.MapGet("/invoices/{id:long}/embedded", EmbeddedAsync);
         api.MapGet("/invoices/{id:long}/xrechnung", XRechnungAsync);
         api.MapGet("/invoices/{id:long}/files/{fileId:long}", FileAsync);
     }
@@ -92,9 +94,8 @@ public static class InvoiceApi
 
             foreach (var file in form.Files.Take(MaxFilesPerRequest))
             {
-                using var buffer = new MemoryStream();
-                await file.CopyToAsync(buffer, ct);
-                outcome.Add(await intake.AddAsync(file.FileName, buffer.ToArray(), InvoiceSource.Api, detail, ct));
+                await using var content = file.OpenReadStream();
+                outcome.Add(await intake.AddAsync(file.FileName, content, InvoiceSource.Api, detail, ct));
             }
         }
         else
@@ -105,9 +106,11 @@ public static class InvoiceApi
                 return Error(400, "Der Dateiname fehlt: Header „X-File-Name“ oder „?fileName=“. Mehrere Dateien gehen als multipart/form-data.");
             }
 
-            using var buffer = new MemoryStream();
-            await http.Request.Body.CopyToAsync(buffer, ct);
-            outcome.Add(await intake.AddAsync(Path.GetFileName(Uri.UnescapeDataString(name)), buffer.ToArray(), InvoiceSource.Api, detail, ct));
+            // What is larger than a megabyte goes to the disk, as the files of a form do.
+            http.Request.EnableBuffering(1024 * 1024, UploadLimits.Upload);
+            await http.Request.Body.CopyToAsync(Stream.Null, ct);
+            http.Request.Body.Position = 0;
+            outcome.Add(await intake.AddAsync(Path.GetFileName(Uri.UnescapeDataString(name)), http.Request.Body, InvoiceSource.Api, detail, ct));
         }
 
         counts.Invalidate();
@@ -195,6 +198,7 @@ public static class InvoiceApi
                 extracted = $"/api/v1/invoices/{d.Id}/extracted",
                 report = $"/api/v1/invoices/{d.Id}/report",
                 original = $"/api/v1/invoices/{d.Id}/original",
+                embedded = d.EmbeddedXmlFileId is null ? null : $"/api/v1/invoices/{d.Id}/embedded",
                 xrechnung = $"/api/v1/invoices/{d.Id}/xrechnung",
             },
         };
@@ -251,6 +255,20 @@ public static class InvoiceApi
 
         var doc = await db.Invoice.AsNoTracking().Include(i => i.OriginalFile).FirstOrDefaultAsync(i => i.Id == id, http.RequestAborted);
         return doc?.OriginalFile is null ? Error(404, "Den Beleg gibt es nicht.") : await FileResults.SendAsync(http, files, doc.OriginalFile, doc.FileName, forceDownload: true);
+    }
+
+    /// <summary>The XML that was inside a hybrid PDF, as it was found.</summary>
+    private static async Task<IResult> EmbeddedAsync(long id, HttpContext http, ImDbContext db, FileStoreService files)
+    {
+        if (Forbidden(http, import: false) is { } forbidden)
+        {
+            return forbidden;
+        }
+
+        var doc = await db.Invoice.AsNoTracking().Include(i => i.EmbeddedXmlFile).FirstOrDefaultAsync(i => i.Id == id, http.RequestAborted);
+        return doc is null ? Error(404, "Den Beleg gibt es nicht.")
+            : doc.EmbeddedXmlFile is null ? Error(409, "In diesem Beleg steckt kein XML.")
+            : await FileResults.SendAsync(http, files, doc.EmbeddedXmlFile, doc.EmbeddedXmlFile.FileName, forceDownload: true);
     }
 
     /// <summary>The newest XRechnung of the current data (UBL or CII, whichever was made last).</summary>

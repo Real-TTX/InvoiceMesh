@@ -53,26 +53,63 @@ public sealed class IntakeService(
     public async Task<IntakeOutcome> AddAsync(string fileName, byte[] bytes, InvoiceSource source, string? detail, CancellationToken ct = default)
     {
         var outcome = new IntakeOutcome();
-        if (!Archives.IsZip(fileName, bytes))
+        if (Archives.IsZip(fileName, bytes))
+        {
+            using var zip = new MemoryStream(bytes, writable: false);
+            await AddArchiveAsync(outcome, fileName, zip, source, detail, ct);
+        }
+        else
         {
             await AddOneAsync(outcome, fileName, bytes, source, detail, ct);
-            return outcome;
         }
 
-        var content = Archives.Expand(bytes, MaxFileBytes, Math.Max(MaxFileBytes * 20, 1024L * 1024 * 1024));
-        outcome.Problems.AddRange(content.Skipped.Select(s => $"{fileName}: {s}"));
-        if (content.Files.Count == 0 && content.Skipped.Count == 0)
+        return outcome;
+    }
+
+    /// <summary>
+    /// Takes in a file of a request, which lies on the disk when it is large: a ZIP is unpacked from there, one file after the other, and a file beyond the limit is refused before it is read.
+    /// </summary>
+    /// <param name="content">The file; it must be able to seek.</param>
+    public async Task<IntakeOutcome> AddAsync(string fileName, Stream content, InvoiceSource source, string? detail, CancellationToken ct = default)
+    {
+        var outcome = new IntakeOutcome();
+        var head = new byte[4];
+        var read = await content.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, ct);
+        content.Position = 0;
+        if (Archives.IsZip(fileName, head.AsSpan(0, read)))
         {
-            outcome.Problems.Add($"„{fileName}“ enthält keine Dateien.");
+            await AddArchiveAsync(outcome, fileName, content, source, detail, ct);
+        }
+        else if (content.Length > MaxFileBytes)
+        {
+            outcome.Problems.Add($"„{fileName}“ ist größer als {config.Current.Processing.MaxUploadMb} MB.");
+        }
+        else
+        {
+            var bytes = new byte[content.Length];
+            await content.ReadExactlyAsync(bytes, ct);
+            await AddOneAsync(outcome, fileName, bytes, source, detail, ct);
         }
 
-        foreach (var file in content.Files)
+        return outcome;
+    }
+
+    private async Task AddArchiveAsync(IntakeOutcome outcome, string fileName, Stream zip, InvoiceSource source, string? detail, CancellationToken ct)
+    {
+        var skipped = new List<string>();
+        var files = 0;
+        foreach (var file in Archives.Unpack(zip, MaxFileBytes, UploadLimits.Unpacked, skipped))
         {
+            files++;
             var inner = $"aus {fileName}: {file.Name}";
             await AddOneAsync(outcome, Path.GetFileName(file.Name), file.Bytes, source, detail is null ? inner : $"{detail} · {inner}", ct);
         }
 
-        return outcome;
+        outcome.Problems.AddRange(skipped.Select(s => $"{fileName}: {s}"));
+        if (files == 0 && skipped.Count == 0)
+        {
+            outcome.Problems.Add($"„{fileName}“ enthält keine Dateien.");
+        }
     }
 
     private async Task AddOneAsync(IntakeOutcome outcome, string fileName, byte[] bytes, InvoiceSource source, string? detail, CancellationToken ct)
