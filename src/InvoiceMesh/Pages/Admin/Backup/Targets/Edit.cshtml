@@ -8,7 +8,7 @@
         <im-summary />
         @if (Model.Check is var (ok, message))
         {
-            <div class="mat-alert mat-alert--@(ok ? "success" : "danger")" role="status">@Ui.Icon(ok ? "check-circle" : "alert")<div class="mat-alert__body">@message</div></div>
+            <div class="mat-alert ad-alert mat-alert--@(ok ? "success" : "danger")" role="status">@Ui.Icon(ok ? "check-circle" : "alert")<div class="mat-alert__body">@message</div></div>
         }
         <div class="mat-form__grid">
             <im-radios for="Input.Kind" label="Art" items="Kinds" full="true" />
@@ -19,7 +19,7 @@
             <im-input for="Input.UserName" label="Benutzername" autocomplete="off" show-if="Input.Kind" show-value="Smb" />
             <im-input for="Input.Password" label="Passwort" type="password" autocomplete="new-password" show-if="Input.Kind" show-value="Smb" hint="@(Model.HasPassword ? "Leer lassen, um es zu behalten." : null)" />
             <im-input for="Input.Domain" label="Domäne (optional)" autocomplete="off" show-if="Input.Kind" show-value="Smb" />
-            <im-input for="Input.Folder" label="Ordner" placeholder="/backups" show-if="Input.Kind" show-value="Local" full="true" hint="Leer: im Datenordner. Der hilft nicht, wenn die Platte ausfällt." />
+            <im-input for="Input.Folder" label="Ordner" placeholder="/backups" show-if="Input.Kind" show-value="Local" full="true" hint="Leer: im Datenordner, auf derselben Platte wie die Belege." />
         </div>
     </im-card>
 

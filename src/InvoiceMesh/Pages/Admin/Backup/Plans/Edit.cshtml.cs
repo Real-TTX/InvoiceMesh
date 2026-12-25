@@ -154,7 +154,7 @@ public sealed class EditModel(BackupCatalog catalog, ActivityLogger log) : Backu
             return RedirectToPage(new { id = Id });
         }
 
-        catalog.StartPlan(Plan.Id);
+        await catalog.StartAsync(Plan.Id);
         Flash("Die Sicherung läuft.");
         return RedirectToPage("/Admin/Backup/Index");
     }

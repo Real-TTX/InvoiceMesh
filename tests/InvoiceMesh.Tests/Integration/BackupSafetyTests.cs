@@ -62,6 +62,34 @@ public sealed class BackupSafetyTests(AppFixture app) : IClassFixture<AppFixture
     }
 
     [DatabaseFact]
+    public async Task A_restore_that_others_keep_from_a_table_gives_up_and_says_so()
+    {
+        await app.EnsureAdminAsync();
+        var archive = await ArchiveAsync(BackupScope.SystemOnly);
+        var (later, _) = await app.CreateDocumentAsync("In Arbeit");
+        var wait = DatabaseArchive.LockWait;
+        DatabaseArchive.LockWait = TimeSpan.FromMilliseconds(300);
+        try
+        {
+            await app.WithScopeAsync(async sp =>
+            {
+                var db = sp.GetRequiredService<ImDbContext>();
+                await using var tx = await db.Database.BeginTransactionAsync();
+                await db.Database.ExecuteSqlRawAsync("LOCK TABLE \"Invoice\" IN SHARE MODE");
+                var error = await Assert.ThrowsAsync<BackupException>(() => RestoreAsync(archive, new RestoreOptions(Files: false, Settings: false)));
+                Assert.Contains("Versuche es gleich noch einmal", error.Message);
+            });
+        }
+        finally
+        {
+            DatabaseArchive.LockWait = wait;
+            File.Delete(archive);
+        }
+
+        Assert.True(await ExistsAsync(later.Id));
+    }
+
+    [DatabaseFact]
     public async Task A_table_that_is_cut_off_stops_the_restore_before_anything_is_replaced()
     {
         await app.EnsureAdminAsync();

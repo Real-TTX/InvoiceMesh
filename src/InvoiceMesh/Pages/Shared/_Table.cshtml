@@ -14,7 +14,7 @@
 else
 {
     <div class="mat-table-wrap">
-        <table class="mat-table" id="@Model.Id">
+        <table class="mat-table @(Model.Columns.Any(c => c.Primary) ? "im-rows" : "")" id="@Model.Id">
             <caption class="mat-sr-only">@Model.Caption</caption>
             <thead>
                 <tr>
@@ -35,7 +35,7 @@ else
                         @for (var i = 0; i < Model.Columns.Count; i++)
                         {
                             var c = Model.Columns[i];
-                            <td data-label="@c.Header" class="@(c.Numeric ? "mat-num" : "") @(c.Mono ? "mat-mono" : "") @(c.HideOnPhone ? "mat-hide-sm" : "")">@row.Cells[i]</td>
+                            <td data-label="@c.Header" class="@(c.Primary ? "mat-table__primary" : "") @(c.Numeric ? "mat-num" : "") @(c.Mono ? "mat-mono" : "") @(c.HideOnPhone ? "mat-hide-sm" : "")">@row.Cells[i]</td>
                         }
                         @if (Model.HasActions)
                         {

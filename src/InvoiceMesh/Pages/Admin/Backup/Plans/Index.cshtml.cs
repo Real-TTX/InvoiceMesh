@@ -40,13 +40,12 @@ public sealed class IndexModel(BackupCatalog catalog) : BackupPage
         Pager = result.Pager;
         Table = TableModel.Of("plan-table", "Sicherungspläne", result.Items,
         [
-            (new TableColumn("Name"), p => Ui.NameWithSub(p.Name, $"/Admin/Backup/Plans/Edit?id={p.Id}", BackupSchedule.Describe(p))),
+            (new TableColumn("Name", Primary: true), p => Ui.NameWithSub(p.Name, $"/Admin/Backup/Plans/Edit?id={p.Id}", BackupSchedule.Describe(p))),
             (new TableColumn("Ziel", HideOnPhone: true), p => Ui.Text(p.Target?.Name)),
             (new TableColumn("Inhalt", HideOnPhone: true), p => Ui.Text(BackupCatalog.Of(p.Scope))),
             (new TableColumn("Nächste", HideOnPhone: true), p => Ui.Text(p.IsEnabled ? Fmt.Moment(p.NextRunDate) : "")),
             (new TableColumn("Status"), Status),
-        ],
-        p => [new RowAction("edit", $"{p.Name} bearbeiten", $"/Admin/Backup/Plans/Edit?id={p.Id}")]);
+        ]);
         if (Toolbar.Total == 0)
         {
             Table = Table with { EmptyTitle = "Noch kein Plan", EmptyText = "Ein Plan sichert deine Belege jede Nacht von selbst.", EmptyIcon = "calendar" };

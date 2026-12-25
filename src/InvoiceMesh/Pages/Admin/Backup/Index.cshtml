@@ -41,7 +41,11 @@ else if (s is { State: BackupState.Failed or BackupState.Incomplete, LastRun: { 
         {
             <a class="mat-btn mat-btn--primary" href="/Admin/Backup/Plans/Edit">@Ui.Icon("plus")<span>Plan anlegen</span></a>
         }
-        <a class="mat-btn @(s.State == BackupState.NotSetUp ? "mat-btn--secondary" : "mat-btn--primary")" href="/Admin/Backup/Download">@Ui.Icon("download")<span>Jetzt herunterladen</span></a>
+        else if (s.ActivePlans > 0 && !Model.Running)
+        {
+            <form method="post" asp-page-handler="Run"><button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("archive")<span>Jetzt sichern</span></button></form>
+        }
+        <a class="mat-btn mat-btn--secondary" href="/Admin/Backup/Download">@Ui.Icon("download")<span>Herunterladen</span></a>
         @if (s.State != BackupState.NotSetUp)
         {
             <form method="post" asp-page-handler="Toggle"><button type="submit" class="mat-btn mat-btn--secondary">@Ui.Icon(s.State == BackupState.Paused ? "play" : "pause")<span>@(s.State == BackupState.Paused ? "Pläne fortsetzen" : "Pläne anhalten")</span></button></form>

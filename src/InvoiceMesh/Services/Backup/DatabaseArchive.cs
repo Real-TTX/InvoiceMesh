@@ -20,6 +20,12 @@ public sealed class DatabaseArchive(ConfigStore config)
 {
     private const string History = "__EFMigrationsHistory";
 
+    /// <summary>How long a restore waits for others that are just using a table (a document that is being processed). After that it gives up; nothing has changed then.</summary>
+    public static TimeSpan LockWait { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>The error means that others were using the database, so that trying again helps: they held a table for too long, or both waited for each other.</summary>
+    public static bool IsBusy(Exception ex) => ex is PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected };
+
     public static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
     public async Task<List<TableInfo>> ExportAsync(ZipArchive zip, CancellationToken ct)
@@ -113,6 +119,7 @@ public sealed class DatabaseArchive(ConfigStore config)
         }
 
         var replica = await TryReplicaRoleAsync(conn, tx, ct);
+        await Exec(conn, tx, $"SET LOCAL lock_timeout = {(int)LockWait.TotalMilliseconds}", ct);
         await Exec(conn, tx, "TRUNCATE TABLE " + string.Join(", ", current.Keys.Select(Quote)) + " RESTART IDENTITY CASCADE", ct);
 
         var ordered = replica ? tables.ToList() : await InDependencyOrderAsync(conn, tx, tables, ct);

@@ -8,7 +8,7 @@
 <im-card>
     @if (r.Message is not null && r.Status != BackupRunStatus.Success)
     {
-        <div class="mat-alert mat-alert--@(r.Status == BackupRunStatus.Warning ? "warning" : "danger")">@Ui.Icon("alert")<div class="mat-alert__body">@r.Message</div></div>
+        <div class="mat-alert ad-alert mat-alert--@(r.Status == BackupRunStatus.Warning ? "warning" : "danger")">@Ui.Icon("alert")<div class="mat-alert__body">@r.Message</div></div>
     }
     <dl class="mat-kv">
         <dt>Ergebnis</dt><dd>@BackupCatalog.Pill(r.Status)</dd>

@@ -488,6 +488,10 @@ public sealed class BackupService(
             {
                 await database.RestoreAsync(zip, manifest.Tables, ct);
             }
+            catch (Exception ex) when (DatabaseArchive.IsBusy(ex))
+            {
+                throw new BackupException("InvoiceMesh verarbeitet gerade noch Belege. Es wurde nichts verändert: Versuche es gleich noch einmal.", ex);
+            }
             catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException)
             {
                 throw new BackupException("Die Sicherung passt nicht zu dieser Installation. Es wurde nichts verändert: " + ex.Message, ex);

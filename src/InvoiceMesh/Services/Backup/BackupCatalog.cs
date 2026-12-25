@@ -103,22 +103,38 @@ public sealed class BackupCatalog(ImDbContext db, ConfigStore config, SecretProt
         await db.SaveChangesAsync(ct);
     }
 
-    /// <summary>Runs a plan now, in the background (many files take a while). Its result is a run like every other.</summary>
-    public void StartPlan(long planId) => _ = Task.Run(async () =>
+    /// <summary>
+    /// Runs plans now, one after the other, in the background (many files take a while). Each result is a run like every other.
+    /// The next page shows that it runs, so the answer waits a moment until it does.
+    /// </summary>
+    public async Task StartAsync(params long[] planIds)
     {
-        using var scope = scopes.CreateScope();
-        try
+        _ = Task.Run(async () =>
         {
-            if (await scope.ServiceProvider.GetRequiredService<BackupCatalog>().GetPlanAsync(planId) is { } plan)
+            foreach (var id in planIds)
             {
-                await scope.ServiceProvider.GetRequiredService<BackupService>().RunPlanAsync(plan, manual: true);
+                using var scope = scopes.CreateScope();
+                try
+                {
+                    if (await scope.ServiceProvider.GetRequiredService<BackupCatalog>().GetPlanAsync(id) is { } plan)
+                    {
+                        await scope.ServiceProvider.GetRequiredService<BackupService>().RunPlanAsync(plan, manual: true);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "The backup plan {Plan} could not be started.", id);
+                }
             }
-        }
-        catch (Exception ex)
+        });
+        for (var i = 0; i < 20 && !BackupService.IsBusy; i++)
         {
-            logger.LogWarning(ex, "The backup plan {Plan} could not be started.", planId);
+            await Task.Delay(50);
         }
-    });
+    }
+
+    /// <summary>The plans that run by themselves.</summary>
+    public Task<long[]> ActivePlanIdsAsync(CancellationToken ct = default) => db.BackupPlan.Where(p => p.IsEnabled).OrderBy(p => p.Id).Select(p => p.Id).ToArrayAsync(ct);
 
     // ------------------------------------------------------------------------------------------------ targets
 

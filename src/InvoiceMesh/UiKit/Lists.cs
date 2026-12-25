@@ -11,7 +11,8 @@ public sealed record LinkTabsModel(string Label, IReadOnlyList<LinkTab> Tabs, st
 /// <summary>A tool of a row: an icon button at the end of it (open, edit).</summary>
 public sealed record RowAction(string Icon, string Label, string Href);
 
-public sealed record TableColumn(string Header, bool Numeric = false, bool HideOnPhone = false, bool Mono = false);
+/// <param name="Primary">The name of the row: its link covers the whole row, so that a click anywhere opens it.</param>
+public sealed record TableColumn(string Header, bool Numeric = false, bool HideOnPhone = false, bool Mono = false, bool Primary = false);
 
 public sealed record TableRow(IReadOnlyList<IHtmlContent> Cells, IReadOnlyList<RowAction> Actions);
 

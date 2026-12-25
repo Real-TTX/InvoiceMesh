@@ -21,7 +21,14 @@
         }
         else
         {
-            <mat-field name="Upload" label="Sicherung" kind="file" accept=".imbackup,.enc" required="true" msg-required="Bitte wähle die Datei der Sicherung." />
+            @* The upload of MatUi without its offer to paste a picture: a backup is a file. *@
+            <div class="mat-field">
+                <label class="mat-label" for="Upload">Sicherung <span class="mat-req" aria-hidden="true">*</span></label>
+                <div class="mat-upload" data-upload>
+                    <input class="mat-upload__input" type="file" id="Upload" name="Upload" accept=".imbackup,.enc" required data-msg-required="Bitte wähle die Datei der Sicherung." aria-describedby="Upload-error" />
+                </div>
+                <span class="mat-error" id="Upload-error" aria-live="polite">@(ViewData.ModelState[nameof(Model.Upload)]?.Errors.FirstOrDefault()?.ErrorMessage)</span>
+            </div>
             <im-input name="Passphrase" label="Passwort (wenn sie eines hat)" type="password" autocomplete="off" />
         }
     </im-card>

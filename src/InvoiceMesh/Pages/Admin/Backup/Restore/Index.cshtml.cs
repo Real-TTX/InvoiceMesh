@@ -31,10 +31,10 @@ public sealed class IndexModel(BackupCatalog catalog, BackupService backups) : B
         Pager = new PagerModel { Page = page, PageSize = PageSize, Total = total, Url = p => Url.Page("/Admin/Backup/Restore/Index", new { page = p })! };
         Table = TableModel.Of("restore-table", "Vorhandene Sicherungen", shelf.Backups.Skip((page - 1) * PageSize).Take(PageSize),
         [
-            (new TableColumn("Zeit"), b => Ui.NameWithSub(Fmt.Moment(b.CreatedUtc), Url.Page("/Admin/Backup/Restore/Open", new { targetId = b.TargetId, name = b.Name }), b.Label)),
+            (new TableColumn("Zeit", Primary: true), b => Ui.NameWithSub(Fmt.Moment(b.CreatedUtc), Url.Page("/Admin/Backup/Restore/Open", new { targetId = b.TargetId, name = b.Name }), b.Label)),
             (new TableColumn("Ort"), b => Ui.Text(b.Place)),
             (new TableColumn("Größe", Numeric: true, HideOnPhone: true), b => Ui.Text(Fmt.FileSize(b.Size))),
-            (new TableColumn("Schutz", HideOnPhone: true), b => b.IsEncrypted ? Ui.Pill("Mit Passwort", "plain", "lock") : Ui.Text("")),
+            (new TableColumn("Schutz", HideOnPhone: true), b => b.IsEncrypted ? Ui.Pill("Mit Passwort", "plain", "lock") : Ui.None()),
         ]) with { EmptyTitle = "Keine Sicherung gefunden", EmptyText = "Du kannst eine Datei von diesem Gerät hochladen.", EmptyIcon = "archive" };
     }
 }

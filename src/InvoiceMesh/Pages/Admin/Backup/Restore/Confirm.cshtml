@@ -5,10 +5,10 @@
 @if (Model.Result is { } result)
 {
     <im-card>
-        <div class="mat-alert mat-alert--success" role="status">@Ui.Icon("check-circle")<div class="mat-alert__body"><strong>Die Sicherung ist zurückgespielt.</strong> Melde dich neu an.</div></div>
+        <div class="mat-alert ad-alert mat-alert--success" role="status">@Ui.Icon("check-circle")<div class="mat-alert__body"><strong>Die Sicherung ist zurückgespielt.</strong> Melde dich neu an.</div></div>
         @foreach (var note in result.Notes)
         {
-            <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">@note</div></div>
+            <div class="mat-alert ad-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">@note</div></div>
         }
         <dl class="mat-kv">
             <dt>Stand</dt><dd>@Fmt.Moment(Model.Manifest.CreatedUtc)</dd>
@@ -33,7 +33,7 @@
     <im-card title="Geprüft" icon="shield">
         @if (damaged.Count > 0)
         {
-            <div class="mat-alert mat-alert--danger">
+            <div class="mat-alert ad-alert mat-alert--danger">
                 @Ui.Icon("alert")
                 <div class="mat-alert__body">
                     <strong>@(damaged.Count == 1 ? "1 Datei ist" : $"{damaged.Count} Dateien sind") beschädigt.</strong>
@@ -43,11 +43,11 @@
         }
         else
         {
-            <div class="mat-alert mat-alert--success">@Ui.Icon("check-circle")<div class="mat-alert__body"><strong>Die Sicherung ist in Ordnung.</strong></div></div>
+            <div class="mat-alert ad-alert mat-alert--success">@Ui.Icon("check-circle")<div class="mat-alert__body"><strong>Die Sicherung ist in Ordnung.</strong></div></div>
         }
         @if (m.Problems.Count > 0)
         {
-            <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">Schon beim Sichern: @BackupService.MissingText(m.Problems)</div></div>
+            <div class="mat-alert ad-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">Schon beim Sichern: @BackupService.MissingText(m.Problems)</div></div>
         }
         <dl class="mat-kv">
             <dt>Inhalt</dt><dd>@BackupCatalog.Of(m.Scope)</dd>
@@ -57,7 +57,7 @@
     </im-card>
 
     <im-card title="Zurückspielen" icon="upload">
-        <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">Alle Belege, Regeln und Benutzer werden durch diesen Stand ersetzt. Der jetzige wird vorher gesichert.</div></div>
+        <div class="mat-alert ad-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">Alle Belege, Regeln und Benutzer werden durch diesen Stand ersetzt. Der jetzige wird vorher gesichert.</div></div>
         @if (m.Files.Count > 0)
         {
             <im-switch for="Input.Files" label="Belegdateien" />

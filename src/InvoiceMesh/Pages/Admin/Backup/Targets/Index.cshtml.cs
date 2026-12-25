@@ -37,10 +37,9 @@ public sealed class IndexModel(BackupCatalog catalog) : BackupPage
         Pager = result.Pager;
         Table = TableModel.Of("target-table", "Sicherungsziele", result.Items,
         [
-            (new TableColumn("Name"), t => Ui.NameWithSub(t.Name, $"/Admin/Backup/Targets/Edit?id={t.Id}", BackupCatalog.PlaceOf(t))),
+            (new TableColumn("Name", Primary: true), t => Ui.NameWithSub(t.Name, $"/Admin/Backup/Targets/Edit?id={t.Id}", BackupCatalog.PlaceOf(t))),
             (new TableColumn("Art"), t => Ui.Text(t.Kind == BackupTargetKind.Local ? "Ordner" : "NAS")),
-        ],
-        t => [new RowAction("edit", $"{t.Name} bearbeiten", $"/Admin/Backup/Targets/Edit?id={t.Id}")]);
+        ]);
         if (Toolbar.Total == 0)
         {
             Table = Table with { EmptyTitle = "Noch kein Ziel", EmptyText = "Lege dein NAS oder einen Ordner an.", EmptyIcon = "hard-drive" };

@@ -60,7 +60,8 @@ public sealed class ConfirmModel(BackupService backups, IMemoryCache cache) : Ba
         var path = backups.StagedPath(Staged)!;
         try
         {
-            Result = await backups.RestoreAsync(path, new RestoreOptions(Input.Files, Input.Settings, Input.WithoutDamaged), HttpContext.RequestAborted);
+            // Not tied to the request: many files take longer than a proxy waits, and a closed tab must not stop it half way.
+            Result = await backups.RestoreAsync(path, new RestoreOptions(Input.Files, Input.Settings, Input.WithoutDamaged), CancellationToken.None);
             backups.DeleteStaged(path);
         }
         catch (BackupException ex)

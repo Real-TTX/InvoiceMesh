@@ -1,6 +1,7 @@
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Backup;
+using InvoiceMesh.UiKit;
 using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages.Admin.Backup;
@@ -10,7 +11,14 @@ public sealed class RunModel(BackupCatalog catalog) : BackupPage
 {
     public BackupRun Run { get; private set; } = null!;
 
-    public string Duration => (Run.EndDate - Run.StartDate) is var time && time.TotalMinutes < 2 ? $"{Math.Max(1, (int)time.TotalSeconds)} Sekunden" : $"{(int)time.TotalMinutes} Minuten";
+    public string Duration
+    {
+        get
+        {
+            var time = Run.EndDate - Run.StartDate;
+            return time.TotalMinutes < 2 ? Ui.Plural(Math.Max(1, (int)time.TotalSeconds), "Sekunde", "Sekunden") : Ui.Plural((int)time.TotalMinutes, "Minute", "Minuten");
+        }
+    }
 
     public async Task<IActionResult> OnGetAsync(long id)
     {

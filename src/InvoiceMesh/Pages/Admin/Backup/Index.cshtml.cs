@@ -33,7 +33,7 @@ public sealed class IndexModel(BackupCatalog catalog, ConfigStore config, Activi
         Pager = new PagerModel { Page = page, PageSize = PageSize, Total = total, Url = p => Url.Page("/Admin/Backup/Index", new { page = p })! };
         Runs = TableModel.Of("run-table", "Letzte Sicherungen", runs,
         [
-            (new TableColumn("Zeit"), r => Ui.NameWithSub(Fmt.Moment(r.StartDate), $"/Admin/Backup/Run?id={r.Id}", r.PlanName)),
+            (new TableColumn("Zeit", Primary: true), r => Ui.NameWithSub(Fmt.Moment(r.StartDate), $"/Admin/Backup/Run?id={r.Id}", r.PlanName)),
             (new TableColumn("Ziel", HideOnPhone: true), r => Ui.Text(r.TargetName)),
             (new TableColumn("Größe", Numeric: true, HideOnPhone: true), r => Ui.Text(r.Status == BackupRunStatus.Failed ? "" : Fmt.FileSize(r.SizeBytes))),
             (new TableColumn("Ergebnis"), r => BackupCatalog.Pill(r.Status)),
@@ -42,6 +42,26 @@ public sealed class IndexModel(BackupCatalog catalog, ConfigStore config, Activi
 
     /// <summary>For the script of the page: it loads the page again when the backup that is running is done.</summary>
     public IActionResult OnGetState() => new JsonResult(new { busy = BackupService.IsBusy });
+
+    /// <summary>Runs every active plan now, one after the other.</summary>
+    public async Task<IActionResult> OnPostRunAsync()
+    {
+        if (BackupService.IsBusy)
+        {
+            FlashError(Busy);
+            return RedirectToPage();
+        }
+
+        var plans = await catalog.ActivePlanIdsAsync(HttpContext.RequestAborted);
+        if (plans.Length == 0)
+        {
+            FlashError("Kein Plan ist aktiv.");
+            return RedirectToPage();
+        }
+
+        await catalog.StartAsync(plans);
+        return RedirectToPage();
+    }
 
     public async Task<IActionResult> OnPostToggleAsync()
     {
