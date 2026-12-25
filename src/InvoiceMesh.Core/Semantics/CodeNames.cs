@@ -37,12 +37,32 @@ public static class CodeNames
         ("SET", "Satz"), ("PR", "Paar"), ("LS", "pauschal"), ("E48", "Leistungseinheit"), ("XBX", "Karton"), ("XPK", "Paket"), ("XPX", "Palette"), ("XCT", "Karton"), ("P1", "%"),
     ];
 
+    /// <summary>Why there is an allowance: the codes of UNCL 5189 that EN 16931 allows, all of them.</summary>
+    public static readonly IReadOnlyList<(string Code, string Name)> AllowanceReasons =
+    [
+        ("95", "Rabatt"), ("100", "Sonderrabatt"), ("64", "Sondervereinbarung"), ("105", "Jahresumsatz"), ("104", "Standardnachlass"), ("103", "Zeitlich begrenzter Nachlass"), ("102", "Langfristiger Festpreis"),
+        ("41", "Bonus für vorzeitige Fertigstellung"), ("42", "Anderer Bonus"), ("60", "Herstellerrabatt"), ("62", "Militärangehörige"), ("63", "Arbeitsunfall"), ("65", "Produktionsfehler"), ("66", "Neueröffnung"),
+        ("67", "Musterrabatt"), ("68", "Auslaufware"), ("70", "Incoterm-Nachlass"), ("71", "Umsatzschwelle"), ("88", "Materialzuschlag oder -abzug"),
+    ];
+
+    /// <summary>The reasons for a charge of UNCL 7161 that occur in practice.</summary>
+    public static readonly IReadOnlyList<(string Code, string Name)> ChargeReasons =
+    [
+        ("FC", "Fracht"), ("PC", "Verpackung"), ("ABL", "Zusätzliche Verpackung"), ("ADT", "Abholung"), ("SH", "Sonderbehandlung"), ("LA", "Etikettierung"), ("FI", "Finanzierung"), ("AA", "Werbung"), ("ADR", "Andere Leistungen"),
+    ];
+
+    /// <summary>When the VAT becomes due (UNCL 2005, as UBL writes it).</summary>
+    public static readonly IReadOnlyList<(string Code, string Name)> TaxPoints = [("3", "Rechnungsdatum"), ("35", "Lieferdatum"), ("432", "Zahlungsdatum")];
+
     /// <summary>The lists a value of this term is chosen from (null: it is typed).</summary>
     public static IReadOnlyList<(string Code, string Name)>? ChoicesOf(string id) => id switch
     {
         "BT-3" => InvoiceTypes,
         "BT-81" => PaymentMeans,
-        "BT-130" => Units,
+        "BT-8" => TaxPoints,
+        "BT-130" or "BT-150" => Units,
+        "BT-98" or "BT-140" => AllowanceReasons,
+        "BT-105" or "BT-145" => ChargeReasons,
         "BT-95" or "BT-102" or "BT-118" or "BT-151" => VatCategories,
         _ => null,
     };
@@ -55,7 +75,7 @@ public static class CodeNames
             return null;
         }
 
-        if (id is "BT-40" or "BT-55" or "BT-159")
+        if (id is "BT-40" or "BT-55" or "BT-69" or "BT-80" or "BT-159")
         {
             return Country(code);
         }

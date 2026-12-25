@@ -21,6 +21,16 @@ public class ValueTextTests
     [InlineData("BT-112", "viel", "viel")]
     public void A_value_as_a_person_reads_it(string id, string value, string expected) => Assert.Equal(expected, ValueText.Of(id, value, "EUR"));
 
+    [Theory]
+    [InlineData("BT-20", "#SKONTO#TAGE=14#PROZENT=2.25#\n#SKONTO#TAGE=7#PROZENT=3.00#BASISBETRAG=1500.00#\nSonst netto.", "2,25 % Skonto bei Zahlung in 14 Tagen\n3 % Skonto auf 1.500,00 bei Zahlung in 7 Tagen\nSonst netto.")]
+    [InlineData("BT-20", "#VERZUG#TAGE=30#PROZENT=5.00#", "5 % Verzugszinsen nach 30 Tagen")]
+    [InlineData("BT-20", "Zahlbar #sofort#", "Zahlbar #sofort#")]
+    [InlineData("BT-22", "#REG#Amtsgericht Kiel\n#1 der Region", "Amtsgericht Kiel\n#1 der Region")]
+    [InlineData("BT-69", "at", "Österreich (at)")]
+    [InlineData("BT-140", "95", "Rabatt (95)")]
+    [InlineData("BT-8", "35", "Lieferdatum (35)")]
+    public void Codes_and_signs_for_machines_are_words(string id, string value, string expected) => Assert.Equal(expected, ValueText.Of(id, value, "EUR"));
+
     [Fact]
     public void An_amount_in_another_currency_names_it()
     {
