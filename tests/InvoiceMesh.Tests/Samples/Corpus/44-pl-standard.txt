@@ -1,0 +1,42 @@
+Sprzedawca:                                   Nabywca:
+Meble Bukowe Sp. z o.o.                       Pensjonat Pod Lasem s.c.
+ul. Stolarska 8                               ul. Leśna 21
+60-101 Poznań                                 58-540 Karpacz
+NIP: PL1234567890                             NIP: PL9876543210
+
+Faktura VAT nr FV/2026/11/087
+Data wystawienia: 2026-11-19
+Termin płatności: 2026-12-03
+
+Lp.  Nazwa towaru           Ilość  J.m.   Cena netto    Wartość netto   VAT    Kwota VAT   Wartość brutto
+1    Stół bukowy               3   szt.       820,00         2 460,00   23%       565,80         3 025,80
+2    Krzesło tapicerowane     12   szt.       149,00         1 788,00   23%       411,24         2 199,24
+
+Razem                                                        4 248,00             977,04         5 225,04
+
+Do zapłaty: 5 225,04 zł
+Konto: PL65 9999 0001 0000 0012 3456 7890
+%%
+BT-1 = FV/2026/11/087
+BT-2 = 2026-11-19
+BT-3 = 380
+BT-5 = PLN
+BT-9 = 2026-12-03
+BT-27 = Meble Bukowe Sp. z o.o.
+BT-31 = PL1234567890
+BT-35 = ul. Stolarska 8
+BT-37 = Poznań
+BT-38 = 60-101
+BT-44 = Pensjonat Pod Lasem s.c.
+BT-48 = PL9876543210
+BT-50 = ul. Leśna 21
+BT-52 = Karpacz
+BT-53 = 58-540
+BT-84 = PL65999900010000001234567890
+BT-109 = 4248
+BT-110 = 977.04
+BT-112 = 5225.04
+BT-115 = 5225.04
+> 1 | Stół bukowy | 3 | H87 | 820 | 23 | 2460
+> 2 | Krzesło tapicerowane | 12 | H87 | 149 | 23 | 1788
+% 23 | 4248 | 977.04

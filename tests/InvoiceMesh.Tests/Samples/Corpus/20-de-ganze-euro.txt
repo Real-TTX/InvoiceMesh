@@ -1,0 +1,41 @@
+Fotostudio Blende 8
+Belichtungsweg 24
+99084 Erfurt
+Tel 0361 5550188
+
+Rechnung für:
+Hochzeitsplanung Rosenrot GmbH
+Schleierstraße 1
+99085 Erfurt
+
+Rechnung Nr. 2026-044
+Rechnungsdatum: 6. Dezember 2026
+
+Leistung                                 Menge       Einzelpreis        Gesamt
+Fotoreportage, halber Tag                    1             650 €         650 €
+Zusätzliche Abzüge 13x18                    40               3 €         120 €
+
+Gesamtbetrag                                                             770 €
+
+Als Kleinunternehmer im Sinne von § 19 Abs. 1 UStG wird keine Umsatzsteuer berechnet.
+Zahlbar bis 20. Dezember 2026.
+%%
+BT-1 = 2026-044
+BT-2 = 2026-12-06
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-20
+BT-20 = Zahlbar bis 20. Dezember 2026.
+BT-27 = Fotostudio Blende 8
+BT-35 = Belichtungsweg 24
+BT-37 = Erfurt
+BT-38 = 99084
+BT-42 = 0361 5550188
+BT-44 = Hochzeitsplanung Rosenrot GmbH
+BT-50 = Schleierstraße 1
+BT-52 = Erfurt
+BT-53 = 99085
+BT-112 = 770
+BT-115 = 770
+> 1 | Fotoreportage, halber Tag | 1 | | 650 | | 650
+> 2 | Zusätzliche Abzüge 13x18 | 40 | | 3 | | 120

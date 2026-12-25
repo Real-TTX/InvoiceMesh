@@ -1,0 +1,54 @@
+Bauunternehmung Fundament GmbH & Co. KG
+Baggerweg 3 · 59065 Hamm
+
+An die
+Hausverwaltung Sorglos GmbH
+Verwalterstraße 77
+59067 Hamm
+
+Datum: 08.12.2026
+Projektnummer: BV-26-88
+
+Schlussrechnung Nr. 2026-0912
+
+Pos.   Leistung                                      Menge   Einh.       EP in €         GP in €
+01     Baustelleneinrichtung                          1,00   psch       1.250,00        1.250,00
+02     Bodenaushub, Klasse 3-5                       86,50   m³            18,40        1.591,60
+03     Fundamentplatte, Beton C25/30                 42,00   m²            96,75        4.063,50
+
+Gesamt netto                                                                            6.905,10 €
+zzgl. MwSt. 19,00 %                                                                     1.311,97 €
+Gesamt brutto                                                                           8.217,07 €
+./. 1. Abschlagszahlung vom 15.10.2026                                                  3.000,00 €
+./. 2. Abschlagszahlung vom 12.11.2026                                                  2.500,00 €
+Restbetrag                                                                              2.717,07 €
+
+Zahlungsziel: 21 Tage ohne Skonto
+Bankverbindung: IBAN DE39 9999 9999 0012 3456 78, BIC: TESTDEHMXXX
+Steuer-Nr.: 322/5777/0123
+%%
+BT-1 = 2026-0912
+BT-2 = 2026-12-08
+BT-3 = 380
+BT-5 = EUR
+BT-20 = 21 Tage ohne Skonto
+BT-27 = Bauunternehmung Fundament GmbH & Co. KG
+BT-32 = 322/5777/0123
+BT-35 = Baggerweg 3
+BT-37 = Hamm
+BT-38 = 59065
+BT-44 = Hausverwaltung Sorglos GmbH
+BT-50 = Verwalterstraße 77
+BT-52 = Hamm
+BT-53 = 59067
+BT-84 = DE39999999990012345678
+BT-86 = TESTDEHMXXX
+BT-109 = 6905.1
+BT-110 = 1311.97
+BT-112 = 8217.07
+BT-113 = 5500
+BT-115 = 2717.07
+% 19 | 6905.1 | 1311.97
+> 01 | Baustelleneinrichtung | 1 | LS | 1250 | | 1250
+> 02 | Bodenaushub, Klasse 3-5 | 86.5 | MTQ | 18.4 | | 1591.6
+> 03 | Fundamentplatte, Beton C25/30 | 42 | MTK | 96.75 | | 4063.5

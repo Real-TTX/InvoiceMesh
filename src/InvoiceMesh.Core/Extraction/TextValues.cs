@@ -9,24 +9,16 @@ namespace InvoiceMesh.Core.Extraction;
 /// </summary>
 public static partial class TextValues
 {
-    /// <summary>A money amount or a number with decimals as it appears in text.</summary>
-    public static readonly Regex AmountPattern = AmountRegex();
-
-    // Thousands are grouped by a dot, a comma, an apostrophe (Switzerland) or a non-breaking space (France); a plain space is not taken, it would join
-    // a quantity and a price ("1 100,00").
-    [GeneratedRegex(@"(?<![\w.,])[-−]?\(?(?:\d{1,3}(?:[.,'’  ]\d{3})+|\d+)[.,]\d{2}\)?-?(?![\d])")]
-    private static partial Regex AmountRegex();
-
-    [GeneratedRegex(@"\b(\d{4})-(\d{1,2})-(\d{1,2})\b")]
+    [GeneratedRegex(@"\b(\d{4})([-/])(\d{1,2})\2(\d{1,2})\b")]
     private static partial Regex IsoDateRegex();
 
-    [GeneratedRegex(@"\b(\d{1,2})\s?([./-])\s?(\d{1,2})\s?\2\s?(\d{4}|\d{2})\b")]
+    [GeneratedRegex(@"(?<![\d.,/\-])(\d{1,2})\s?([./-])\s?(\d{1,2})\s?\2\s?(\d{4}|\d{2})\b(?![/\-]\d)")]
     private static partial Regex NumericDateRegex();
 
-    [GeneratedRegex(@"\b(\d{1,2})\.?\s+([A-Za-zÄÖÜäöüéûèàçñ]{3,10})\.?\s+(\d{4})\b")]
+    [GeneratedRegex(@"(?<![\d.,/\-])(\d{1,2})(?:\.|st|nd|rd|th|er|º|°)?[ \u00A0\-/]{1,2}(?:de\s+)?(\p{L}{3,12})\.?[ \u00A0\-/,]{1,2}(?:de\s+)?(\d{4})\b")]
     private static partial Regex DayMonthNameRegex();
 
-    [GeneratedRegex(@"\b([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})\b")]
+    [GeneratedRegex(@"\b(\p{L}{3,12})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b")]
     private static partial Regex MonthNameDayRegex();
 
     private static readonly Dictionary<string, int> MonthNames = BuildMonths();
@@ -36,18 +28,18 @@ public static partial class TextValues
         var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         string[][] names =
         [
-            ["januar", "jänner", "january", "janvier", "enero", "gennaio", "januari", "jan"],
-            ["februar", "february", "février", "fevrier", "febrero", "febbraio", "februari", "feb", "febr"],
-            ["märz", "maerz", "march", "mars", "marzo", "maart", "mär", "mar", "mrz"],
-            ["april", "avril", "abril", "aprile", "apr", "avr"],
-            ["mai", "may", "mayo", "maggio", "mei"],
-            ["juni", "june", "juin", "junio", "giugno", "jun"],
-            ["juli", "july", "juillet", "julio", "luglio", "jul", "juil"],
-            ["august", "août", "aout", "agosto", "augustus", "aug"],
-            ["september", "septembre", "septiembre", "settembre", "sep", "sept"],
-            ["oktober", "october", "octobre", "octubre", "ottobre", "okt", "oct"],
-            ["november", "novembre", "noviembre", "nov"],
-            ["dezember", "december", "décembre", "decembre", "diciembre", "dicembre", "dez", "dec", "déc"],
+            ["januar", "jänner", "january", "janvier", "enero", "gennaio", "januari", "janeiro", "stycznia", "styczeń", "ledna", "leden", "jan"],
+            ["februar", "february", "février", "fevrier", "febrero", "febbraio", "februari", "fevereiro", "lutego", "luty", "února", "únor", "feb", "febr", "fév"],
+            ["märz", "maerz", "march", "mars", "marzo", "maart", "marts", "março", "marca", "marzec", "března", "březen", "mär", "mar", "mrz"],
+            ["april", "avril", "abril", "aprile", "kwietnia", "kwiecień", "dubna", "duben", "apr", "avr"],
+            ["mai", "may", "mayo", "maggio", "mei", "maj", "maio", "maja", "května", "květen"],
+            ["juni", "june", "juin", "junio", "giugno", "junho", "czerwca", "czerwiec", "června", "červen", "jun"],
+            ["juli", "july", "juillet", "julio", "luglio", "julho", "lipca", "lipiec", "července", "červenec", "jul", "juil"],
+            ["august", "août", "aout", "agosto", "augustus", "augusti", "sierpnia", "sierpień", "srpna", "srpen", "aug"],
+            ["september", "septembre", "septiembre", "settembre", "setembro", "września", "wrzesień", "září", "sep", "sept"],
+            ["oktober", "october", "octobre", "octubre", "ottobre", "outubro", "października", "październik", "října", "říjen", "okt", "oct"],
+            ["november", "novembre", "noviembre", "novembro", "listopada", "listopadu", "nov"],
+            ["dezember", "december", "décembre", "decembre", "diciembre", "dicembre", "desember", "dezembro", "grudnia", "grudzień", "prosince", "prosinec", "dez", "dec", "déc", "des"],
         ];
         for (var m = 0; m < names.Length; m++)
         {
@@ -66,7 +58,8 @@ public static partial class TextValues
     public static bool TryParseAmount(string text, out decimal value)
     {
         value = 0;
-        var t = text.Trim().Replace('−', '-');
+        // "650,-" and "4'250.–": the dash stands for the cents, it is no minus.
+        var t = CentsDashRegex().Replace(text.Trim(), string.Empty).Replace('−', '-');
         var negative = t.StartsWith('-') || t.EndsWith('-') || (t.StartsWith('(') && t.EndsWith(')'));
         t = Regex.Replace(t, @"[^\d.,]", string.Empty);
         if (t.Length == 0)
@@ -118,6 +111,9 @@ public static partial class TextValues
         return true;
     }
 
+    [GeneratedRegex(@"[.,]\s?[-–—]{1,2}(?=\D*$)")]
+    private static partial Regex CentsDashRegex();
+
     /// <summary>A plain number (a quantity, a percentage): "2", "1,5", "0.25".</summary>
     public static bool TryParseNumber(string text, out decimal value)
     {
@@ -135,78 +131,79 @@ public static partial class TextValues
         return TryParseAmount(t, out value);
     }
 
+    /// <summary>A date and where it stands in a text.</summary>
+    public readonly record struct FoundDate(int Index, int Length, DateOnly Date, bool Ambiguous);
+
     /// <summary>
     /// Finds the first date in a text. Numeric dates are read day first (Europe); with <paramref name="monthFirst"/> (American text) a date whose
     /// first number could be a month is read month first, which is reported as less sure.
     /// </summary>
     public static bool TryFindDate(string text, bool monthFirst, out DateOnly date, out bool ambiguous)
     {
-        ambiguous = false;
-        date = default;
-        var candidates = new List<(int Index, DateOnly Date, bool Ambiguous)>();
+        var dates = FindDates(text, monthFirst);
+        (date, ambiguous) = dates.Count == 0 ? (default, false) : (dates[0].Date, dates[0].Ambiguous && monthFirst);
+        return dates.Count > 0;
+    }
+
+    /// <summary>All dates of a text in the order they stand in it.</summary>
+    public static IReadOnlyList<FoundDate> FindDates(string text, bool monthFirst)
+    {
+        if (!text.Any(char.IsDigit))
+        {
+            return [];
+        }
+
+        static int I(Group g) => int.Parse(g.Value, CultureInfo.InvariantCulture);
+        var found = new List<FoundDate>();
+        void Add(Match m, int year, int month, int day, bool ambiguous = false)
+        {
+            if (TryDate(year, month, day, out var d))
+            {
+                found.Add(new FoundDate(m.Index, m.Length, d, ambiguous));
+            }
+        }
 
         foreach (Match m in IsoDateRegex().Matches(text))
         {
-            if (TryDate(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture), out var d))
-            {
-                candidates.Add((m.Index, d, false));
-            }
+            Add(m, I(m.Groups[1]), I(m.Groups[3]), I(m.Groups[4]));
         }
 
         foreach (Match m in NumericDateRegex().Matches(text))
         {
-            var a = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
-            var b = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
-            var y = int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture);
-            if (y < 100)
+            var (a, b, y) = (I(m.Groups[1]), I(m.Groups[3]), I(m.Groups[4]));
+            y = y < 100 ? y + 2000 : y;
+            var slash = m.Groups[2].Value == "/";
+            var (day, month) = monthFirst && slash && a <= 12 ? (b, a) : (a, b);
+
+            // 10/25/2026 cannot be read day first: the other order is the only one possible, so it is not ambiguous.
+            if (!TryDate(y, month, day, out _))
             {
-                y += 2000;
+                Add(m, y, day, month);
             }
-
-            var bothPossible = a <= 12 && b <= 12 && a != b;
-            var useMonthFirst = monthFirst && m.Groups[2].Value == "/" && a <= 12;
-            var (day, month) = useMonthFirst ? (b, a) : (a, b);
-            if (!TryDate(y, month, day, out var d))
+            else
             {
-                // 10/25/2026 cannot be read day first: the other order is the only one possible, so it is not ambiguous.
-                if (!TryDate(y, day, month, out d))
-                {
-                    continue;
-                }
-
-                bothPossible = false;
+                Add(m, y, month, day, slash && a <= 12 && b <= 12 && a != b);
             }
-
-            candidates.Add((m.Index, d, bothPossible && m.Groups[2].Value == "/"));
         }
 
         foreach (Match m in DayMonthNameRegex().Matches(text))
         {
-            if (MonthNames.TryGetValue(m.Groups[2].Value.TrimEnd('.'), out var month)
-                && TryDate(int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture), month, int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), out var d))
+            if (MonthNames.TryGetValue(m.Groups[2].Value, out var month))
             {
-                candidates.Add((m.Index, d, false));
+                Add(m, I(m.Groups[3]), month, I(m.Groups[1]));
             }
         }
 
         foreach (Match m in MonthNameDayRegex().Matches(text))
         {
-            if (MonthNames.TryGetValue(m.Groups[1].Value.TrimEnd('.'), out var month)
-                && TryDate(int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture), month, int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), out var d))
+            if (MonthNames.TryGetValue(m.Groups[1].Value, out var month))
             {
-                candidates.Add((m.Index, d, false));
+                Add(m, I(m.Groups[3]), month, I(m.Groups[2]));
             }
         }
 
-        if (candidates.Count == 0)
-        {
-            return false;
-        }
-
-        var first = candidates.OrderBy(c => c.Index).First();
-        date = first.Date;
-        ambiguous = first.Ambiguous;
-        return true;
+        found.Sort((x, y) => x.Index.CompareTo(y.Index));
+        return found;
     }
 
     private static bool TryDate(int year, int month, int day, out DateOnly date)
@@ -249,6 +246,87 @@ public static partial class TextValues
         return remainder == 1;
     }
 
+    /// <summary>How long an IBAN is in the countries whose account numbers have digits only: there a letter can only be a misread digit.</summary>
+    private static readonly Dictionary<string, int> DigitOnlyIbans = new(StringComparer.Ordinal)
+    {
+        ["DE"] = 22, ["AT"] = 20, ["BE"] = 16, ["CZ"] = 24, ["DK"] = 18, ["EE"] = 20, ["ES"] = 24, ["FI"] = 18, ["HR"] = 21, ["HU"] = 28, ["LT"] = 20,
+        ["NO"] = 15, ["PL"] = 28, ["PT"] = 25, ["SE"] = 24, ["SI"] = 19, ["SK"] = 24,
+    };
+
+    private static readonly Dictionary<string, int> IbanLengths = new(DigitOnlyIbans, StringComparer.Ordinal)
+    {
+        ["BG"] = 22, ["CH"] = 21, ["CY"] = 28, ["FR"] = 27, ["GB"] = 22, ["GR"] = 27, ["IE"] = 22, ["IT"] = 27, ["LI"] = 21, ["LU"] = 20, ["LV"] = 21, ["MC"] = 27, ["MT"] = 31, ["NL"] = 18, ["RO"] = 24, ["SM"] = 27,
+    };
+
+    [GeneratedRegex(@"(?<![\p{L}\d])[A-Z]{2}\d{2}(?:[ \u00A0]?[A-Z0-9]){11,30}")]
+    private static partial Regex IbanRegex();
+
+    /// <summary>The IBANs of a text whose check digits are right, with their places. What follows an IBAN without a separator ("... 51 BIC") is not part of it.</summary>
+    public static IEnumerable<(int Index, string Iban)> FindIbans(string text)
+    {
+        foreach (Match m in IbanRegex().Matches(text))
+        {
+            var compact = CompactId(m.Value);
+            if (IbanLengths.TryGetValue(compact[..2], out var length))
+            {
+                if (compact.Length >= length && IsValidIban(compact[..length]))
+                {
+                    yield return (m.Index, compact[..length]);
+                }
+            }
+            else if (IsValidIban(compact))
+            {
+                yield return (m.Index, compact);
+            }
+        }
+    }
+
+    private const string MisreadLetters = "OIlSBZG";
+
+    private const string MeantDigits = "0115826";
+
+    [GeneratedRegex(@"(?<![\p{L}\d])[A-Z]{2} ?[0-9OIlSBZG]{2}(?: ?[A-Z0-9l]{4}){2,7}(?: ?[A-Z0-9l]{1,3})?(?![\p{L}\d])")]
+    private static partial Regex MisreadIbanRegex();
+
+    /// <summary>
+    /// An IBAN that text recognition got nearly right: a letter that looks like a digit stands where only a digit can be (<c>DEO2 1203 ...</c>). The digits are put in only
+    /// when the check digits then fit, so that a wrong account never comes out of it. <paramref name="changed"/> says what was replaced ("O → 0").
+    /// </summary>
+    public static bool TryRepairIban(string text, out string iban, out string changed)
+    {
+        foreach (Match m in MisreadIbanRegex().Matches(text))
+        {
+            var raw = m.Value.Replace(" ", string.Empty, StringComparison.Ordinal);
+            var digitsOnly = DigitOnlyIbans.TryGetValue(raw[..2], out var length);
+            if (digitsOnly && raw.Length < length)
+            {
+                continue;
+            }
+
+            var chars = (digitsOnly ? raw[..length] : raw).ToCharArray();
+            var replaced = new List<string>();
+            for (var i = 2; i < (digitsOnly ? chars.Length : 4); i++)
+            {
+                if (MisreadLetters.IndexOf(chars[i], StringComparison.Ordinal) is var at && at >= 0)
+                {
+                    replaced.Add($"{chars[i]} → {MeantDigits[at]}");
+                    chars[i] = MeantDigits[at];
+                }
+            }
+
+            var candidate = new string(chars);
+            if (replaced.Count > 0 && IsValidIban(candidate))
+            {
+                iban = candidate.ToUpperInvariant();
+                changed = string.Join(", ", replaced.Distinct());
+                return true;
+            }
+        }
+
+        iban = changed = string.Empty;
+        return false;
+    }
+
     private static readonly Regex[] VatPatterns =
     [
         new(@"^ATU\d{8}$"), new(@"^BE[01]\d{9}$"), new(@"^BG\d{9,10}$"), new(@"^CY\d{8}[A-Z]$"), new(@"^CZ\d{8,10}$"), new(@"^DE\d{9}$"),
@@ -260,6 +338,45 @@ public static partial class TextValues
 
     /// <summary>Whether a text is a VAT identification number in the form of its country (not the check digits, which differ per country).</summary>
     public static bool LooksLikeVatId(string candidate) => VatPatterns.Any(p => p.IsMatch(candidate));
+
+
+    [GeneratedRegex(@"(?<![\p{L}\d])(?:ATU|CHE|[A-Z]{2})(?:[ \u00A0.\-]?[0-9A-Z]){7,16}(?![\p{L}\d])")]
+    private static partial Regex VatCandidateRegex();
+
+    /// <summary>The places of a text with a VAT identification number in the form of its country, however it is spaced.</summary>
+    public static IEnumerable<(int Index, int Length, string Id)> FindVatIds(string text)
+    {
+        // "TVA FR98765432109": the first two capitals of a word before the id look like a country, too, so every start is tried.
+        for (var m = VatCandidateRegex().Match(text); m.Success;)
+        {
+            var found = 0;
+            for (var length = m.Length; length >= 8 && found == 0; length--)
+            {
+                // The characters behind it may be the next word ("DE 811 907 980 BIC"): the longest part that has the form of an id counts.
+                var part = m.Value[..length];
+                if (!char.IsLetterOrDigit(part[^1]) || length < m.Length && char.IsLetterOrDigit(m.Value[length]))
+                {
+                    continue;
+                }
+
+                var id = CompactId(part);
+                if (LooksLikeVatId(id))
+                {
+                    found = length;
+                    yield return (m.Index, length, id);
+                }
+            }
+
+            m = VatCandidateRegex().Match(text, m.Index + Math.Max(1, found));
+        }
+    }
+
+    // A telephone number behind its label. The label is a word of its own: "Projekt 2026-0815" has none, although it ends in a "t".
+    [GeneratedRegex(@"(?<!\p{L})(?:tel(?:efon|ephone|éfono|efono|efone|efoon|efonnummer)?|t[ée]l[ée]?phone|phone|fon|tfn|tlf|tél|mobil(?:e|funk|telefon)?|handy|telefonnr|t(?=\s?[.:]|\s\+\d))(?:\s*(?:nr|no)\b)?\s?[.:]*\s*[:.]?\s*(\+?\(?\d(?:(?:[ \u00A0]|[ \u00A0]?[/().\-–]{1,2}[ \u00A0]?)?\d){5,})", RegexOptions.IgnoreCase)]
+    private static partial Regex LabelledPhoneRegex();
+
+    /// <summary>Telephone numbers behind their label; the number is the first group.</summary>
+    public static MatchCollection LabelledPhones(string text) => LabelledPhoneRegex().Matches(text);
 
     /// <summary>A VAT id without the spaces, dots and dashes people write into it.</summary>
     public static string CompactId(string text) => Regex.Replace(text.ToUpperInvariant(), @"[\s.\-]", string.Empty);

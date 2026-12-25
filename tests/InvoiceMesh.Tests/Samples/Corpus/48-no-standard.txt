@@ -1,0 +1,47 @@
+Fjell og Fjord Turutstyr AS
+Fjordveien 12
+5003 Bergen
+Org.nr. NO 999 888 777 MVA
+
+Kunde
+Bergen Vandrerhjem AS
+Fløyveien 2
+5014 Bergen
+
+Faktura
+Fakturanr: 88104
+Fakturadato: 01.12.2026
+Forfallsdato: 15.12.2026
+
+Beskrivelse                       Antall        Enhetspris            Beløp
+Telt, tre personer                     4          2 990,00        11 960,00
+Sovepose                              10            890,00         8 900,00
+
+Sum eks. mva                                                      20 860,00
+MVA 25 %                                                           5 215,00
+Å betale NOK                                                      26 075,00
+
+Kontonummer IBAN NO52 9999 1234 567
+%%
+BT-1 = 88104
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = NOK
+BT-9 = 2026-12-15
+BT-27 = Fjell og Fjord Turutstyr AS
+BT-31 = NO999888777MVA
+BT-35 = Fjordveien 12
+BT-37 = Bergen
+BT-38 = 5003
+BT-44 = Bergen Vandrerhjem AS
+BT-50 = Fløyveien 2
+BT-52 = Bergen
+BT-53 = 5014
+BT-84 = NO5299991234567
+BT-109 = 20860
+BT-110 = 5215
+BT-112 = 26075
+BT-115 = 26075
+% 25 | 20860 | 5215
+> 1 | Telt, tre personer | 4 | | 2990 | | 11960
+> 2 | Sovepose | 10 | | 890 | | 8900

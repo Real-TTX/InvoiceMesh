@@ -1,0 +1,68 @@
+Großhandel Ährenfeld GmbH
+Mühlenring 60
+33602 Bielefeld
+USt-IdNr. DE555666777
+
+Rechnungsempfänger
+Bäckerei Knusperzopf GmbH
+Backgasse 4
+33604 Bielefeld
+
+Rechnung Nr. 90071                                           Seite 1 von 3
+Rechnungsdatum 20.11.2026
+
+Pos.  Artikel                               Menge       Preis        Betrag
+1     Weizenmehl 550, Sack 25 kg            40 Stk       14,20       568,00
+2     Roggenmehl 1150, Sack 25 kg           20 Stk       13,10       262,00
+3     Hefe, Block 1 kg                      60 Stk        2,35       141,00
+Übertrag                                                             971,00
+Großhandel Ährenfeld GmbH · Mühlenring 60 · 33602 Bielefeld
+
+Rechnung Nr. 90071                                           Seite 2 von 3
+Pos.  Artikel                               Menge       Preis        Betrag
+Übertrag                                                             971,00
+4     Butter, Block 10 kg                   12 Stk       62,00       744,00
+5     Zucker, Sack 25 kg                    10 Stk       21,40       214,00
+Zwischensumme                                                      1.929,00
+Großhandel Ährenfeld GmbH · Mühlenring 60 · 33602 Bielefeld
+
+Rechnung Nr. 90071                                           Seite 3 von 3
+Pos.  Artikel                               Menge       Preis        Betrag
+Übertrag                                                           1.929,00
+6     Mandeln, gehobelt, 5 kg                8 Stk       48,50       388,00
+7     Backpapier, Rolle                     15 Stk        6,20        93,00
+
+Nettobetrag                                                        2.410,00
+MwSt. 7 %                                                            168,70
+Rechnungsbetrag                                                    2.578,70 EUR
+
+Zahlbar innerhalb von 10 Tagen.
+IBAN DE28 1000 0000 9876 5432 10
+%%
+BT-1 = 90071
+BT-2 = 2026-11-20
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Zahlbar innerhalb von 10 Tagen.
+BT-27 = Großhandel Ährenfeld GmbH
+BT-31 = DE555666777
+BT-35 = Mühlenring 60
+BT-37 = Bielefeld
+BT-38 = 33602
+BT-44 = Bäckerei Knusperzopf GmbH
+BT-50 = Backgasse 4
+BT-52 = Bielefeld
+BT-53 = 33604
+BT-84 = DE28100000009876543210
+BT-109 = 2410
+BT-110 = 168.7
+BT-112 = 2578.7
+BT-115 = 2578.7
+% 7 | 2410 | 168.7
+> 1 | Weizenmehl 550, Sack 25 kg | 40 | H87 | 14.2 | | 568
+> 2 | Roggenmehl 1150, Sack 25 kg | 20 | H87 | 13.1 | | 262
+> 3 | Hefe, Block 1 kg | 60 | H87 | 2.35 | | 141
+> 4 | Butter, Block 10 kg | 12 | H87 | 62 | | 744
+> 5 | Zucker, Sack 25 kg | 10 | H87 | 21.4 | | 214
+> 6 | Mandeln, gehobelt, 5 kg | 8 | H87 | 48.5 | | 388
+> 7 | Backpapier, Rolle | 15 | H87 | 6.2 | | 93

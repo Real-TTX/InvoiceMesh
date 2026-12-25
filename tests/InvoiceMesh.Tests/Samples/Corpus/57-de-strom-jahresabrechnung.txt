@@ -1,0 +1,48 @@
+Stadtwerke Musterstadt GmbH
+Kraftwerkstraße 1
+99096 Erfurt
+
+Firma
+Eisdiele Venezia
+Bahnhofstraße 30
+99084 Erfurt
+
+Vertragskonto: 200 118 552
+Rechnung Nr. 5500091182 vom 15.11.2026
+Abrechnungszeitraum: 01.11.2025 bis 31.10.2026
+Zählernummer: 1ESY1160012345
+
+Bezeichnung                       Verbrauch        Preis je Einheit         Betrag EUR
+Arbeitspreis                      9.480 kWh          0,2415 EUR/kWh           2.289,42
+Grundpreis                      12 Monate             11,50 EUR/Monat           138,00
+
+Nettobetrag                                                                    2.427,42
+Umsatzsteuer 19 %                                                                461,21
+Rechnungsbetrag                                                                2.888,63
+abzüglich geleisteter Abschlagszahlungen                                      -3.000,00
+Guthaben                                                                        -111,37
+
+Das Guthaben überweisen wir auf Ihr Konto.
+%%
+BT-1 = 5500091182
+BT-2 = 2026-11-15
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Stadtwerke Musterstadt GmbH
+BT-35 = Kraftwerkstraße 1
+BT-37 = Erfurt
+BT-38 = 99096
+BT-44 = Eisdiele Venezia
+BT-50 = Bahnhofstraße 30
+BT-52 = Erfurt
+BT-53 = 99084
+BT-73 = 2025-11-01
+BT-74 = 2026-10-31
+BT-109 = 2427.42
+BT-110 = 461.21
+BT-112 = 2888.63
+BT-113 = 3000
+BT-115 = -111.37
+% 19 | 2427.42 | 461.21
+> 1 | Arbeitspreis | 9480 | KWH | 0.2415 | | 2289.42
+> 2 | Grundpreis | 12 | MON | 11.5 | | 138

@@ -1,0 +1,47 @@
+Backstube Wendt AG                                  Birkental Elektro GmbH
+Holstenstraße 88                                    Gewerbepark 9
+24103 Kiel                                          22113 Oststeinbek
+                                                    USt-IdNr.: DE222333444
+                                                    Telefon: 040 555 0170
+
+RECHNUNG                                            Nr. RE-2026-0407
+                                                    Datum 11.11.2026
+                                                    Leistungsdatum 09.11.2026
+
+Pos  Art.-Nr.   Bezeichnung                    Menge  Einheit    E-Preis    Betrag
+1    BE-2210    Leitungsschutzschalter B16        12  Stück         4,85     58,20
+2    BE-7015    Kabelkanal 40x60, weiß            24  lfm           3,20     76,80
+3    AZ-001     Elektriker, Geselle              5,5  Std.         58,00    319,00
+
+Zwischensumme EUR                                                        454,00
++ 19 % MwSt. EUR                                                          86,26
+Rechnungsbetrag EUR                                                      540,26
+
+Zahlungsziel: 14 Tage netto
+Bank: Hanse Testbank  IBAN: DE39 9999 9999 0012 3456 78
+%%
+BT-1 = RE-2026-0407
+BT-2 = 2026-11-11
+BT-3 = 380
+BT-5 = EUR
+BT-20 = 14 Tage netto
+BT-27 = Birkental Elektro GmbH
+BT-31 = DE222333444
+BT-35 = Gewerbepark 9
+BT-37 = Oststeinbek
+BT-38 = 22113
+BT-42 = 040 555 0170
+BT-44 = Backstube Wendt AG
+BT-50 = Holstenstraße 88
+BT-52 = Kiel
+BT-53 = 24103
+BT-72 = 2026-11-09
+BT-84 = DE39999999990012345678
+BT-109 = 454
+BT-110 = 86.26
+BT-112 = 540.26
+BT-115 = 540.26
+% 19 | 454 | 86.26
+> 1 | Leitungsschutzschalter B16 | 12 | H87 | 4.85 | | 58.2 | | BE-2210
+> 2 | Kabelkanal 40x60, weiß | 24 | MTR | 3.2 | | 76.8 | | BE-7015
+> 3 | Elektriker, Geselle | 5.5 | HUR | 58 | | 319 | | AZ-001

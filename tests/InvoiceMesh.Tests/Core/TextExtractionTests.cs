@@ -21,7 +21,7 @@ public class TextExtractionTests
         Assert.Equal("Hansen & Söhne KG", d.Get("BT-44"));
         Assert.Equal("DE811907980", d.Get("BT-31"));
         Assert.Equal("DE02120300000000202051", d.Get("BT-84"));
-        Assert.Equal(Confidence.High, d.Value("BT-84")!.Confidence);
+        Assert.Equal(Confidence.Medium, d.Value("BT-84")!.Confidence);
         Assert.Equal("BYLADEM1001", d.Get("BT-86"));
         Assert.Equal("143/123/45678", d.Get("BT-32"));
         Assert.Equal("130", d.Get("BT-109"));
@@ -37,7 +37,7 @@ public class TextExtractionTests
         Assert.Equal("H87", lines[0].Get("BT-130"));
         Assert.Equal("4.5", lines[0].Get("BT-146"));
         Assert.Equal("79.8", lines[1].Get("BT-131"));
-        Assert.All(lines, l => Assert.Equal(Confidence.Low, l.Fields["BT-153"].Confidence));
+        Assert.All(lines, l => Assert.Equal(Confidence.Medium, l.Fields["BT-153"].Confidence)); // quantity × price = amount, and the lines add up
 
         // Nothing is made up: the payment means and the tax category are not on the paper.
         Assert.Null(d.Get("BT-81"));
@@ -78,6 +78,9 @@ public class TextExtractionTests
     [InlineData("(99.90)", -99.9)]
     [InlineData("1'234.50", 1234.5)]
     [InlineData("€ 4,50", 4.5)]
+    [InlineData("650,-", 650)]
+    [InlineData("1.650,-- €", 1650)]
+    [InlineData("1 234,50", 1234.5)]
     public void Amounts_in_several_notations(string text, double expected)
     {
         Assert.True(TextValues.TryParseAmount(text, out var v));
@@ -89,6 +92,9 @@ public class TextExtractionTests
     [InlineData("2026-03-01", false, "2026-03-01", false)]
     [InlineData("18 octobre 2026", false, "2026-10-18", false)]
     [InlineData("October 18, 2026", true, "2026-10-18", false)]
+    [InlineData("03-Dec-2026", false, "2026-12-03", false)]
+    [InlineData("3 grudnia 2026", false, "2026-12-03", false)]
+    [InlineData("Kiel, den 3. Dezember 2026", false, "2026-12-03", false)]
     [InlineData("03/04/2026", true, "2026-03-04", true)]
     [InlineData("25/04/2026", true, "2026-04-25", false)]
     public void Dates_in_several_languages(string text, bool monthFirst, string expected, bool ambiguous)
@@ -104,4 +110,8 @@ public class TextExtractionTests
     [InlineData("DE02120300000000202052", false)]
     [InlineData("FR7630006000011234567890189", true)]
     public void Iban_check_digits(string iban, bool valid) => Assert.Equal(valid, TextValues.IsValidIban(iban));
+
+    [Fact]
+    public void An_IBAN_ends_after_the_length_of_its_country()
+        => Assert.Equal(["DE02120300000000202051"], TextValues.FindIbans("Konto DE02 1203 0000 0000 2020 51 1234 5678").Select(i => i.Iban));
 }

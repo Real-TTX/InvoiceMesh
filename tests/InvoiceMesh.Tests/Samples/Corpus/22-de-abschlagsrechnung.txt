@@ -1,0 +1,42 @@
+Zimmerei Dachstuhl GmbH
+Firstweg 9
+87435 Kempten (Allgäu)
+
+Bauherrengemeinschaft Alpenblick
+Panoramastraße 2
+87439 Kempten (Allgäu)
+
+2. Abschlagsrechnung
+Rechnungsnummer: AB-2026-7-2
+Rechnungsdatum: 13.11.2026
+
+Leistung                                                          Betrag
+Dachstuhl, Leistungsstand 60 %                               18.400,00 €
+abzüglich 1. Abschlag netto                                  -9.200,00 €
+
+Nettobetrag                                                   9.200,00 €
+19 % MwSt.                                                    1.748,00 €
+Rechnungsbetrag                                              10.948,00 €
+
+fällig am 27.11.2026
+%%
+BT-1 = AB-2026-7-2
+BT-2 = 2026-11-13
+BT-3 = 326
+BT-5 = EUR
+BT-9 = 2026-11-27
+BT-27 = Zimmerei Dachstuhl GmbH
+BT-35 = Firstweg 9
+BT-37 = Kempten (Allgäu)
+BT-38 = 87435
+BT-44 = Bauherrengemeinschaft Alpenblick
+BT-50 = Panoramastraße 2
+BT-52 = Kempten (Allgäu)
+BT-53 = 87439
+BT-109 = 9200
+BT-110 = 1748
+BT-112 = 10948
+BT-115 = 10948
+% 19 | 9200 | 1748
+> 1 | Dachstuhl, Leistungsstand 60 % | | | | | 18400
+> 2 | abzüglich 1. Abschlag netto | | | | | -9200

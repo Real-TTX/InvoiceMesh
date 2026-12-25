@@ -1,0 +1,45 @@
+Schrauben-Profi Niederrhein GmbH
+Industriestr. 45
+47798 Krefeld
+Tel. 02151 555 01-0  Fax 02151 555 01-99
+
+Kunde
+Metallbau Funkenflug GmbH
+Schmiedeweg 11
+47803 Krefeld
+
+Rechnung Nr. SP-55120 vom 02.12.2026
+Lieferschein Nr. LS-90021 vom 30.11.2026
+
+Artikelnr.   Bezeichnung                       Menge            Preis          Betrag
+100-440      Schraube M4x20, verzinkt          2.000 Stk        0,125          250,00
+100-812      Unterlegscheibe M4                1.500 Stk        0,042           63,00
+900-001      Strom Verzinkerei                 4.000 kWh        0,2500       1.000,00
+900-017      Schweißnaht, kehlförmig           32,5 lfm         14,80          481,00
+
+Summe                                                                        1.794,00
+19 % MwSt                                                                      340,86
+Endbetrag EUR                                                                2.134,86
+%%
+BT-1 = SP-55120
+BT-2 = 2026-12-02
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Schrauben-Profi Niederrhein GmbH
+BT-35 = Industriestr. 45
+BT-37 = Krefeld
+BT-38 = 47798
+BT-42 = 02151 555 01-0
+BT-44 = Metallbau Funkenflug GmbH
+BT-50 = Schmiedeweg 11
+BT-52 = Krefeld
+BT-53 = 47803
+BT-109 = 1794
+BT-110 = 340.86
+BT-112 = 2134.86
+BT-115 = 2134.86
+% 19 | 1794 | 340.86
+> 1 | Schraube M4x20, verzinkt | 2000 | H87 | 0.125 | | 250 | | 100-440
+> 2 | Unterlegscheibe M4 | 1500 | H87 | 0.042 | | 63 | | 100-812
+> 3 | Strom Verzinkerei | 4000 | KWH | 0.25 | | 1000 | | 900-001
+> 4 | Schweißnaht, kehlförmig | 32.5 | MTR | 14.8 | | 481 | | 900-017

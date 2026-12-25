@@ -1,0 +1,39 @@
+Büro Lichtblick, Inh. K. Muster
+Ringstraße 100
+50676 Köln
+
+Mustermann Logistik GmbH
+Hafenstraße 55
+50735 Köln
+
+Rechnung NK-7001
+Datum: 01.12.2026
+
+Bezeichnung                              Anzahl     Einzelpreis        Betrag
+Bürostuhl Modell 3000                         4          250,00      1.000,00
+
+Netto                                                                1.000,00
+MwSt. 19 %                                                             190,00
+Gesamt                                                               1.190,00
+
+Zahlbar innerhalb 30 Tagen. Bei Zahlung bis 08.12.2026: 2 % Skonto (Zahlbetrag 1.166,20 €).
+%%
+BT-1 = NK-7001
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Zahlbar innerhalb 30 Tagen. Bei Zahlung bis 08.12.2026: 2 % Skonto (Zahlbetrag 1.166,20 €).
+BT-27 = Büro Lichtblick, Inh. K. Muster
+BT-35 = Ringstraße 100
+BT-37 = Köln
+BT-38 = 50676
+BT-44 = Mustermann Logistik GmbH
+BT-50 = Hafenstraße 55
+BT-52 = Köln
+BT-53 = 50735
+BT-109 = 1000
+BT-110 = 190
+BT-112 = 1190
+BT-115 = 1190
+% 19 | 1000 | 190
+> 1 | Bürostuhl Modell 3000 | 4 | | 250 | | 1000

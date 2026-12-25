@@ -1,0 +1,42 @@
+Garage des Peupliers SAS
+Route de Dijon 40
+21000 Dijon
+
+Facturé à
+Transports Bourgogne Fret SARL
+Zone industrielle Nord 6
+21850 Saint-Apollinaire
+
+Facture n° 2026-0917
+Date de facture : 02/12/2026
+
+Désignation Qté PU HT Montant HT
+Pneu poids lourd 6 412,00 € 2 472,00 €
+Montage et équilibrage 6 28,00 € 168,00 €
+
+Total HT 2 640,00 €
+TVA 20 % 528,00 €
+Total TTC 3 168,00 €
+
+Vous pouvez avoir une copie sur demande.
+%%
+ocr = 88
+BT-1 = 2026-0917
+BT-2 = 2026-12-02
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Garage des Peupliers SAS
+BT-35 = Route de Dijon 40
+BT-37 = Dijon
+BT-38 = 21000
+BT-44 = Transports Bourgogne Fret SARL
+BT-50 = Zone industrielle Nord 6
+BT-52 = Saint-Apollinaire
+BT-53 = 21850
+BT-109 = 2640
+BT-110 = 528
+BT-112 = 3168
+BT-115 = 3168
+% 20 | 2640 | 528
+> 1 | Pneu poids lourd | 6 | | 412 | | 2472
+> 2 | Montage et équilibrage | 6 | | 28 | | 168

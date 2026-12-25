@@ -1,0 +1,41 @@
+Conservas do Atlântico Lda.
+Rua do Porto 17
+4450-718 Matosinhos
+NIF PT123456789
+
+Cliente
+Mercearia Central Lda.
+Rua Augusta 90
+1100-053 Lisboa
+
+Fatura n.º FT 2026/334
+Data: 24-11-2026
+
+Descrição                            Quantidade      Preço unitário       Total
+Sardinhas em azeite                         120              2,10       252,00
+Atum em lata                                 60              3,40       204,00
+
+Total sem IVA                                                           456,00
+IVA 23 %                                                                104,88
+Total a pagar                                                         560,88 €
+%%
+BT-1 = FT 2026/334
+BT-2 = 2026-11-24
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Conservas do Atlântico Lda.
+BT-31 = PT123456789
+BT-35 = Rua do Porto 17
+BT-37 = Matosinhos
+BT-38 = 4450-718
+BT-44 = Mercearia Central Lda.
+BT-50 = Rua Augusta 90
+BT-52 = Lisboa
+BT-53 = 1100-053
+BT-109 = 456
+BT-110 = 104.88
+BT-112 = 560.88
+BT-115 = 560.88
+% 23 | 456 | 104.88
+> 1 | Sardinhas em azeite | 120 | | 2.1 | | 252
+> 2 | Atum em lata | 60 | | 3.4 | | 204

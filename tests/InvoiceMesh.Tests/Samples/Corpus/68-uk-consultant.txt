@@ -1,0 +1,35 @@
+Rowan Example Consulting
+4 Kiln Cottages, Mill Road, Ludlow, SY8 1XX
+rowan@example-consulting.example.com   |   07700 900123
+
+INVOICE 0147
+
+Date: 1 December 2026
+For: Severn Valley Trust, Castle House, Bridgnorth, WV16 4XX
+
+Workshop facilitation, 2 days @ £450.00                      £900.00
+Travel expenses                                               £86.40
+
+Total to pay                                                 £986.40
+
+I am not registered for VAT.
+Payment by bank transfer within 30 days: Sort code 99-99-99, account 12345678
+%%
+BT-1 = 0147
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = GBP
+BT-20 = Payment by bank transfer within 30 days: Sort code 99-99-99, account 12345678
+BT-27 = Rowan Example Consulting
+BT-35 = 4 Kiln Cottages, Mill Road
+BT-37 = Ludlow
+BT-38 = SY8 1XX
+BT-43 = rowan@example-consulting.example.com
+BT-44 = Severn Valley Trust
+BT-50 = Castle House
+BT-52 = Bridgnorth
+BT-53 = WV16 4XX
+BT-112 = 986.4
+BT-115 = 986.4
+> 1 | Workshop facilitation | 2 | DAY | 450 | | 900
+> 2 | Travel expenses | | | | | 86.4

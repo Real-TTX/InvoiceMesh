@@ -1,0 +1,44 @@
+Emerald Hosting Limited
+3 Quay House, Harbour Road
+Cork T12 X8XX
+VAT number IE1234567X
+
+Customer
+Atlantic Media DAC
+21 Merchant Street
+Galway H91 AB12
+
+Invoice EH-60012                       Issue date: 01 December 2026
+
+Service                       Billing period                 Amount
+Managed hosting               01/12/2026 - 31/12/2026        €240.00
+Backup, 200 GB                01/12/2026 - 31/12/2026         €35.00
+
+Total excluding VAT                                          €275.00
+VAT (23%)                                                     €63.25
+Total including VAT                                          €338.25
+
+Payment due by 15 December 2026
+%%
+BT-1 = EH-60012
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-15
+BT-20 = Payment due by 15 December 2026
+BT-27 = Emerald Hosting Limited
+BT-31 = IE1234567X
+BT-35 = 3 Quay House, Harbour Road
+BT-37 = Cork
+BT-38 = T12 X8XX
+BT-44 = Atlantic Media DAC
+BT-50 = 21 Merchant Street
+BT-52 = Galway
+BT-53 = H91 AB12
+BT-109 = 275
+BT-110 = 63.25
+BT-112 = 338.25
+BT-115 = 338.25
+% 23 | 275 | 63.25
+> 1 | Managed hosting | | | | | 240
+> 2 | Backup, 200 GB | | | | | 35

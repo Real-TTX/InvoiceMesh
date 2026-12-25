@@ -1,0 +1,44 @@
+Immobilien Eckstein GmbH & Co. KG | Turmallee 1 | 60311 Frankfurt am Main
+
+Zahnlabor Beispiel GbR
+Kellerweg 9
+60316 Frankfurt am Main
+
+                                                            Frankfurt am Main, den 01.12.2026
+Mietrechnung Dezember 2026
+Rechnungsnummer: M-2026-12-014
+Mietobjekt: Kellerweg 9, Gewerbefläche EG
+
+Kaltmiete                                      1.850,00 EUR
+Betriebskostenvorauszahlung                      320,00 EUR
+Stellplatz                                        80,00 EUR
+Nettobetrag                                    2.250,00 EUR
+zuzügl. gesetzl. USt 19 %                        427,50 EUR
+Bruttomiete                                    2.677,50 EUR
+
+Die Miete ist bis zum 3. Werktag des Monats zu zahlen.
+USt-IdNr. DE181818181 - IBAN DE28 1000 0000 9876 5432 10
+%%
+BT-1 = M-2026-12-014
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Die Miete ist bis zum 3. Werktag des Monats zu zahlen.
+BT-27 = Immobilien Eckstein GmbH & Co. KG
+BT-31 = DE181818181
+BT-35 = Turmallee 1
+BT-37 = Frankfurt am Main
+BT-38 = 60311
+BT-44 = Zahnlabor Beispiel GbR
+BT-50 = Kellerweg 9
+BT-52 = Frankfurt am Main
+BT-53 = 60316
+BT-84 = DE28100000009876543210
+BT-109 = 2250
+BT-110 = 427.5
+BT-112 = 2677.5
+BT-115 = 2677.5
+% 19 | 2250 | 427.5
+> 1 | Kaltmiete | | | | | 1850
+> 2 | Betriebskostenvorauszahlung | | | | | 320
+> 3 | Stellplatz | | | | | 80

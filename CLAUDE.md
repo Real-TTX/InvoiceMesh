@@ -36,7 +36,9 @@ The NAS tests need Samba on 445 (`INVOICEMESH_TEST_SMB`, the CI starts one). On 
     the result as messages `XSD` / `XSD-VALID`, the validation shows them as scope `Structure`; errors only where the specification requires that schema.
   - `Formats/` `DetectedFormat` (kind, syntax, standard, profile, version, evidence), `SpecificationRegistry` (BT-24 identifiers; custom ones come from config).
   - `Extraction/` `InvoiceReader` (order: XML, XML inside a PDF, PDF text, OCR through `IOcrEngine`), `XmlInvoiceReader` (raw fields with indexes + semantic),
-    `PdfContent` (attachments, text lines by position), `TextInvoiceExtractor` (multilingual labels, `TextValues` for amounts/dates/IBAN/VAT ids).
+    `PdfContent` (attachments, text lines by position; `TextLines` keeps the columns: what stands below each other begins at the same character),
+    `TextInvoiceExtractor` (reads that text in this order: `TextPage` rows and cells, `TextItems` the lines, `TextSums` the totals, `TextParties` the addresses,
+    `TextHead` number, dates, bank, currency; `TextNumbers`/`TextValues` amounts, dates, IBAN, VAT ids).
   - `Schemas/` the user's schema (`SchemaDefinition`, `FieldValues` typing); `Mapping/` rules, `Transforms`, `MappingEngine` (outcome per field: source, status,
     candidates), `Defaults` (standard schema + mapping); `Validation/` `SemanticValidator` (rule ids as in the standards), `CodeLists`; `Output/` `XRechnungWriter`
     (UBL Invoice/CreditNote, CII, element order of the schemas), `Exporter` (JSON/CSV/XML).
@@ -54,6 +56,10 @@ The NAS tests need Samba on 445 (`INVOICEMESH_TEST_SMB`, the CI starts one). On 
 - **The original never changes.** It is stored as uploaded (SHA-256 kept); the XML of a hybrid PDF is stored beside it. Deleting a document is a soft delete.
 - **Nothing is made up.** Readers write only what the document says (the counted line number BT-126 of a text invoice is the one exception, marked).
   Defaults are marked as defaults. An XRechnung is only written when `SemanticValidator.XRechnungReadiness` finds nothing; it is read back and validated after writing.
+- **Text is read by evidence, not by special cases**: a label right before the value, the column, and the arithmetic (quantity × price = amount, lines = net, net + VAT = gross).
+  `Confidence.High` is only for structured data, `Medium` has a label or adds up, `Low` is guessed or contradicted; only `Low` values are doubts (`SemanticDocument.Unsure()`,
+  `PLAUS-UNSURE`, `NeedsReview`). A wrong value is worse than a missing one. Change the reader only with the corpus (`Samples/Corpus/*.txt`, `TextCorpusTests`): add the
+  invoice that was read wrongly, with everything a person reads from it, and no other one may get worse.
 - **Processing ≠ validation**: `ProcessingStatus` and `ValidationStatus` are separate columns and separate pills.
 - **Corrections are laid over the extraction** (`InvoiceCorrection`, newest per key counts, `Reverted` takes back). Source corrections (`BT-n`, `BG-25[2]/BT-129`)
   feed everything; target corrections (`group.field`, `group[2].field`) only that schema's data.

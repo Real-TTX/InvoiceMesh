@@ -1,0 +1,46 @@
+Textilpflege Weißwasch GmbH
+Mangelstraße 14
+70173 Stuttgart
+
+Rechnungsempfänger:
+Restaurant Rebstock e.K.
+Kelterplatz 2
+70182 Stuttgart
+
+Rechnung                                      Rechnungsnummer: TW-3390
+                                              Rechnungsdatum: 30.11.2026
+                                              Leistungszeitraum: 01.11.2026 - 30.11.2026
+
+Bezeichnung                           Menge          Preis          Betrag
+Tischdecken, gemangelt                  180           3,50          630,00
+Servietten                              740           0,50          370,00
+
+Nettobetrag 1.000,00 €
+Gesamtbetrag 1.190,00 € (inkl. 19 % MwSt.: 190,00 €)
+
+Bitte überweisen Sie den Gesamtbetrag bis zum 12.12.2026.
+Der Gesamtbetrag von 1.190,00 € ist bis zum 12.12.2026 zu zahlen.
+%%
+BT-1 = TW-3390
+BT-2 = 2026-11-30
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-12
+BT-20 = Bitte überweisen Sie den Gesamtbetrag bis zum 12.12.2026.
+BT-27 = Textilpflege Weißwasch GmbH
+BT-35 = Mangelstraße 14
+BT-37 = Stuttgart
+BT-38 = 70173
+BT-44 = Restaurant Rebstock e.K.
+BT-50 = Kelterplatz 2
+BT-52 = Stuttgart
+BT-53 = 70182
+BT-73 = 2026-11-01
+BT-74 = 2026-11-30
+BT-109 = 1000
+BT-110 = 190
+BT-112 = 1190
+BT-115 = 1190
+% 19 | 1000 | 190
+> 1 | Tischdecken, gemangelt | 180 | | 3.5 | | 630
+> 2 | Servietten | 740 | | 0.5 | | 370

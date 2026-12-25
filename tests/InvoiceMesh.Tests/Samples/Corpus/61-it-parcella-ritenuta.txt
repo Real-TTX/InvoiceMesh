@@ -1,0 +1,42 @@
+Studio Tecnico ing. Marco Esempio
+Via Roma 18 - 37121 Verona (VR)
+P.IVA 01234560231 - C.F. SMPMRC70A01L781X
+
+Spett.le Cantina Sole S.r.l.
+Località Vigneto 3
+37029 San Pietro in Cariano (VR)
+
+Fattura n. 41 del 30/11/2026
+
+Descrizione                                                       Importo
+Progettazione impianto elettrico                               € 2.000,00
+Contributo cassa previdenza 4%                                    € 80,00
+
+Imponibile                                                     € 2.080,00
+IVA 22%                                                          € 457,60
+Totale fattura                                                 € 2.537,60
+Ritenuta d'acconto 20% su € 2.000,00                            - € 400,00
+Netto a pagare                                                 € 2.137,60
+%%
+BT-1 = 41
+BT-2 = 2026-11-30
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Studio Tecnico ing. Marco Esempio
+BT-32 = 01234560231
+BT-35 = Via Roma 18
+BT-37 = Verona
+BT-38 = 37121
+BT-39 = VR
+BT-44 = Cantina Sole S.r.l.
+BT-50 = Località Vigneto 3
+BT-52 = San Pietro in Cariano
+BT-53 = 37029
+BT-54 = VR
+BT-109 = 2080
+BT-110 = 457.6
+BT-112 = 2537.6
+BT-115 = 2137.6
+% 22 | 2080 | 457.6
+> 1 | Progettazione impianto elettrico | | | | | 2000
+> 2 | Contributo cassa previdenza 4% | | | | | 80

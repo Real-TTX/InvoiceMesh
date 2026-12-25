@@ -1,0 +1,46 @@
+Fernruf Telekommunikation AG
+Kundenservice
+Postfach 10 20 30
+53105 Bonn
+
+Fernruf AG, Postfach 10 20 30, 53105 Bonn
+Steuerbüro Beispiel
+Am Rathaus 2
+53111 Bonn
+
+Ihre Rechnung für November 2026                       Rechnungsnummer    9912 3345 78
+                                                      Buchungskonto      4400 118 330
+                                                      Datum              03.12.2026
+
+Monatliche Beträge                                                 Netto        USt.
+Festnetzanschluss Business                                       42,0168         19 %
+Mobilfunk, 2 Karten                                              33,6134         19 %
+Verbindungen
+Ausland, 14 Minuten                                               2,8000         19 %
+
+Summe Netto                                                        78,43 €
+Umsatzsteuer 19 %                                                  14,90 €
+Rechnungsbetrag                                                    93,33 €
+
+Der Betrag wird am 10.12.2026 von Ihrem Konto DE28 1000 0000 9876 5432 10 abgebucht.
+USt-IdNr. DE151515151
+%%
+BT-1 = 9912 3345 78
+BT-2 = 2026-12-03
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Fernruf Telekommunikation AG
+BT-31 = DE151515151
+BT-35 = Postfach 10 20 30
+BT-37 = Bonn
+BT-38 = 53105
+BT-44 = Steuerbüro Beispiel
+BT-50 = Am Rathaus 2
+BT-52 = Bonn
+BT-53 = 53111
+BT-91 = DE28100000009876543210
+BT-109 = 78.43
+BT-110 = 14.9
+BT-112 = 93.33
+BT-115 = 93.33
+% 19 | 78.43 | 14.9

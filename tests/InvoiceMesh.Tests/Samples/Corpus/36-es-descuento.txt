@@ -1,0 +1,42 @@
+Imprenta Tinta Fresca S.L.
+Av. de la Constitución 45
+41001 Sevilla
+
+Cliente: Academia Idiomas Sur S.L.
+Calle Betis 20
+41010 Sevilla
+
+Factura nº 2026-512                                       Fecha: 27/11/2026
+
+Concepto                                 Uds.        Precio          Total
+Folleto tríptico                         1.000         0,18         180,00
+Tarjetas de visita                         500         0,06          30,00
+
+Subtotal                                                            210,00
+Descuento 10 %                                                      -21,00
+Base imponible                                                      189,00
+IVA 21 %                                                             39,69
+TOTAL A PAGAR                                                     228,69 €
+%%
+BT-1 = 2026-512
+BT-2 = 2026-11-27
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Imprenta Tinta Fresca S.L.
+BT-35 = Av. de la Constitución 45
+BT-37 = Sevilla
+BT-38 = 41001
+BT-44 = Academia Idiomas Sur S.L.
+BT-50 = Calle Betis 20
+BT-52 = Sevilla
+BT-53 = 41010
+BT-106 = 210
+BT-107 = 21
+BT-109 = 189
+BT-110 = 39.69
+BT-112 = 228.69
+BT-115 = 228.69
+% 21 | 189 | 39.69
+- Descuento | 10 | 21
+> 1 | Folleto tríptico | 1000 | | 0.18 | | 180
+> 2 | Tarjetas de visita | 500 | | 0.06 | | 30

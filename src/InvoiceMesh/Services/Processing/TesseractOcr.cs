@@ -207,8 +207,8 @@ public sealed partial class TesseractOcr(Func<string> languages) : IOcrEngine
 
     /// <summary>
     /// Rebuilds the lines from Tesseract's TSV by the position of the words on the page, not by its blocks: Tesseract reads the column of the amounts as a
-    /// block of its own, which would separate "Total" from its amount. Words of a page whose vertical middles are close form a line, left to right; a wide gap
-    /// becomes three spaces, as in the text of a PDF.
+    /// block of its own, which would separate "Total" from its amount. Words of a page whose vertical middles are close form a line, left to right; the columns and the
+    /// empty space between the blocks are kept as in the text of a PDF (<see cref="TextLines"/>).
     /// </summary>
     /// <param name="number">The number of the page in the document. (Every page is recognised on its own, so the output always describes one.)</param>
     internal static OcrPage ReadTsv(string tsv, int number = 1)
@@ -241,11 +241,16 @@ public sealed partial class TesseractOcr(Func<string> languages) : IOcrEngine
 
         var typical = words.Count == 0 ? 10 : words.Select(w => w.Height).Order().ElementAt(words.Count / 2);
         var lines = new List<PageLine>();
-        foreach (var row in Rows(words, typical))
+        var rows = Rows(words, typical);
+
+        // The boxes are those of the ink: a word with a "g" reaches deeper than one without. So all words of a row stand on one line, and the size of the type comes from the usual word.
+        var placed = rows.SelectMany(r => r.Select(w => (Word: w, Base: r.Average(x => x.Top + (x.Height / 2.0))))).ToList();
+        foreach (var line in TextLines.Build([.. placed.Select(p => new PlacedWord(p.Word.Text, p.Word.Left, p.Word.Left + p.Word.Width, p.Base, typical / 0.7))]))
         {
+            var row = line.Words.Select(i => placed[i].Word).ToList();
             var left = row.Min(w => w.Left);
             var top = row.Min(w => w.Top);
-            lines.Add(PageLine.Of(Join(row, typical), left, top, row.Max(w => w.Left + w.Width) - left, row.Max(w => w.Top + w.Height) - top, width, height));
+            lines.Add(PageLine.Of(line.Text, left, top, row.Max(w => w.Left + w.Width) - left, row.Max(w => w.Top + w.Height) - top, width, height, line.AfterGap));
         }
 
         return new OcrPage(number, lines, confidences);
@@ -270,24 +275,6 @@ public sealed partial class TesseractOcr(Func<string> languages) : IOcrEngine
         }
 
         return [.. rows.Select(r => r.OrderBy(w => w.Left).ToList())];
-    }
-
-    private static string Join(List<OcrWord> row, int typicalHeight)
-    {
-        var sb = new StringBuilder();
-        OcrWord? previous = null;
-        foreach (var w in row)
-        {
-            if (previous is not null)
-            {
-                sb.Append(w.Left - (previous.Left + previous.Width) > typicalHeight * 1.5 ? "   " : " ");
-            }
-
-            sb.Append(w.Text);
-            previous = w;
-        }
-
-        return sb.ToString();
     }
 
     private static string Sanitize(string languages)

@@ -1,0 +1,38 @@
+Reinigungsdienst Blitzblank GmbH
+Wischerweg 4
+45127 Essen
+
+Kunde:                                   Rechnungsnummer: 2026 / 0815
+Kinderhaus Kunterbunt e.V.               Rechnungsdatum:  28.11.2026
+Spielstraße 12                           Kundennummer:    33 210
+45130 Essen
+
+Rechnung
+
+Bezeichnung                         Menge            EP              GP
+Unterhaltsreinigung November        22 Tage       64,00        1.408,00
+Glasreinigung                       1 psch.      185,00          185,00
+
+Netto-Summe                                                    1.593,00
+Umsatzsteuer (19 %)                                              302,67
+Zu zahlender Betrag                                            1.895,67 €
+%%
+BT-1 = 2026 / 0815
+BT-2 = 2026-11-28
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Reinigungsdienst Blitzblank GmbH
+BT-35 = Wischerweg 4
+BT-37 = Essen
+BT-38 = 45127
+BT-44 = Kinderhaus Kunterbunt e.V.
+BT-50 = Spielstraße 12
+BT-52 = Essen
+BT-53 = 45130
+BT-109 = 1593
+BT-110 = 302.67
+BT-112 = 1895.67
+BT-115 = 1895.67
+% 19 | 1593 | 302.67
+> 1 | Unterhaltsreinigung November | 22 | DAY | 64 | | 1408
+> 2 | Glasreinigung | 1 | LS | 185 | | 185

@@ -109,6 +109,9 @@ public sealed class SemanticDocument
         }
     }
 
+    /// <summary>The values that were guessed or that the evidence contradicts (<see cref="Confidence.Low"/>): a person has to look at them.</summary>
+    public IEnumerable<(string Key, SemanticValue Value)> Unsure() => Uncertain().Where(v => v.Value.Confidence == Confidence.Low);
+
     /// <summary>The key of a value inside an item: "BG-25[2]/BT-129" (the index counts from 1, like XPath).</summary>
     public static string ItemKey(string group, int index, string field) => $"{group}[{index + 1}]/{field}";
 

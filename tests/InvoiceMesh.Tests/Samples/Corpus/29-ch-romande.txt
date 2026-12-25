@@ -1,0 +1,48 @@
+Imprimerie du Léman Sàrl
+Rue des Artisans 8
+1201 Genève
+Suisse
+
+Facturer à
+Librairie La Page Blanche SA
+Avenue de la Gare 15
+1003 Lausanne
+
+Facture n° F-2026-318
+Date de facture : 12.11.2026
+Échéance : 12.12.2026
+
+Désignation                                  Quantité        Prix unitaire           Montant
+Affiches A3, papier 170 g                         500                 0.95            475.00
+Mise en page                                      3 h               120.00            360.00
+
+Total HT                                                                              835.00
+TVA 8,1 %                                                                              67.65
+Total TTC CHF                                                                         902.65
+
+Payable à 30 jours.
+Compte IBAN CH19 0999 9000 0123 4567 8
+%%
+BT-1 = F-2026-318
+BT-2 = 2026-11-12
+BT-3 = 380
+BT-5 = CHF
+BT-9 = 2026-12-12
+BT-20 = Payable à 30 jours.
+BT-27 = Imprimerie du Léman Sàrl
+BT-35 = Rue des Artisans 8
+BT-37 = Genève
+BT-38 = 1201
+BT-40 = CH
+BT-44 = Librairie La Page Blanche SA
+BT-50 = Avenue de la Gare 15
+BT-52 = Lausanne
+BT-53 = 1003
+BT-84 = CH1909999000012345678
+BT-109 = 835
+BT-110 = 67.65
+BT-112 = 902.65
+BT-115 = 902.65
+% 8.1 | 835 | 67.65
+> 1 | Affiches A3, papier 170 g | 500 | | 0.95 | | 475
+> 2 | Mise en page | 3 | HUR | 120 | | 360

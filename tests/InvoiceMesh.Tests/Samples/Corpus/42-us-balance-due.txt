@@ -1,0 +1,50 @@
+Redwood Fixtures LLC
+1200 Market Street, Suite 400
+San Francisco, CA 94102
+(415) 555-0134
+
+INVOICE                                                  Invoice #: 10573
+                                                         Date: 11/05/2026
+Bill To:                      Ship To:                   Terms: Net 30
+Cascade Outfitters Inc.       Cascade Warehouse          Due Date: 12/05/2026
+455 Pine Avenue               77 Dock Road
+Portland, OR 97204            Portland, OR 97210
+
+Item          Description                       Qty       Rate         Amount
+SH-200        Oak shelf unit                     24     185.00       4,440.00
+CT-110        Checkout counter                    3   2,650.00       7,950.00
+
+                                                Subtotal            $12,390.00
+                                                Sales Tax (8.25%)    $1,022.18
+                                                Total               $13,412.18
+                                                Payments Received   -$3,412.18
+                                                Balance Due         $10,000.00
+
+Thank you for your business!
+%%
+BT-1 = 10573
+BT-2 = 2026-11-05
+BT-3 = 380
+BT-5 = USD
+BT-9 = 2026-12-05
+BT-20 = Net 30
+BT-27 = Redwood Fixtures LLC
+BT-35 = 1200 Market Street, Suite 400
+BT-37 = San Francisco
+BT-38 = 94102
+BT-39 = CA
+BT-42 = (415) 555-0134
+BT-44 = Cascade Outfitters Inc.
+BT-50 = 455 Pine Avenue
+BT-52 = Portland
+BT-53 = 97204
+BT-54 = OR
+BT-70 = Cascade Warehouse
+BT-109 = 12390
+BT-110 = 1022.18
+BT-112 = 13412.18
+BT-113 = 3412.18
+BT-115 = 10000
+% 8.25 | 12390 | 1022.18
+> 1 | Oak shelf unit | 24 | | 185 | | 4440 | | SH-200
+> 2 | Checkout counter | 3 | | 2650 | | 7950 | | CT-110

@@ -1,0 +1,42 @@
+Tax Invoice
+
+From                                       To
+Lakeside Catering Ltd                      Fernhill Primary School
+12 Boathouse Lane                          School Road
+Windermere                                 Kendal
+Cumbria LA23 1AA                           LA9 4AA
+VAT No. GB 123 4567 89
+
+Invoice number   LC/2026/441
+Tax point        27 November 2026
+Terms            14 days
+
+Quantity   Details                              Price (£)     VAT     Net (£)
+120        Hot lunch, vegetarian                     4.20     20%      504.00
+120        Fruit pot                                 0.95      0%      114.00
+
+                                                 Net total              618.00
+                                                 VAT                    100.80
+                                                 Total due             £718.80
+%%
+BT-1 = LC/2026/441
+BT-3 = 380
+BT-5 = GBP
+BT-20 = 14 days
+BT-27 = Lakeside Catering Ltd
+BT-31 = GB123456789
+BT-35 = 12 Boathouse Lane
+BT-37 = Windermere
+BT-38 = LA23 1AA
+BT-44 = Fernhill Primary School
+BT-50 = School Road
+BT-52 = Kendal
+BT-7 = 2026-11-27
+BT-39 = Cumbria
+BT-53 = LA9 4AA
+BT-109 = 618
+BT-110 = 100.8
+BT-112 = 718.8
+BT-115 = 718.8
+> 1 | Hot lunch, vegetarian | 120 | | 4.2 | 20 | 504
+> 2 | Fruit pot | 120 | | 0.95 | 0 | 114

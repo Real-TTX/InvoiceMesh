@@ -1,0 +1,43 @@
+Lucie Exemple
+Traductrice indépendante
+5 impasse des Lilas
+35000 Rennes
+Tél : 06 99 55 50 12
+SIRET : 123 456 789 00012
+
+Client : Musée des Vagues
+Quai du Port 2
+29200 Brest
+
+Facture n° 2026-31
+Émise le 02/12/2026
+Échéance le 01/01/2027
+
+Prestation                                    Quantité       Tarif         Total
+Traduction catalogue FR-DE, 24 pages                24      28,00 €      672,00 €
+Relecture                                            4      35,00 €      140,00 €
+
+Total à payer                                                             812,00 €
+
+TVA non applicable, article 293 B du CGI.
+IBAN FR76 9999 9000 0101 2345 6789 012
+%%
+BT-1 = 2026-31
+BT-2 = 2026-12-02
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2027-01-01
+BT-27 = Lucie Exemple
+BT-35 = 5 impasse des Lilas
+BT-37 = Rennes
+BT-38 = 35000
+BT-42 = 06 99 55 50 12
+BT-44 = Musée des Vagues
+BT-50 = Quai du Port 2
+BT-52 = Brest
+BT-53 = 29200
+BT-84 = FR7699999000010123456789012
+BT-112 = 812
+BT-115 = 812
+> 1 | Traduction catalogue FR-DE, 24 pages | 24 | | 28 | | 672
+> 2 | Relecture | 4 | | 35 | | 140

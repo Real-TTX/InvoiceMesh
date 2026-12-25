@@ -1,0 +1,47 @@
+Getränkegroßhandel Sprudel AG
+Quellenweg 100, 53474 Bad Neuenahr-Ahrweiler
+Tel.: 02641 555-900 · Fax: 02641 555-901
+
+Gaststätte Zum Anker
+Frau Nele Beispiel
+Hafengasse 2
+56068 Koblenz
+
+GUTSCHRIFT NR. GS-2026-118 VOM 09.12.2026
+zu Rechnung 2026-55120 vom 14.11.2026
+
+Artikelnr   Artikel                               Menge       Einzelpreis        Gesamtpreis
+90011       Mineralwasser classic 12x0,7 l        6 Kisten           4,20 €            25,20 €
+90034       Pfand Kiste                           6                  3,30 €            19,80 €
+
+Warenwert                                                                              45,00 €
+MwSt. 19,0 %                                                                            8,55 €
+Gutschriftsbetrag                                                                      53,55 €
+
+Der Betrag wird mit der nächsten Rechnung verrechnet.
+Geschäftsführung: Ida Muster · USt-Id-Nr.: DE171717171 · Hanse Testbank DE39 9999 9999 0012 3456 78
+%%
+BT-1 = GS-2026-118
+BT-2 = 2026-12-09
+BT-3 = 381
+BT-5 = EUR
+BT-25 = 2026-55120
+BT-26 = 2026-11-14
+BT-27 = Getränkegroßhandel Sprudel AG
+BT-31 = DE171717171
+BT-35 = Quellenweg 100
+BT-37 = Bad Neuenahr-Ahrweiler
+BT-38 = 53474
+BT-42 = 02641 555-900
+BT-44 = Gaststätte Zum Anker
+BT-50 = Hafengasse 2
+BT-52 = Koblenz
+BT-53 = 56068
+BT-84 = DE39999999990012345678
+BT-109 = 45
+BT-110 = 8.55
+BT-112 = 53.55
+BT-115 = 53.55
+% 19 | 45 | 8.55
+> 1 | Mineralwasser classic 12x0,7 l | 6 | | 4.2 | | 25.2 | | 90011
+> 2 | Pfand Kiste | 6 | | 3.3 | | 19.8 | | 90034

@@ -1,0 +1,50 @@
+Lindhof Verwaltung AG
+Abteilung Einkauf
+Rosenweg 5
+20099 Hamburg
+
+Rechnung 2026-0815 vom 05.11.2026
+
+Kundennummer 10099
+
+Menge  Artikel                                    Preis          Betrag
+4      Akku Typ 18                                39,90 €        159,60 €
+10     Akkuschrauber-Bits, Satz 25-teilig         12,45 €        124,50 €
+
+Warenwert                                                        284,10 €
+Umsatzsteuer 19 %                                                 53,98 €
+Summe                                                            338,08 €
+
+Zahlbar sofort ohne Abzug.
+
+Birkental Elektro GmbH · Gewerbepark 9 · 22113 Oststeinbek
+Tel. 040 555 0170 · info@birkental.example.com
+IBAN DE39 9999 9999 0012 3456 78 · BIC TESTDEHHXXX
+USt-IdNr. DE222333444 · Steuer-Nr. 43/765/00123
+%%
+BT-1 = 2026-0815
+BT-2 = 2026-11-05
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Zahlbar sofort ohne Abzug.
+BT-27 = Birkental Elektro GmbH
+BT-31 = DE222333444
+BT-32 = 43/765/00123
+BT-35 = Gewerbepark 9
+BT-37 = Oststeinbek
+BT-38 = 22113
+BT-42 = 040 555 0170
+BT-43 = info@birkental.example.com
+BT-44 = Lindhof Verwaltung AG
+BT-50 = Rosenweg 5
+BT-52 = Hamburg
+BT-53 = 20099
+BT-84 = DE39999999990012345678
+BT-86 = TESTDEHHXXX
+BT-109 = 284.1
+BT-110 = 53.98
+BT-112 = 338.08
+BT-115 = 338.08
+% 19 | 284.1 | 53.98
+> 1 | Akku Typ 18 | 4 | | 39.9 | | 159.6
+> 2 | Akkuschrauber-Bits, Satz 25-teilig | 10 | | 12.45 | | 124.5

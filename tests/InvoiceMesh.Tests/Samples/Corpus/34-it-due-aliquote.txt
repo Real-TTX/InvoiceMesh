@@ -1,0 +1,41 @@
+Cartoleria Il Quaderno snc
+Corso Italia 5
+50123 Firenze
+
+Destinatario
+Scuola Santa Lucia
+Piazza della Scuola 1
+50125 Firenze
+
+Fattura numero 877
+Data fattura 01/12/2026
+
+Codice    Descrizione                      Q.tà     Prezzo     IVA       Totale
+Q-100     Quaderno a righe A4               200       1,20     22%       240,00
+L-220     Libro di testo                     30      18,00      4%       540,00
+
+Totale imponibile                                                        780,00
+IVA 22% su 240,00                                                         52,80
+IVA 4% su 540,00                                                          21,60
+Totale documento                                                       € 854,40
+%%
+BT-1 = 877
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Cartoleria Il Quaderno snc
+BT-35 = Corso Italia 5
+BT-37 = Firenze
+BT-38 = 50123
+BT-44 = Scuola Santa Lucia
+BT-50 = Piazza della Scuola 1
+BT-52 = Firenze
+BT-53 = 50125
+BT-109 = 780
+BT-110 = 74.4
+BT-112 = 854.4
+BT-115 = 854.4
+% 22 | 240 | 52.8
+% 4 | 540 | 21.6
+> 1 | Quaderno a righe A4 | 200 | | 1.2 | 22 | 240 | | Q-100
+> 2 | Libro di testo | 30 | | 18 | 4 | 540 | | L-220

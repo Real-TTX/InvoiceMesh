@@ -1,0 +1,49 @@
+Harrow Tools Ltd
+Unit 4, Mill Lane
+Sheffield S9 2XX
+VAT Reg No: GB999888777
+Phone: +44 114 555 0123
+
+INVOICE
+
+Invoice No: HT-20441                              Bill To:
+Invoice Date: 14 November 2026                    Pennine Cycles Ltd
+Due Date: 14 December 2026                        82 Station Road
+PO Number: PC-5521                                Leeds LS1 4AB
+
+Description                              Qty        Unit Price          Amount
+Torque wrench 40-200 Nm                    4           £312.50       £1,250.00
+Hex key set, metric                       10            £11.80         £118.00
+
+Subtotal                                                             £1,368.00
+VAT @ 20%                                                              £273.60
+Total                                                                £1,641.60
+
+Payment terms: 30 days net
+Sort code 99-99-99  IBAN GB98 TEST 9999 9912 3456 78
+%%
+BT-1 = HT-20441
+BT-2 = 2026-11-14
+BT-3 = 380
+BT-5 = GBP
+BT-9 = 2026-12-14
+BT-13 = PC-5521
+BT-20 = 30 days net
+BT-27 = Harrow Tools Ltd
+BT-31 = GB999888777
+BT-35 = Unit 4, Mill Lane
+BT-37 = Sheffield
+BT-38 = S9 2XX
+BT-42 = +44 114 555 0123
+BT-44 = Pennine Cycles Ltd
+BT-50 = 82 Station Road
+BT-52 = Leeds
+BT-53 = LS1 4AB
+BT-84 = GB98TEST99999912345678
+BT-109 = 1368
+BT-110 = 273.6
+BT-112 = 1641.6
+BT-115 = 1641.6
+% 20 | 1368 | 273.6
+> 1 | Torque wrench 40-200 Nm | 4 | | 312.5 | | 1250
+> 2 | Hex key set, metric | 10 | | 11.8 | | 118

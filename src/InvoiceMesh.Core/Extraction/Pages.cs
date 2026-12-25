@@ -3,13 +3,14 @@ using System.Text;
 namespace InvoiceMesh.Core.Extraction;
 
 /// <summary>A line of a page and its box, as shares of the page (0 to 1, from the top left).</summary>
-public sealed record PageLine(string Text, double X, double Y, double Width, double Height)
+/// <param name="AfterGap">There is empty space above it: a new paragraph or block begins, and an empty line stands before it in the text.</param>
+public sealed record PageLine(string Text, double X, double Y, double Width, double Height, bool AfterGap = false)
 {
     /// <summary>A line in the coordinates of a page of the given size. Its text is made safe to store: no control characters, no halves of a character, no endless lines.</summary>
-    public static PageLine Of(string text, double left, double top, double width, double height, double pageWidth, double pageHeight)
+    public static PageLine Of(string text, double left, double top, double width, double height, double pageWidth, double pageHeight, bool afterGap = false)
     {
         var box = TextLineBox.Of(0, 0, left, top, width, height, pageWidth, pageHeight);
-        return new PageLine(PageText.Clean(text), box.X, box.Y, box.Width, box.Height);
+        return new PageLine(PageText.Clean(text), box.X, box.Y, box.Width, box.Height, afterGap);
     }
 }
 
@@ -29,6 +30,12 @@ public sealed record PageText(int Number, IReadOnlyList<PageLine> Lines)
         {
             foreach (var line in page.Lines)
             {
+                if (line.AfterGap)
+                {
+                    text.Append('\n');
+                    number++;
+                }
+
                 text.Append(line.Text).Append('\n');
                 layout.Add(new TextLineBox(++number, page.Number, line.X, line.Y, line.Width, line.Height));
             }

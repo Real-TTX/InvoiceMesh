@@ -1,0 +1,51 @@
+Cloudwerk Nord AG · Kaistraße 101 · 24114 Kiel
+
+Cloudwerk Nord AG, Kaistraße 101, 24114 Kiel
+Zahnarztpraxis Dr. Beispiel
+Lange Straße 18
+18055 Rostock
+
+                                                       Rechnungsnummer      CW-2026-118204
+                                                       Kundennummer         330981
+                                                       Rechnungsdatum       01.12.2026
+                                                       Leistungszeitraum    01.12.2026 – 31.12.2026
+
+Ihre Rechnung für Dezember 2026
+
+Produkt                                  Anzahl    Preis pro Einheit    USt.-Satz    Betrag (netto)
+Büro-Paket Plus, monatlich                    8              12,90 €         19 %          103,20 €
+Datensicherung 500 GB                         1              24,00 €         19 %           24,00 €
+Zusätzliches Postfach                         3               1,50 €         19 %            4,50 €
+
+                                         Summe (netto)                                     131,70 €
+                                         Umsatzsteuer 19 %                                  25,02 €
+                                         Zu zahlender Gesamtbetrag                         156,72 €
+
+Den Betrag buchen wir am 08.12.2026 von Ihrem Konto mit der IBAN DE39 9999 9999 0012 3456 78 ab.
+
+Cloudwerk Nord AG   Vorstand: Lea Muster   Amtsgericht Kiel HRB 11111   USt-IdNr.: DE121212121
+%%
+BT-1 = CW-2026-118204
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Cloudwerk Nord AG
+BT-31 = DE121212121
+BT-35 = Kaistraße 101
+BT-37 = Kiel
+BT-38 = 24114
+BT-44 = Zahnarztpraxis Dr. Beispiel
+BT-50 = Lange Straße 18
+BT-52 = Rostock
+BT-53 = 18055
+BT-73 = 2026-12-01
+BT-74 = 2026-12-31
+BT-91 = DE39999999990012345678
+BT-109 = 131.7
+BT-110 = 25.02
+BT-112 = 156.72
+BT-115 = 156.72
+% 19 | 131.7 | 25.02
+> 1 | Büro-Paket Plus, monatlich | 8 | | 12.9 | 19 | 103.2
+> 2 | Datensicherung 500 GB | 1 | | 24 | 19 | 24
+> 3 | Zusätzliches Postfach | 3 | | 1.5 | 19 | 4.5

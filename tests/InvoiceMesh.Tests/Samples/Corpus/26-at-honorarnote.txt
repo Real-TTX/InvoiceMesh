@@ -1,0 +1,49 @@
+Dr. Eva Muster, Unternehmensberatung
+Ringstraße 40/12, A-1010 Wien
+UID: ATU87654321
+
+An
+Donau Verlag GmbH
+Praterstraße 9
+A-1020 Wien
+Ihre UID-Nr.: ATU11223344
+
+                                                          Wien, am 02.12.2026
+
+Honorarnote Nr. 26/031
+
+Beratung Vertriebskonzept, 12 Stunden à EUR 140,00                 EUR 1.680,00
+Fahrtkosten                                                        EUR    96,60
+
+Zwischensumme                                                      EUR 1.776,60
+zuzüglich 20 % Umsatzsteuer                                        EUR   355,32
+Gesamtsumme                                                        EUR 2.131,92
+
+Ich ersuche um Überweisung bis 16.12.2026 auf mein Konto AT47 9999 9000 1234 5678.
+%%
+BT-1 = 26/031
+BT-2 = 2026-12-02
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-16
+BT-20 = Ich ersuche um Überweisung bis 16.12.2026 auf mein Konto AT47 9999 9000 1234 5678.
+BT-27 = Dr. Eva Muster, Unternehmensberatung
+BT-31 = ATU87654321
+BT-35 = Ringstraße 40/12
+BT-37 = Wien
+BT-38 = 1010
+BT-40 = AT
+BT-44 = Donau Verlag GmbH
+BT-48 = ATU11223344
+BT-50 = Praterstraße 9
+BT-52 = Wien
+BT-53 = 1020
+BT-55 = AT
+BT-84 = AT479999900012345678
+BT-109 = 1776.6
+BT-110 = 355.32
+BT-112 = 2131.92
+BT-115 = 2131.92
+% 20 | 1776.6 | 355.32
+> 1 | Beratung Vertriebskonzept | 12 | HUR | 140 | | 1680
+> 2 | Fahrtkosten | | | | | 96.6

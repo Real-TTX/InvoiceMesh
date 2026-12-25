@@ -1,0 +1,46 @@
+Planungsbüro Winkel + Partner mbB, Reißbrettgasse 5, 34117 Kassel
+
+Gemeinde Musterdorf                          Rechnungsnummer:   26-3307
+Bauamt                                       Datum:             07.12.2026
+Kirchplatz 1                                 Projekt:           Neubau Feuerwehrhaus
+34233 Musterdorf                             Bearbeiter:        T. Beispiel
+
+2. Abschlagsrechnung
+
+Leistungsphase                         Anteil          Honorar
+LP 5 Ausführungsplanung                  60 %      12.600,00 €
+LP 6 Vorbereitung der Vergabe           100 %       8.400,00 €
+                                                -------------
+Zwischensumme                                      21.000,00 €
+Nebenkosten pauschal 5 %                            1.050,00 €
+                                                -------------
+Honorar netto                                      22.050,00 €
+Umsatzsteuer 19 %                                   4.189,50 €
+Honorar brutto                                     26.239,50 €
+
+Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.
+%%
+BT-1 = 26-3307
+BT-2 = 2026-12-07
+BT-3 = 326
+BT-5 = EUR
+BT-20 = Zahlbar innerhalb von 30 Tagen nach Zugang der Rechnung.
+BT-27 = Planungsbüro Winkel + Partner mbB
+BT-35 = Reißbrettgasse 5
+BT-37 = Kassel
+BT-38 = 34117
+BT-41 = T. Beispiel
+BT-44 = Gemeinde Musterdorf
+BT-50 = Kirchplatz 1
+BT-52 = Musterdorf
+BT-53 = 34233
+BT-106 = 21000
+BT-108 = 1050
+BT-109 = 22050
+BT-110 = 4189.5
+BT-112 = 26239.5
+BT-115 = 26239.5
+% 19 | 22050 | 4189.5
++ Nebenkosten pauschal | 5 | 1050
+> 1 | LP 5 Ausführungsplanung | | | | | 12600
+> 2 | LP 6 Vorbereitung der Vergabe | | | | | 8400

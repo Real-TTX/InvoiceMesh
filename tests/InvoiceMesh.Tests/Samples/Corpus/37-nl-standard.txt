@@ -1,0 +1,51 @@
+Bloemenkwekerij De Tulp B.V.
+Kassenlaan 12
+2671 AB Naaldwijk
+BTW-nummer: NL123456789B01
+Telefoon: 0174 555 012
+
+Factuuradres
+Hotel Grachtzicht B.V.
+Herengracht 500
+1017 CB Amsterdam
+
+Factuur
+Factuurnummer: 2026-4410
+Factuurdatum: 13-11-2026
+Vervaldatum: 13-12-2026
+
+Omschrijving                             Aantal         Prijs          Bedrag
+Rode tulpen, bos van 50                      20       € 12,50        € 250,00
+Bezorging                                     1       € 15,00         € 15,00
+
+Subtotaal                                                            € 265,00
+BTW 9% over € 265,00                                                  € 23,85
+Totaal incl. btw                                                     € 288,85
+
+Betalingstermijn: 30 dagen
+IBAN: NL13 TEST 0123 4567 89
+%%
+BT-1 = 2026-4410
+BT-2 = 2026-11-13
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-13
+BT-20 = 30 dagen
+BT-27 = Bloemenkwekerij De Tulp B.V.
+BT-31 = NL123456789B01
+BT-35 = Kassenlaan 12
+BT-37 = Naaldwijk
+BT-38 = 2671 AB
+BT-42 = 0174 555 012
+BT-44 = Hotel Grachtzicht B.V.
+BT-50 = Herengracht 500
+BT-52 = Amsterdam
+BT-53 = 1017 CB
+BT-84 = NL13TEST0123456789
+BT-109 = 265
+BT-110 = 23.85
+BT-112 = 288.85
+BT-115 = 288.85
+% 9 | 265 | 23.85
+> 1 | Rode tulpen, bos van 50 | 20 | | 12.5 | | 250
+> 2 | Bezorging | 1 | | 15 | | 15

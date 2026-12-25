@@ -28,7 +28,17 @@ if (args.Contains("--healthcheck"))
     return await HealthCheck.RunAsync();
 }
 
-// The process that takes PDFs and pictures apart for the application, so that no file can end the application itself./nif (args.Contains(ReaderHost.Argument))/n{/n    return await ReaderHost.RunAsync();/n}/n/n// Forgotten administrator password: "dotnet InvoiceMesh.dll --reset-password name@example.com" prints a one-time link and ends./nif (args.Contains(PasswordResetCommand.Switch))/n{/n    return await PasswordResetCommand.RunAsync(args);/n}
+// The process that takes PDFs and pictures apart for the application, so that no file can end the application itself.
+if (args.Contains(ReaderHost.Argument))
+{
+    return await ReaderHost.RunAsync();
+}
+
+// Forgotten administrator password: "dotnet InvoiceMesh.dll --reset-password name@example.com" prints a one-time link and ends.
+if (args.Contains(PasswordResetCommand.Switch))
+{
+    return await PasswordResetCommand.RunAsync(args);
+}
 
 // QuestPDF draws the readable views and the reports; its community licence covers companies below 1 million USD of annual revenue.
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;

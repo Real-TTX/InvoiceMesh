@@ -1,0 +1,40 @@
+Jordan Sample Consulting
+88 Harbor View Drive
+Austin, TX 78701
+jordan@sampleconsulting.example.com
+
+BILL TO
+Lone Star Analytics Inc.
+500 Congress Avenue
+Austin, TX 78701
+
+INVOICE # 2026-31
+INVOICE DATE November 30, 2026
+
+DESCRIPTION                              HOURS       RATE          AMOUNT
+Data pipeline review                      14.5    $150.00       $2,175.00
+Documentation                                6    $120.00         $720.00
+
+TOTAL                                                           $2,895.00
+
+Make all checks payable to Jordan Sample Consulting.
+%%
+BT-1 = 2026-31
+BT-2 = 2026-11-30
+BT-3 = 380
+BT-5 = USD
+BT-27 = Jordan Sample Consulting
+BT-35 = 88 Harbor View Drive
+BT-37 = Austin
+BT-38 = 78701
+BT-39 = TX
+BT-43 = jordan@sampleconsulting.example.com
+BT-44 = Lone Star Analytics Inc.
+BT-50 = 500 Congress Avenue
+BT-52 = Austin
+BT-53 = 78701
+BT-54 = TX
+BT-112 = 2895
+BT-115 = 2895
+> 1 | Data pipeline review | 14.5 | HUR | 150 | | 2175
+> 2 | Documentation | 6 | HUR | 120 | | 720

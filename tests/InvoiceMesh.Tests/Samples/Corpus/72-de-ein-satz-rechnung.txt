@@ -1,0 +1,37 @@
+Dr. Ute Beispiel · Rednerin
+Hafenstraße 4 · 18055 Rostock
+
+Kongressbüro Ostsee GmbH
+Strandweg 30
+18119 Rostock
+
+02.12.2026
+
+Rechnung 26/09
+
+Für meinen Vortrag am 27.11.2026 stelle ich Ihnen 1.200,00 € zuzüglich 7 % Umsatzsteuer (84,00 €), insgesamt also 1.284,00 €, in Rechnung.
+
+Bitte überweisen Sie den Betrag bis 16.12.2026 auf das Konto DE28 1000 0000 9876 5432 10.
+Mit freundlichen Grüßen
+Ute Beispiel
+%%
+BT-1 = 26/09
+BT-2 = 2026-12-02
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-16
+BT-20 = Bitte überweisen Sie den Betrag bis 16.12.2026 auf das Konto DE28 1000 0000 9876 5432 10.
+BT-27 = Dr. Ute Beispiel
+BT-35 = Hafenstraße 4
+BT-37 = Rostock
+BT-38 = 18055
+BT-44 = Kongressbüro Ostsee GmbH
+BT-50 = Strandweg 30
+BT-52 = Rostock
+BT-53 = 18119
+BT-84 = DE28100000009876543210
+BT-109 = 1200
+BT-110 = 84
+BT-112 = 1284
+BT-115 = 1284
+% 7 | 1200 | 84

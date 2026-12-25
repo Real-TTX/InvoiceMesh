@@ -1,0 +1,49 @@
+Hotel Zur Alten Linde
+Inhaberin: Rosa Beispiel e.K.
+Marktplatz 6 | 97070 Würzburg | Tel. +49 931 555 0123 | www.linde.example.com
+
+Herrn
+Karl Mustermann
+Eschenweg 9
+20146 Hamburg
+
+Rechnungs-Nr.: 26-11873          Gast-Nr.: 5521
+Anreise: 04.12.2026              Abreise: 06.12.2026
+Zimmer: 214                      Datum: 06.12.2026
+
+Datum        Leistung                         Anzahl     Einzelpreis      MwSt        Gesamt
+04.12.2026   Übernachtung Doppelzimmer             1          98,00       7 %         98,00
+05.12.2026   Übernachtung Doppelzimmer             1          98,00       7 %         98,00
+05.12.2026   Frühstücksbuffet                      2          14,00      19 %         28,00
+
+Rechnungsbetrag                                                               EUR    224,00
+
+MwSt-Satz       Netto        MwSt       Brutto
+7 %            183,18       12,82       196,00
+19 %            23,53        4,47        28,00
+
+Betrag mit Kreditkarte bezahlt. Vielen Dank für Ihren Besuch!
+USt-IdNr. DE123123123
+%%
+BT-1 = 26-11873
+BT-2 = 2026-12-06
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Hotel Zur Alten Linde
+BT-31 = DE123123123
+BT-35 = Marktplatz 6
+BT-37 = Würzburg
+BT-38 = 97070
+BT-42 = +49 931 555 0123
+BT-44 = Karl Mustermann
+BT-50 = Eschenweg 9
+BT-52 = Hamburg
+BT-53 = 20146
+BT-110 = 17.29
+BT-112 = 224
+BT-115 = 224
+% 7 | 183.18 | 12.82
+% 19 | 23.53 | 4.47
+> 1 | Übernachtung Doppelzimmer | 1 | | 98 | 7 | 98
+> 2 | Übernachtung Doppelzimmer | 1 | | 98 | 7 | 98
+> 3 | Frühstücksbuffet | 2 | | 14 | 19 | 28

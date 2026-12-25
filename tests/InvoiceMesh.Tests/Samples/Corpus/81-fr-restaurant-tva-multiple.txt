@@ -1,0 +1,57 @@
+Traiteur Les Bons Exemples SAS
+Capital 10 000 €
+22 boulevard du Goût
+44000 Nantes
+www.bonsexemples.example.com
+
+                                        Association des Amis du Port
+                                        8 quai Imaginaire
+                                        44100 Nantes
+
+Facture N° : 2026-F-771
+Date : 05/12/2026
+Bon de commande : AAP-19
+
+Désignation                         Qté    PU HT      TVA       Total HT
+Buffet froid                         40    18,50 €    10 %      740,00 €
+Vin blanc, bouteille                 12     9,00 €    20 %      108,00 €
+Location de vaisselle                 1    60,00 €    20 %       60,00 €
+
+                       Base HT      Taux      Montant TVA
+                       740,00 €     10 %      74,00 €
+                       168,00 €     20 %      33,60 €
+
+Total HT               908,00 €
+Total TVA              107,60 €
+Total TTC            1 015,60 €
+Acompte versé          300,00 €
+Reste à payer          715,60 €
+
+Règlement à réception de facture
+N° TVA : FR12345678901
+%%
+BT-1 = 2026-F-771
+BT-2 = 2026-12-05
+BT-3 = 380
+BT-5 = EUR
+BT-13 = AAP-19
+BT-20 = Règlement à réception de facture
+BT-27 = Traiteur Les Bons Exemples SAS
+BT-31 = FR12345678901
+BT-35 = 22 boulevard du Goût
+BT-37 = Nantes
+BT-38 = 44000
+BT-44 = Association des Amis du Port
+BT-50 = 8 quai Imaginaire
+BT-52 = Nantes
+BT-53 = 44100
+BT-109 = 908
+BT-110 = 107.6
+BT-112 = 1015.6
+BT-113 = 300
+BT-115 = 715.6
+% 10 | 740 | 74
+% 20 | 168 | 33.6
+> 1 | Buffet froid | 40 | | 18.5 | 10 | 740
+> 2 | Vin blanc, bouteille | 12 | | 9 | 20 | 108
+> 3 | Location de vaisselle | 1 | | 60 | 20 | 60

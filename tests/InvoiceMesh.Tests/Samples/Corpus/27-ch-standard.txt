@@ -1,0 +1,52 @@
+Bergblick Informatik AG
+Seestrasse 101
+8002 Zürich
+CHE-123.456.789 MWST
+info@bergblick.example.com
+
+Rechnungsadresse
+Käserei Emmentaler Hof GmbH
+Milchweg 3
+3550 Langnau im Emmental
+
+Rechnung
+
+Rechnungsnummer: 26-0933
+Rechnungsdatum: 25.11.2026
+Fälligkeitsdatum: 25.12.2026
+
+Beschreibung                             Menge        Ansatz        Betrag CHF
+Serverwartung                             8 Std.       165.00          1'320.00
+Lizenz Kassensystem, 1 Jahr               1 Stk.     1'480.00          1'480.00
+
+Zwischentotal                                                          2'800.00
+MWST 8.1 %                                                               226.80
+Total CHF                                                              3'026.80
+
+Zahlbar innert 30 Tagen netto.
+IBAN CH19 0999 9000 0123 4567 8
+%%
+BT-1 = 26-0933
+BT-2 = 2026-11-25
+BT-3 = 380
+BT-5 = CHF
+BT-9 = 2026-12-25
+BT-20 = Zahlbar innert 30 Tagen netto.
+BT-27 = Bergblick Informatik AG
+BT-31 = CHE123456789MWST
+BT-35 = Seestrasse 101
+BT-37 = Zürich
+BT-38 = 8002
+BT-43 = info@bergblick.example.com
+BT-44 = Käserei Emmentaler Hof GmbH
+BT-50 = Milchweg 3
+BT-52 = Langnau im Emmental
+BT-53 = 3550
+BT-84 = CH1909999000012345678
+BT-109 = 2800
+BT-110 = 226.8
+BT-112 = 3026.8
+BT-115 = 3026.8
+% 8.1 | 2800 | 226.8
+> 1 | Serverwartung | 8 | HUR | 165 | | 1320
+> 2 | Lizenz Kassensystem, 1 Jahr | 1 | H87 | 1480 | | 1480
