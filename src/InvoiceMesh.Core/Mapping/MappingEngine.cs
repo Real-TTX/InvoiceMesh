@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using InvoiceMesh.Core.Extraction;
@@ -45,7 +46,10 @@ public enum FieldStatus
 /// <summary>One candidate source of a field: what it had and whether it was the one used.</summary>
 public sealed record SourceCandidate(string Source, string? Value, bool Used);
 
-/// <summary>The outcome of one field (of one item in a repeating group): the value, where it came from, what was wrong.</summary>
+/// <summary>
+/// The outcome of one field (of one item in a repeating group): the value, where it came from, what was wrong. The items of a list inside a list are counted through the whole document;
+/// <paramref name="OuterItem"/> says in which item of the outer list they lie.
+/// </summary>
 public sealed record FieldOutcome(
     string Target,
     string GroupLabel,
@@ -57,14 +61,15 @@ public sealed record FieldOutcome(
     string? Source,
     string? Message,
     IReadOnlyList<SourceCandidate> Candidates,
-    IReadOnlyList<string> Applied)
+    IReadOnlyList<string> Applied,
+    int? OuterItem = null)
 {
     /// <summary>"invoice.number" or "lines[2].quantity" (1-based like the pages).</summary>
     public string Address => Item is { } i ? Target.Replace(".", $"[{i}].", StringComparison.Ordinal) : Target;
 }
 
-/// <summary>A source value no rule used: shown so that nothing gets lost unnoticed.</summary>
-public sealed record UnusedSource(string Reference, string Label, string Value);
+/// <summary>A source value no rule used: shown so that nothing gets lost unnoticed. <paramref name="List"/> is the list of the document it belongs to ("BG-25"), empty for the document.</summary>
+public sealed record UnusedSource(string Reference, string Label, string Value, string? List = null);
 
 /// <summary>What the mapping did, for the preview, the comparison and the validation.</summary>
 public sealed class MappingReport
@@ -75,6 +80,9 @@ public sealed class MappingReport
 
     /// <summary>Problems of the definition itself: rules for fields the schema does not have, unknown operations.</summary>
     public List<string> DefinitionProblems { get; } = [];
+
+    /// <summary>The addresses of values set by hand that changed nothing: their field or their item is not there any more.</summary>
+    public List<string> UnusedOverrides { get; } = [];
 
     public int Count(FieldStatus status) => Fields.Count(f => f.Status == status);
 
@@ -90,209 +98,178 @@ public sealed record NormalizationResult(JsonObject Data, MappingReport Report);
 /// </summary>
 public static class MappingEngine
 {
-    /// <summary>The context a source reference is resolved in: the document, or one item of a collection.</summary>
-    private sealed record Context(SemanticItem? Item, string? RawPrefix, int? Index);
+    /// <summary>The context a source reference is resolved in: the document, or one item of a collection (which may lie in an item of another one).</summary>
+    private sealed record Context(SemanticItem? Item, string? RawPrefix, int? Index, Context? Outer = null);
+
+    /// <summary>What one run works with: the raw fields by their paths, the values set by hand, and the sources that were asked for.</summary>
+    private sealed class Work(SchemaDefinition schema, MappingDefinition mapping, MappingInput input, IReadOnlyDictionary<string, string>? overrides)
+    {
+        public SchemaDefinition Schema { get; } = schema;
+
+        public MappingDefinition Mapping { get; } = mapping;
+
+        public MappingInput Input { get; } = input;
+
+        public RawFields Raw { get; } = new(input.Raw);
+
+        public Dictionary<string, string> Overrides { get; } = new(overrides ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
+
+        public HashSet<string> AppliedOverrides { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The references of the rules, as "bt:BT-1", "item:BT-153", "text:Kundennummer" and "xml:/Invoice/cbc:ID" (without indexes).</summary>
+        public HashSet<string> Used { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public MappingReport Report { get; } = new();
+    }
 
     public static NormalizationResult Run(SchemaDefinition schema, MappingDefinition mapping, MappingInput input, IReadOnlyDictionary<string, string>? overrides = null)
     {
-        var report = new MappingReport();
+        var run = new Work(schema, mapping, input, overrides);
+        run.Report.DefinitionProblems.AddRange(MappingCheck.Problems(schema, mapping).Select(p => p.Text));
         var data = new JsonObject();
-        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        CheckDefinition(schema, mapping, report);
-
-        foreach (var group in schema.Groups)
+        foreach (var group in schema.Groups.Where(g => g.Parent is not { Length: > 0 }))
         {
-            if (!group.Repeating)
-            {
-                var obj = new JsonObject();
-                foreach (var field in group.Fields)
-                {
-                    obj[field.Key] = MapField(group, field, mapping, input, new Context(null, null, null), overrides, report, used);
-                }
-
-                data[group.Key] = obj;
-                continue;
-            }
-
-            var array = new JsonArray();
-            var items = Items(mapping.CollectionOf(group.Key), input, report, group);
-            var count = Math.Max(items.Count, OverrideCount(group, overrides));
-            for (var i = 0; i < count; i++)
-            {
-                var context = i < items.Count ? items[i] : new Context(new SemanticItem(), null, i + 1);
-                var obj = new JsonObject();
-                foreach (var field in group.Fields)
-                {
-                    obj[field.Key] = MapField(group, field, mapping, input, context, overrides, report, used);
-                }
-
-                array.Add(obj);
-            }
-
-            data[group.Key] = array;
+            var context = new Context(null, null, null);
+            data[group.Key] = group.Repeating ? List(run, group, Items(run, group, context)) : Item(run, group, group.Label, context, []);
         }
 
-        CollectUnused(input, used, report);
-        return new NormalizationResult(data, report);
+        run.Report.UnusedOverrides.AddRange(run.Overrides.Keys.Where(k => !run.AppliedOverrides.Contains(k)));
+        CollectUnused(run);
+        return new NormalizationResult(data, run.Report);
     }
 
-    private static void CheckDefinition(SchemaDefinition schema, MappingDefinition mapping, MappingReport report)
+    private static JsonArray List(Work run, SchemaGroup group, List<Context> items)
     {
-        foreach (var rule in mapping.Rules.Where(r => schema.Find(r.Target) is null))
+        // The lists inside this list count through the whole document; which of their items lie in which item of this one is known before the fields are filled.
+        var inner = run.Schema.ChildrenOf(group).Where(c => c.Repeating).Select(child =>
         {
-            report.DefinitionProblems.Add($"Die Regel für „{rule.Target}“ zeigt auf ein Feld, das es im Schema nicht gibt.");
+            var number = 0;
+            return (Child: child, Items: items.Select(outer => Items(run, child, outer).Select(i => i with { Index = ++number }).ToList()).ToList());
+        }).ToList();
+
+        var array = new JsonArray();
+        for (var i = 0; i < Math.Max(items.Count, OverrideCount(run, group)); i++)
+        {
+            var context = i < items.Count ? items[i] : new Context(new SemanticItem(), null, i + 1);
+            var at = i;
+            array.Add(Item(run, group, group.Label, context, [.. inner.Select(l => (l.Child, at < l.Items.Count ? l.Items[at] : []))]));
         }
 
-        foreach (var step in mapping.Rules.SelectMany(r => r.Transforms.Select(t => (r.Target, t.Op))).Where(x => Transforms.Info(x.Op) is null))
-        {
-            report.DefinitionProblems.Add($"Die Regel für „{step.Target}“ nutzt die unbekannte Transformation „{step.Op}“.");
-        }
-
-        foreach (var binding in mapping.Collections.Where(c => schema.Group(c.Group) is not { Repeating: true }))
-        {
-            report.DefinitionProblems.Add($"„{binding.Group}“ ist keine wiederholte Gruppe des Schemas; die Zuordnung der Liste „{binding.Source}“ wirkt nicht.");
-        }
-
-        foreach (var duplicate in mapping.Rules.Where(r => r.Condition is null).GroupBy(r => r.Target, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
-        {
-            report.DefinitionProblems.Add($"Für „{duplicate.Key}“ gibt es {duplicate.Count()} Regeln ohne Bedingung; es gilt nur die erste.");
-        }
+        return array;
     }
 
-    private static int OverrideCount(SchemaGroup group, IReadOnlyDictionary<string, string>? overrides)
+    private static JsonObject Item(Work run, SchemaGroup group, string label, Context context, List<(SchemaGroup Child, List<Context> Items)> inner)
     {
-        if (overrides is null)
+        var item = new JsonObject();
+        foreach (var field in group.Fields)
         {
-            return 0;
+            item[field.Key] = MapField(run, group, label, field, context);
         }
 
-        var max = 0;
-        var regex = new Regex($@"^{Regex.Escape(group.Key)}\[(\d+)\]\.", RegexOptions.IgnoreCase);
-        foreach (var key in overrides.Keys)
+        foreach (var (child, items) in inner)
         {
-            var m = regex.Match(key);
-            if (m.Success && int.TryParse(m.Groups[1].Value, out var n))
-            {
-                max = Math.Max(max, n);
-            }
+            item[child.Key] = new JsonArray([.. items.Select(i => Item(run, child, $"{child.Label} ({group.Label} {context.Index})", i, []))]);
         }
 
-        return max;
+        return item;
     }
 
-    private static List<Context> Items(string? source, MappingInput input, MappingReport report, SchemaGroup group)
+    /// <summary>How many items the values set by hand ask for: a person may fill a list the document does not have.</summary>
+    private static int OverrideCount(Work run, SchemaGroup group)
     {
-        if (source is null)
+        var start = group.Key + "[";
+        return run.Overrides.Keys.Where(k => k.StartsWith(start, StringComparison.OrdinalIgnoreCase))
+            .Select(k => int.TryParse(k[start.Length..].Split(']')[0], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0).DefaultIfEmpty(0).Max();
+    }
+
+    /// <summary>The items of the list a group is filled from; for a list inside a list, those of the item it lies in.</summary>
+    private static List<Context> Items(Work run, SchemaGroup group, Context outer)
+    {
+        if (run.Mapping.CollectionOf(group.Key) is not { } source)
         {
             return [];
         }
 
+        var inside = group.Parent is { Length: > 0 };
         if (source.StartsWith("bg:", StringComparison.OrdinalIgnoreCase))
         {
-            return [.. input.Semantic.Items(source[3..]).Select((item, i) => new Context(item, item.Origin, i + 1))];
+            var id = source[3..];
+            if (InnerLists.List(id) is { } list)
+            {
+                return outer.RawPrefix is null ? [] : [.. InnerLists.Read(list, outer.RawPrefix, run.Raw).Select((x, i) => new Context(x.Item, x.Path, i + 1, outer))];
+            }
+
+            return inside ? [] : [.. run.Input.Semantic.Items(id).Select((item, i) => new Context(item, item.Origin, i + 1))];
         }
 
         if (source.StartsWith("xml:", StringComparison.OrdinalIgnoreCase))
         {
-            var pattern = source[4..].TrimEnd('/');
-            var depth = pattern.Split('/', StringSplitOptions.RemoveEmptyEntries).Length;
-            var prefixes = new List<string>();
-            foreach (var field in input.Raw)
+            var path = source[4..].TrimEnd('/');
+            if (!path.StartsWith('/'))
             {
-                if (!field.Pattern.StartsWith(pattern + "/", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                var steps = field.Path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-                var prefix = "/" + string.Join("/", steps.Take(depth));
-                if (!prefixes.Contains(prefix))
-                {
-                    prefixes.Add(prefix);
-                }
+                path = outer.RawPrefix is null ? string.Empty : $"{outer.RawPrefix}/{path}";
             }
 
             // An item of a raw list has no business terms of its own: bt: finds nothing in it rather than the terms of the document.
-            return [.. prefixes.Select((p, i) => new Context(new SemanticItem(), p, i + 1))];
+            return path.Length == 0 ? [] : [.. run.Raw.Elements(path).Where(e => !inside || (outer.RawPrefix is not null && e.StartsWith(outer.RawPrefix + "/", StringComparison.Ordinal)))
+                .Select((e, i) => new Context(new SemanticItem(), e, i + 1, inside ? outer : null))];
         }
 
-        report.DefinitionProblems.Add($"Die Liste „{source}“ für die Gruppe „{group.Label}“ ist keine gültige Quelle (bg:BG-25 oder xml:/Pfad).");
         return [];
     }
 
-    private static JsonNode? MapField(SchemaGroup group, SchemaField field, MappingDefinition mapping, MappingInput input, Context context,
-        IReadOnlyDictionary<string, string>? overrides, MappingReport report, HashSet<string> used)
+    private static JsonNode? MapField(Work run, SchemaGroup group, string groupLabel, SchemaField field, Context context)
     {
         var target = SchemaDefinition.Target(group.Key, field.Key);
         var candidates = new List<SourceCandidate>();
         var applied = new List<string>();
-
-        // A value set by hand wins over everything; the rule still shows what the sources had.
-        var overrideKey = context.Index is { } idx ? $"{group.Key}[{idx}].{field.Key}" : target;
-        string? manual = null;
-        if (overrides is not null && (overrides.TryGetValue(overrideKey, out var m1) || overrides.TryGetValue(overrideKey.ToLowerInvariant(), out m1)))
-        {
-            manual = m1;
-        }
-
-        var rule = mapping.RulesFor(target).FirstOrDefault(r => r.Condition is null || Holds(r.Condition, input, context, used));
+        var rule = run.Mapping.RulesFor(target).FirstOrDefault(r => r.Condition is null || Holds(run, r.Condition, context));
         string? value = null;
         string? source = null;
         string? message = null;
+        var notation = Notation.Unknown;
         var status = FieldStatus.NotMapped;
 
         if (rule is not null)
         {
-            var values = new List<(string Source, string Value)>();
+            var values = new List<(string Source, string Value, Notation Notation)>();
             foreach (var reference in rule.Sources)
             {
-                var v = Resolve(reference, input, context, used);
+                var (v, n) = Resolve(run, reference, context);
                 candidates.Add(new SourceCandidate(reference, v, false));
                 if (!string.IsNullOrWhiteSpace(v))
                 {
-                    values.Add((reference, v));
+                    values.Add((reference, v, n));
                 }
             }
 
             if (values.Count > 0)
             {
-                if (rule.Combine == CombineMode.Concat)
-                {
-                    value = string.Join(rule.Separator ?? " ", values.Select(v => v.Value.Trim()));
-                    source = string.Join(" + ", values.Select(v => v.Source));
-                    MarkUsed(candidates, values.Select(v => v.Source));
-                }
-                else
-                {
-                    value = values[0].Value;
-                    source = values[0].Source;
-                    MarkUsed(candidates, [values[0].Source]);
-                }
-
+                var joined = rule.Combine == CombineMode.Concat;
+                value = joined ? string.Join(rule.Separator ?? " ", values.Select(v => v.Value.Trim())) : values[0].Value;
+                source = joined ? string.Join(" + ", values.Select(v => v.Source)) : values[0].Source;
+                notation = joined && values.Count > 1 ? Notation.Unknown : values[0].Notation;
+                MarkUsed(candidates, joined ? values.Select(v => v.Source) : [values[0].Source]);
                 status = FieldStatus.Mapped;
-                if (rule.Combine == CombineMode.First && !rule.IgnoreDifferences)
+                if (!joined && !rule.IgnoreDifferences && Disagree(values, rule, field))
                 {
-                    var distinct = values.Select(v => Normalize(v.Value)).Distinct().ToList();
-                    if (distinct.Count > 1)
-                    {
-                        status = FieldStatus.Conflict;
-                        message = $"Die Quellen sind sich nicht einig: {string.Join(" / ", values.Select(v => $"{v.Source} = „{v.Value}“"))}. Verwendet wurde die erste.";
-                    }
+                    status = FieldStatus.Conflict;
+                    message = $"Die Quellen sind sich nicht einig: {string.Join(" / ", values.Where(v => !IsFixed(v.Source)).Select(v => $"{SourceName.Of(v.Source)}: „{v.Value}“"))}. Verwendet wurde die erste.";
                 }
             }
 
             foreach (var step in rule.Transforms)
             {
                 var before = value;
-                value = Transforms.Apply(value, step, out var error);
+                value = Transforms.Apply(value, step, ref notation, out var error);
                 if (error is not null)
                 {
                     status = FieldStatus.Invalid;
-                    message = $"Transformation „{Transforms.Info(step.Op)?.Label ?? step.Op}“: {error}";
+                    message = error;
                 }
                 else if (!string.Equals(before, value, StringComparison.Ordinal))
                 {
-                    applied.Add(Transforms.Info(step.Op)?.Label ?? step.Op);
+                    applied.Add(Transforms.Describe(step));
                 }
             }
 
@@ -301,9 +278,7 @@ public static class MappingEngine
                 value = null;
                 if (rule.DefaultValue is { Length: > 0 } ruleDefault)
                 {
-                    value = ruleDefault;
-                    status = FieldStatus.Default;
-                    source = "Standardwert der Regel";
+                    (value, status, source, notation) = (ruleDefault, FieldStatus.Default, "Standardwert der Regel", Notation.German);
                 }
                 else if (status != FieldStatus.Invalid)
                 {
@@ -314,41 +289,40 @@ public static class MappingEngine
 
         if (value is null && field.DefaultValue is { Length: > 0 } schemaDefault)
         {
-            value = schemaDefault;
-            status = FieldStatus.Default;
-            source = "Standardwert des Schemas";
+            (value, status, source, notation) = (schemaDefault, FieldStatus.Default, "Standardwert des Schemas", Notation.German);
         }
 
-        if (manual is not null)
+        // A value set by hand wins over everything; the candidates still show what the sources had.
+        var address = context.Index is { } index ? $"{group.Key}[{index}].{field.Key}" : target;
+        if (run.Overrides.TryGetValue(address, out var manual))
         {
-            value = string.IsNullOrWhiteSpace(manual) ? null : manual;
-            status = FieldStatus.Manual;
-            source = "Manuelle Korrektur";
-            message = null;
+            run.AppliedOverrides.Add(address);
+            (value, status, source, message, notation) = (string.IsNullOrWhiteSpace(manual) ? null : manual, FieldStatus.Manual, "Manuelle Korrektur", null, Notation.Plain);
         }
 
         JsonNode? node = null;
         if (value is not null)
         {
-            if (FieldValues.TryConvert(field, value, out var typed, out var typeError))
+            if (FieldValues.TryConvert(field, value, notation, out var typed, out var typeError))
             {
                 node = typed;
                 value = FieldValues.AsText(typed);
             }
             else
             {
+                message = status == FieldStatus.Invalid ? message ?? typeError : typeError;
                 status = FieldStatus.Invalid;
-                message = typeError;
             }
         }
 
         if (value is null && field.Required && status is FieldStatus.NotMapped or FieldStatus.Missing)
         {
-            message ??= status == FieldStatus.NotMapped ? "Pflichtfeld ohne Regel im Mapping." : "Pflichtfeld: keine Quelle hatte einen Wert.";
+            message ??= status == FieldStatus.NotMapped ? "Pflichtfeld: es ist nicht festgelegt, woher der Wert kommt." : "Pflichtfeld: der Beleg hat dafür keinen Wert.";
         }
 
-        report.Fields.Add(new FieldOutcome(target, group.Label, field.Label, context.Index, value, status, field.Required, source, message, candidates, applied));
-        return node;
+        // A transformation that failed left its value behind; it is shown, but it is no result.
+        run.Report.Fields.Add(new FieldOutcome(target, groupLabel, field.Label, context.Index, value, status, field.Required, source, message, candidates, applied, context.Outer?.Index));
+        return status == FieldStatus.Invalid ? null : node;
     }
 
     private static void MarkUsed(List<SourceCandidate> candidates, IEnumerable<string> sources)
@@ -363,21 +337,66 @@ public static class MappingEngine
         }
     }
 
-    private static string Normalize(string value) => Regex.Replace(value.Trim(), @"\s+", " ").ToUpperInvariant();
+    private static bool IsFixed(string source) => source.StartsWith("const:", StringComparison.OrdinalIgnoreCase);
 
-    private static bool Holds(RuleCondition condition, MappingInput input, Context context, HashSet<string> used)
+    /// <summary>
+    /// Whether the sources say different things: compared is what would end up in the field, so that "60.00" and "60,00 EUR", or "de 811" and "DE811" after the same change, agree.
+    /// A fixed value at the end of the list is what holds when nothing else has a value, not a second opinion.
+    /// </summary>
+    private static bool Disagree(List<(string Source, string Value, Notation Notation)> values, MappingRule rule, SchemaField field)
     {
-        var value = Resolve(condition.Source, input, context, used, countAsUsed: false) ?? string.Empty;
-        var expected = condition.Value ?? string.Empty;
+        return values.Where(v => !IsFixed(v.Source)).Select(v => Result(v.Value, v.Notation)).Distinct(StringComparer.Ordinal).Skip(1).Any();
+
+        string Result(string text, Notation notation)
+        {
+            string? value = text;
+            foreach (var step in rule.Transforms)
+            {
+                value = Transforms.Apply(value, step, ref notation, out _);
+            }
+
+            if (value is null || !FieldValues.TryConvert(field, value, notation, out var typed, out _))
+            {
+                return SameText(value ?? string.Empty);
+            }
+
+            return typed is JsonValue v && v.TryGetValue<decimal>(out var number) ? number.ToString("0.############################", CultureInfo.InvariantCulture) : SameText(FieldValues.AsText(typed) ?? string.Empty);
+        }
+    }
+
+    private static string SameText(string value) => Regex.Replace(value.Trim(), @"\s+", " ").ToUpperInvariant();
+
+    private static bool Holds(Work run, RuleCondition condition, Context context)
+    {
+        var (found, notation) = Resolve(run, condition.Source, context, countAsUsed: false);
+        var value = (found ?? string.Empty).Trim();
+        var expected = (condition.Value ?? string.Empty).Trim();
         return condition.Operator switch
         {
-            ConditionOperator.Equals => string.Equals(value.Trim(), expected.Trim(), StringComparison.OrdinalIgnoreCase),
-            ConditionOperator.NotEquals => !string.Equals(value.Trim(), expected.Trim(), StringComparison.OrdinalIgnoreCase),
+            ConditionOperator.Equals => Same(condition.Source, value, notation, expected),
+            ConditionOperator.NotEquals => !Same(condition.Source, value, notation, expected),
             ConditionOperator.Contains => value.Contains(expected, StringComparison.OrdinalIgnoreCase),
             ConditionOperator.StartsWith => value.StartsWith(expected, StringComparison.OrdinalIgnoreCase),
             ConditionOperator.Matches => SafeMatch(value, expected),
-            ConditionOperator.IsEmpty => string.IsNullOrWhiteSpace(value),
-            _ => !string.IsNullOrWhiteSpace(value),
+            ConditionOperator.IsEmpty => value.Length == 0,
+            _ => value.Length > 0,
+        };
+    }
+
+    /// <summary>An amount is the same however it is written ("100" and "100,00"), a date too; the number of an invoice is a text, and "0815" is not "815".</summary>
+    private static bool Same(string source, string value, Notation notation, string expected)
+    {
+        if (string.Equals(value, expected, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return SourceName.TypeOf(source) switch
+        {
+            SemanticType.Amount or SemanticType.UnitPrice or SemanticType.Quantity or SemanticType.Percent
+                => WrittenNumber.TryRead(value, notation, out var a, out _) && WrittenNumber.TryRead(expected, Notation.German, out var b, out _) && a == b,
+            SemanticType.Date => WrittenDate.TryRead(value, notation, out var c, out _) && WrittenDate.TryRead(expected, Notation.German, out var d, out _) && c == d,
+            _ => false,
         };
     }
 
@@ -393,104 +412,116 @@ public static class MappingEngine
         }
     }
 
-    /// <summary>The value of a source reference in a context (see <see cref="MappingRule"/> for the forms).</summary>
-    private static string? Resolve(string reference, MappingInput input, Context context, HashSet<string> used, bool countAsUsed = true)
+    /// <summary>The value of a source reference in a context (see <see cref="MappingRule"/> for the forms), and who wrote it.</summary>
+    private static (string? Value, Notation Notation) Resolve(Work run, string reference, Context context, bool countAsUsed = true)
     {
         var colon = reference.IndexOf(':', StringComparison.Ordinal);
         if (colon <= 0)
         {
-            return null;
+            return (null, Notation.Unknown);
         }
 
-        var kind = reference[..colon].ToLowerInvariant();
         var key = reference[(colon + 1)..];
-        string? value;
-        switch (kind)
+        switch (reference[..colon].ToLowerInvariant())
         {
             case "bt":
-                value = context.Item is not null ? context.Item.Get(key) : input.Semantic.Get(key);
-                if (countAsUsed)
+                // A term of the item, of the item it lies in, or of the document: the catalog knows where a term belongs.
+                for (var at = context; at?.Item is not null; at = at.Outer)
                 {
-                    used.Add(context.Item is not null ? "item:" + key : "bt:" + key);
+                    if (at.Item.Get(key) is { } own)
+                    {
+                        Use("item:" + key);
+                        return (own, NotationOf(key));
+                    }
                 }
 
-                return value;
+                var isTermOfList = InnerLists.Term(key) is not null || SemanticCatalog.Field(key)?.Group is not null;
+                Use((isTermOfList ? "item:" : "bt:") + key);
+                return (isTermOfList || (context.Item is not null && SemanticCatalog.Field(key) is null) ? null : run.Input.Semantic.Get(key), NotationOf(key));
 
             case "head":
-                if (countAsUsed)
-                {
-                    used.Add("bt:" + key);
-                }
-
-                return input.Semantic.Get(key);
+                Use("bt:" + key);
+                return (run.Input.Semantic.Get(key), NotationOf(key));
 
             case "xml":
-                return RawValue(key, input, context);
-
-            case "text":
-                return input.Raw.FirstOrDefault(f => string.Equals(f.Path, reference, StringComparison.OrdinalIgnoreCase))?.Value;
-
-            case "meta":
-                if (string.Equals(key, "index", StringComparison.OrdinalIgnoreCase))
+                if (PathOf(key, context) is not { } path)
                 {
-                    return context.Index?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    return (null, Notation.Plain);
                 }
 
-                return input.Meta.TryGetValue(key, out var meta) ? meta : null;
+                Use("xml:" + SourceField.StripIndexes(path));
+                return (run.Raw.Value(path), Notation.Plain);
+
+            case "text":
+                Use("text:" + key);
+                return (run.Input.Raw.FirstOrDefault(f => string.Equals(f.Path, reference, StringComparison.OrdinalIgnoreCase))?.Value, Notation.Unknown);
+
+            case "meta":
+                return (string.Equals(key, "index", StringComparison.OrdinalIgnoreCase) ? context.Index?.ToString(CultureInfo.InvariantCulture) : run.Input.Meta.GetValueOrDefault(key), Notation.Plain);
 
             case "const":
-                return key;
+                return (key, Notation.German);
 
             default:
-                return null;
+                return (null, Notation.Unknown);
+        }
+
+        void Use(string name)
+        {
+            if (countAsUsed)
+            {
+                run.Used.Add(name);
+            }
         }
     }
 
-    private static string? RawValue(string path, MappingInput input, Context context)
+    // The readers write numbers and dates in the fixed form; a text of the invoice is what a person wrote.
+    private static Notation NotationOf(string term) => SourceName.TypeOf("bt:" + term) is SemanticType.Amount or SemanticType.UnitPrice or SemanticType.Quantity or SemanticType.Percent or SemanticType.Date
+        ? Notation.Plain : Notation.Unknown;
+
+    /// <summary>The full path of a raw reference: from the root, or from the element of the item ("." is the element itself, ".." the one it lies in).</summary>
+    private static string? PathOf(string path, Context context)
     {
-        string full;
         if (path.StartsWith('/'))
         {
-            full = path;
+            return path;
         }
-        else if (context.RawPrefix is not null)
-        {
-            full = context.RawPrefix + "/" + path;
-        }
-        else
+
+        if (context.RawPrefix is not { } prefix)
         {
             return null;
         }
 
-        var exact = input.Raw.FirstOrDefault(f => string.Equals(f.Path, full, StringComparison.Ordinal));
-        if (exact is not null)
+        while (path.StartsWith("../", StringComparison.Ordinal) && prefix.LastIndexOf('/') is > 0 and var cut)
         {
-            return exact.Value;
+            (prefix, path) = (prefix[..cut], path[3..]);
         }
 
-        // A path without indexes takes the first element it stands for, inside the item when there is one.
-        var pattern = SourceField.StripIndexes(full);
-        return input.Raw.FirstOrDefault(f => f.Pattern == pattern && (context.RawPrefix is null || f.Path.StartsWith(context.RawPrefix + "/", StringComparison.Ordinal)))?.Value;
+        return path == "." ? prefix : $"{prefix}/{path}";
     }
 
-    private static void CollectUnused(MappingInput input, HashSet<string> used, MappingReport report)
+    /// <summary>Everything the document says that no rule asked for: the terms, the lines "Label: Wert" of a text, and the elements of an XML that no term stands for.</summary>
+    private static void CollectUnused(Work run)
     {
-        foreach (var (id, value) in input.Semantic.Fields.OrderBy(f => f.Key, StringComparer.Ordinal))
+        var semantic = run.Input.Semantic;
+        foreach (var (id, value) in semantic.Fields.OrderBy(f => f.Key, StringComparer.Ordinal).Where(f => !run.Used.Contains("bt:" + f.Key)))
         {
-            if (!used.Contains("bt:" + id))
+            run.Report.Unused.Add(new UnusedSource("bt:" + id, SourceName.Of("bt:" + id), value.Value));
+        }
+
+        foreach (var (group, items) in semantic.Groups)
+        {
+            var ids = items.SelectMany(i => i.Fields.Keys).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal);
+            foreach (var id in ids.Where(id => !run.Used.Contains("item:" + id)))
             {
-                report.Unused.Add(new UnusedSource("bt:" + id, SemanticCatalog.LabelOf(id), value.Value));
+                var sample = items.Select(i => i.Get(id)).FirstOrDefault(v => v is not null) ?? string.Empty;
+                run.Report.Unused.Add(new UnusedSource("bt:" + id, SourceName.Of("bt:" + id), items.Count > 1 ? $"{sample} (von {items.Count})" : sample, group));
             }
         }
 
-        foreach (var (group, items) in input.Semantic.Groups)
+        foreach (var option in SourceCatalog.Raw(run.Input).Where(o => !run.Used.Contains(o.Reference)))
         {
-            var ids = items.SelectMany(i => i.Fields.Keys).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal);
-            foreach (var id in ids.Where(id => !used.Contains("item:" + id)))
-            {
-                var sample = items.Select(i => i.Get(id)).FirstOrDefault(v => v is not null) ?? string.Empty;
-                report.Unused.Add(new UnusedSource($"{group} · bt:{id}", SemanticCatalog.LabelOf(id), items.Count > 1 ? $"{sample} (… {items.Count} Einträge)" : sample));
-            }
+            run.Report.Unused.Add(new UnusedSource(option.Reference, option.Label, option.Sample ?? string.Empty));
         }
     }
 }

@@ -1,20 +1,20 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using InvoiceMesh.Core.Extraction;
 
 namespace InvoiceMesh.Core.Schemas;
 
 /// <summary>Turns the text a mapping produced into the typed value of a field of a schema, and says why when it cannot.</summary>
 public static class FieldValues
 {
-    private static readonly string[] DateFormats = ["yyyy-MM-dd", "dd.MM.yyyy", "d.M.yyyy", "dd/MM/yyyy", "yyyyMMdd", "yyyy-MM-ddTHH:mm:ss", "yyyy-MM-ddTHH:mm:ssZ"];
+    /// <summary>The typed value of what a person typed into the program: "1.250" is one thousand two hundred and fifty.</summary>
+    public static bool TryConvert(SchemaField field, string text, out JsonNode? value, out string? message) => TryConvert(field, text, Notation.German, out value, out message);
 
     /// <summary>
-    /// The typed value: a JSON number for numbers, <c>yyyy-MM-dd</c> for dates, true or false. Numbers in the invariant form are taken as they are; a number
-    /// written the German or English way ("1.234,56") is read as well.
+    /// The typed value: a JSON number for numbers, <c>yyyy-MM-dd</c> for dates, true or false. What does not fit the type, or could mean two things, is refused with a message;
+    /// it is never bent into shape.
     /// </summary>
-    public static bool TryConvert(SchemaField field, string text, out JsonNode? value, out string? message)
+    public static bool TryConvert(SchemaField field, string text, Notation notation, out JsonNode? value, out string? message)
     {
         value = null;
         message = null;
@@ -22,53 +22,49 @@ public static class FieldValues
         switch (field.Type)
         {
             case FieldType.Integer:
-                if (long.TryParse(t, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var l))
+                if (!WrittenNumber.TryRead(t, notation, out var whole, out message))
                 {
-                    value = JsonValue.Create(l);
-                    return true;
+                    return false;
                 }
 
-                if (decimal.TryParse(t, NumberStyles.Number, CultureInfo.InvariantCulture, out var whole) && whole == Math.Truncate(whole))
+                if (whole != Math.Truncate(whole) || Math.Abs(whole) > long.MaxValue)
                 {
-                    value = JsonValue.Create((long)whole);
-                    return true;
+                    message = $"„{t}“ ist keine ganze Zahl.";
+                    return false;
                 }
 
-                message = $"„{t}“ ist keine ganze Zahl.";
-                return false;
+                value = JsonValue.Create((long)whole);
+                return true;
 
             case FieldType.Decimal or FieldType.Money or FieldType.Percent:
-                if (decimal.TryParse(t, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out var d)
-                    || TextValues.TryParseNumber(t, out d))
+                if (!WrittenNumber.TryRead(t, notation, out var number, out message))
                 {
-                    value = JsonValue.Create(d);
-                    return true;
+                    return false;
                 }
 
-                message = $"„{t}“ ist keine Zahl.";
-                return false;
+                value = JsonValue.Create(number);
+                return true;
 
             case FieldType.Date:
-                if (DateTime.TryParseExact(t, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var dt))
+                if (!WrittenDate.TryRead(t, notation, out var date, out message))
                 {
-                    value = JsonValue.Create(dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-                    return true;
+                    return false;
                 }
 
-                message = $"„{t}“ ist kein Datum (erwartet z. B. 2026-10-18 oder 18.10.2026).";
-                return false;
+                value = JsonValue.Create(date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                return true;
 
             case FieldType.Boolean:
                 switch (t.ToLowerInvariant())
                 {
-                    case "true" or "ja" or "yes" or "1" or "x" or "wahr":
+                    case "true" or "ja" or "yes" or "oui" or "1" or "x" or "wahr":
                         value = JsonValue.Create(true);
                         return true;
-                    case "false" or "nein" or "no" or "0" or "falsch":
+                    case "false" or "nein" or "no" or "non" or "0" or "falsch":
                         value = JsonValue.Create(false);
                         return true;
                     default:
-                        message = $"„{t}“ ist kein Wahrheitswert (ja/nein).";
+                        message = $"„{t}“ ist weder ja noch nein.";
                         return false;
                 }
 
@@ -106,9 +102,9 @@ public static class FieldValues
     public static string TypeLabel(FieldType type) => type switch
     {
         FieldType.Text => "Text",
-        FieldType.Integer => "Ganzzahl",
-        FieldType.Decimal => "Dezimalzahl",
-        FieldType.Money => "Geldbetrag",
+        FieldType.Integer => "Ganze Zahl",
+        FieldType.Decimal => "Zahl",
+        FieldType.Money => "Betrag",
         FieldType.Percent => "Prozent",
         FieldType.Date => "Datum",
         FieldType.Boolean => "Ja/Nein",

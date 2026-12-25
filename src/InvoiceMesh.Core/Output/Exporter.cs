@@ -68,37 +68,28 @@ public static class Exporter
         var groups = schema.Groups.Where(g => options.Groups.Count == 0 || options.Groups.Contains(g.Key, StringComparer.OrdinalIgnoreCase)).ToList();
         return options.Format switch
         {
-            ExportFormat.Csv => (Csv(records, groups, options), "text/csv; charset=utf-8", "csv"),
-            ExportFormat.Xml => (Xml(records, groups, options), "application/xml", "xml"),
-            _ => (Json(records, groups, options), "application/json", "json"),
+            ExportFormat.Csv => (Csv(records, schema, groups, options), "text/csv; charset=utf-8", "csv"),
+            ExportFormat.Xml => (Xml(records, schema, groups, options), "application/xml", "xml"),
+            _ => (Json(records, schema, groups, options), "application/json", "json"),
         };
     }
 
+    /// <summary>A list inside a list is written inside its items; when the outer list is not part of the export, the inner one stands by itself.</summary>
+    private static bool IsInside(SchemaGroup g, List<SchemaGroup> groups) => g.Parent is { Length: > 0 } p && groups.Any(o => string.Equals(o.Key, p, StringComparison.OrdinalIgnoreCase));
+
+    private static IEnumerable<SchemaGroup> Inner(SchemaDefinition schema, SchemaGroup g, List<SchemaGroup> groups) => schema.ChildrenOf(g).Where(groups.Contains);
+
     private static bool Included(SchemaGroup g, SchemaField f, ExportOptions o) => !o.Exclude.Contains(SchemaDefinition.Target(g.Key, f.Key), StringComparer.OrdinalIgnoreCase);
 
-    private static byte[] Json(IReadOnlyList<ExportRecord> records, List<SchemaGroup> groups, ExportOptions o)
+    private static byte[] Json(IReadOnlyList<ExportRecord> records, SchemaDefinition schema, List<SchemaGroup> groups, ExportOptions o)
     {
         var array = new JsonArray();
         foreach (var r in records)
         {
             var obj = new JsonObject { ["id"] = r.Id };
-            foreach (var g in groups)
+            foreach (var g in groups.Where(g => !IsInside(g, groups)))
             {
-                var node = r.Data[g.Key];
-                if (g.Repeating)
-                {
-                    var items = new JsonArray();
-                    foreach (var item in node as JsonArray ?? [])
-                    {
-                        items.Add(Pick(item as JsonObject, g, o));
-                    }
-
-                    obj[g.Key] = items;
-                }
-                else
-                {
-                    obj[g.Key] = Pick(node as JsonObject, g, o);
-                }
+                obj[g.Key] = g.Repeating ? new JsonArray([.. SchemaData.Items(schema, g, r.Data).Select(i => Pick(i, schema, g, groups, o))]) : Pick(r.Data[g.Key] as JsonObject, schema, g, groups, o);
             }
 
             array.Add(obj);
@@ -107,7 +98,7 @@ public static class Exporter
         return Encoding.UTF8.GetBytes(array.ToJsonString(new JsonSerializerOptions { WriteIndented = o.JsonIndented, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
     }
 
-    private static JsonObject Pick(JsonObject? source, SchemaGroup g, ExportOptions o)
+    private static JsonObject Pick(JsonObject? source, SchemaDefinition schema, SchemaGroup g, List<SchemaGroup> groups, ExportOptions o)
     {
         var obj = new JsonObject();
         foreach (var f in g.Fields.Where(f => Included(g, f, o)))
@@ -115,14 +106,23 @@ public static class Exporter
             obj[f.Key] = source?[f.Key]?.DeepClone();
         }
 
+        foreach (var inner in Inner(schema, g, groups))
+        {
+            obj[inner.Key] = new JsonArray([.. (source?[inner.Key] as JsonArray ?? []).OfType<JsonObject>().Select(i => Pick(i, schema, inner, groups, o))]);
+        }
+
         return obj;
     }
 
-    private static byte[] Csv(IReadOnlyList<ExportRecord> records, List<SchemaGroup> groups, ExportOptions o)
+    private static byte[] Csv(IReadOnlyList<ExportRecord> records, SchemaDefinition schema, List<SchemaGroup> groups, ExportOptions o)
     {
         var head = groups.Where(g => !g.Repeating).SelectMany(g => g.Fields.Where(f => Included(g, f, o)).Select(f => (Group: g, Field: f))).ToList();
         var rowGroup = o.CsvLayout == CsvLayout.ItemPerRow ? groups.FirstOrDefault(g => g.Repeating && string.Equals(g.Key, o.RowGroup, StringComparison.OrdinalIgnoreCase)) : null;
         var item = rowGroup?.Fields.Where(f => Included(rowGroup, f, o)).Select(f => (Group: rowGroup, Field: f)).ToList() ?? [];
+
+        // A row for an item of a list inside a list also carries the item it lies in: an allowance without its line says nothing.
+        var outerGroup = rowGroup is not null && IsInside(rowGroup, groups) ? schema.Group(rowGroup.Parent!) : null;
+        item.InsertRange(0, outerGroup?.Fields.Where(f => Included(outerGroup, f, o)).Select(f => (Group: outerGroup, Field: f)) ?? []);
 
         var sb = new StringBuilder();
         var header = new List<string> { "id" };
@@ -133,16 +133,18 @@ public static class Exporter
         {
             var fixedCells = new List<string> { r.Id.ToString(CultureInfo.InvariantCulture) };
             fixedCells.AddRange(head.Select(c => Cell(FieldValues.AsText((r.Data[c.Group.Key] as JsonObject)?[c.Field.Key]), o, c.Field)));
-            var items = rowGroup is null ? [] : (r.Data[rowGroup.Key] as JsonArray ?? []).OfType<JsonObject>().ToList();
+            List<(JsonObject? Outer, JsonObject Item)> items = rowGroup is null ? []
+                : outerGroup is null ? [.. SchemaData.Items(schema, rowGroup, r.Data).Select(i => ((JsonObject?)null, i))]
+                : [.. SchemaData.Items(schema, outerGroup, r.Data).SelectMany(x => (x[rowGroup.Key] as JsonArray ?? []).OfType<JsonObject>().Select(i => ((JsonObject?)x, i)))];
             if (items.Count == 0)
             {
                 sb.AppendLine(string.Join(o.CsvDelimiter, fixedCells.Concat(item.Select(_ => string.Empty))));
                 continue;
             }
 
-            foreach (var it in items)
+            foreach (var (outer, it) in items)
             {
-                sb.AppendLine(string.Join(o.CsvDelimiter, fixedCells.Concat(item.Select(c => Cell(FieldValues.AsText(it[c.Field.Key]), o, c.Field)))));
+                sb.AppendLine(string.Join(o.CsvDelimiter, fixedCells.Concat(item.Select(c => Cell(FieldValues.AsText((c.Group == outerGroup ? outer : it)?[c.Field.Key]), o, c.Field)))));
             }
         }
 
@@ -177,23 +179,17 @@ public static class Exporter
             : value;
     }
 
-    private static byte[] Xml(IReadOnlyList<ExportRecord> records, List<SchemaGroup> groups, ExportOptions o)
+    private static byte[] Xml(IReadOnlyList<ExportRecord> records, SchemaDefinition schema, List<SchemaGroup> groups, ExportOptions o)
     {
         var root = new XElement(Name(o.XmlRoot, "Invoices"));
         foreach (var r in records)
         {
             var invoice = new XElement(Name(o.XmlInvoice, "Invoice"), new XAttribute("id", r.Id));
-            foreach (var g in groups)
+            foreach (var g in groups.Where(g => !IsInside(g, groups)))
             {
                 if (g.Repeating)
                 {
-                    var list = new XElement(Name(g.Key, "group"));
-                    foreach (var it in (r.Data[g.Key] as JsonArray ?? []).OfType<JsonObject>())
-                    {
-                        list.Add(new XElement(Name(o.XmlItem, "Item"), Fields(it, g, o)));
-                    }
-
-                    invoice.Add(list);
+                    invoice.Add(List(SchemaData.Items(schema, g, r.Data), schema, g, groups, o));
                 }
                 else
                 {
@@ -212,6 +208,10 @@ public static class Exporter
 
         return stream.ToArray();
     }
+
+    private static XElement List(IEnumerable<JsonObject> items, SchemaDefinition schema, SchemaGroup g, List<SchemaGroup> groups, ExportOptions o)
+        => new(Name(g.Key, "group"), items.Select(it => new XElement(Name(o.XmlItem, "Item"), Fields(it, g, o),
+            Inner(schema, g, groups).Select(inner => List((it[inner.Key] as JsonArray ?? []).OfType<JsonObject>(), schema, inner, groups, o)))));
 
     private static IEnumerable<XElement> Fields(JsonObject? source, SchemaGroup g, ExportOptions o)
         => g.Fields.Where(f => Included(g, f, o)).Select(f => FieldValues.AsText(source?[f.Key]) is { } v ? new XElement(Name(f.Key, "field"), v) : new XElement(Name(f.Key, "field")));

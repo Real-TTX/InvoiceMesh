@@ -1,9 +1,11 @@
+using System.Text.RegularExpressions;
+using InvoiceMesh.Core.Extraction;
 using InvoiceMesh.Core.Semantics;
 
 namespace InvoiceMesh.Core.Mapping;
 
 /// <summary>What a source reference of a mapping ("bt:BT-1", "head:BT-5", "xml:/Invoice/cbc:ID") means in words: people choose and read names, the reference is for the engine.</summary>
-public static class SourceName
+public static partial class SourceName
 {
     private static readonly Dictionary<string, string> Meta = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -12,29 +14,102 @@ public static class SourceName
         ["index"] = "Laufende Nummer",
     };
 
+    // The catalog names a term "Verkäufer: Name"; as a source it reads "Name des Verkäufers".
+    private static readonly Dictionary<string, string> Owners = new(StringComparer.Ordinal)
+    {
+        ["Verkäufer"] = "des Verkäufers", ["Käufer"] = "des Käufers", ["Lieferung an"] = "der Lieferadresse", ["Position"] = "der Position", ["Steuer"] = "der Steuer", ["Nachlass"] = "des Nachlasses",
+        ["Zuschlag"] = "des Zuschlags", ["Nachlass der Position"] = "des Nachlasses der Position", ["Zuschlag der Position"] = "des Zuschlags der Position", ["Eigenschaft des Artikels"] = "der Artikeleigenschaft",
+    };
+
+    [GeneratedRegex(@"(?<=[a-z0-9])(?=[A-Z])")]
+    private static partial Regex Words();
+
     /// <summary>The names of the facts about the file, by their key.</summary>
     public static IReadOnlyDictionary<string, string> MetaNames => Meta;
 
-    /// <summary>"Rechnungsnummer (BT-1)", "Rechnung: Währung (BT-5)", "Name der Datei", "XML: cbc:ID", "Text: Kundennummer".</summary>
+    /// <summary>"Rechnungsnummer", "Name des Verkäufers", "Name der Datei", "Kundennummer", "Fester Wert „EUR“".</summary>
     public static string Of(string reference)
     {
-        var at = reference.IndexOf(':', StringComparison.Ordinal);
-        if (at < 0)
+        var (kind, rest) = Split(reference);
+        return kind switch
         {
-            return reference;
-        }
-
-        var kind = reference[..at];
-        var rest = reference[(at + 1)..];
-        return kind.ToLowerInvariant() switch
-        {
-            "bt" => $"{SemanticCatalog.LabelOf(rest)} ({rest})",
-            "head" => $"Rechnung: {SemanticCatalog.LabelOf(rest)} ({rest})",
+            "bt" or "head" => Term(rest),
             "meta" => Meta.GetValueOrDefault(rest, rest),
-            "xml" => "XML: " + rest[(rest.LastIndexOf('/') + 1)..],
-            "text" => "Text: " + rest,
-            "const" => "Fester Wert: " + rest,
+            "xml" => Element(rest),
+            "text" => rest,
+            "const" => $"Fester Wert „{rest}“",
+            "bg" => List(rest),
             _ => reference,
         };
     }
+
+    /// <summary>The kind of a reference ("bt", "xml") and what follows it.</summary>
+    public static (string Kind, string Name) Split(string reference)
+    {
+        var at = reference.IndexOf(':', StringComparison.Ordinal);
+        return at <= 0 ? ("", reference) : (reference[..at].ToLowerInvariant(), reference[(at + 1)..]);
+    }
+
+    /// <summary>What kind of value a source holds, as far as it is known: only the business terms say it.</summary>
+    public static SemanticType? TypeOf(string reference)
+    {
+        var (kind, id) = Split(reference);
+        return kind is not ("bt" or "head") ? null : SemanticCatalog.Field(id)?.Type ?? InnerLists.Term(id)?.Term.Type;
+    }
+
+    /// <summary>The name of a list: "Positionen", "Steuersätze".</summary>
+    public static string List(string source)
+    {
+        var (kind, rest) = Split(source);
+        if (kind == "xml")
+        {
+            return Element(rest);
+        }
+
+        var id = kind == "bg" ? rest : source;
+        return id.ToUpperInvariant() switch
+        {
+            SemanticCatalog.Lines => "Positionen",
+            SemanticCatalog.VatBreakdown => "Steuersätze",
+            SemanticCatalog.Allowances => "Nachlässe auf die Rechnung",
+            SemanticCatalog.Charges => "Zuschläge auf die Rechnung",
+            _ => InnerLists.List(id)?.Label ?? id,
+        };
+    }
+
+    private static string Term(string id)
+    {
+        var label = SemanticCatalog.Field(id)?.Label ?? InnerLists.Term(id)?.Term.Label;
+        if (label is null)
+        {
+            return id;
+        }
+
+        var colon = label.IndexOf(": ", StringComparison.Ordinal);
+        var name = colon > 0 && Owners.TryGetValue(label[..colon], out var owner) ? $"{label[(colon + 2)..]} {owner}" : label;
+
+        // "(Code)" says something only where the same value exists as a text too.
+        return name.Contains(" (Code)", StringComparison.Ordinal) && !HasTextOfItsOwn(label) ? name.Replace(" (Code)", string.Empty, StringComparison.Ordinal) : name;
+    }
+
+    private static bool HasTextOfItsOwn(string label)
+    {
+        var plain = label.Replace(" (Code)", string.Empty, StringComparison.Ordinal);
+        return SemanticCatalog.Fields.Any(f => f.Label == plain || f.Label == plain + " (Text)") || InnerLists.All.Any(l => l.Terms.Any(t => t.Label == plain));
+    }
+
+    // "/Invoice/cac:TaxRepresentativeParty/cac:PartyName/cbc:Name" reads "Tax Representative Party › Name": the last name, and the first above it that says more than "party".
+    private static string Element(string path)
+    {
+        var steps = SourceField.StripIndexes(path).Split('/', StringSplitOptions.RemoveEmptyEntries).Where(s => s is not ("." or "..")).Select(s => s[(s.LastIndexOf(':') + 1)..].TrimStart('@')).ToList();
+        if (steps.Count == 0)
+        {
+            return "Wert des Eintrags";
+        }
+
+        var above = steps.Take(steps.Count - 1).Skip(path.StartsWith('/') ? 1 : 0).LastOrDefault(s => s is not ("Party" or "PartyName" or "PartyLegalEntity" or "PartyIdentification" or "DateTimeString"));
+        return above is null ? Readable(steps[^1]) : $"{Readable(above)} › {Readable(steps[^1])}";
+    }
+
+    private static string Readable(string name) => Words().Replace(name, " ");
 }

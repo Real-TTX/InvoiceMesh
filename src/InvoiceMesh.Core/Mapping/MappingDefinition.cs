@@ -1,3 +1,5 @@
+using InvoiceMesh.Core.Schemas;
+
 namespace InvoiceMesh.Core.Mapping;
 
 /// <summary>How several sources of one rule become one value.</summary>
@@ -44,9 +46,9 @@ public sealed class TransformStep
 /// <summary>
 /// How a field of the target schema gets its value. <see cref="Sources"/> are references in priority order:
 /// <list type="bullet">
-/// <item><c>bt:BT-1</c> a business term of EN 16931 (in a repeating group: of the item, e.g. <c>bt:BT-153</c>)</item>
+/// <item><c>bt:BT-1</c> a business term of EN 16931 (in a repeating group: of the item, e.g. <c>bt:BT-153</c>, or of the item it lies in)</item>
 /// <item><c>head:BT-5</c> a business term of the document, from inside a repeating group</item>
-/// <item><c>xml:/Invoice/cbc:ID</c> a raw XML path (in a repeating group relative to the item: <c>xml:cac:Item/cbc:Name</c>)</item>
+/// <item><c>xml:/Invoice/cbc:ID</c> a raw XML path (in a repeating group relative to the item: <c>xml:cac:Item/cbc:Name</c>, <c>xml:../cbc:ID</c> for what lies above it, <c>xml:.</c> for the item itself)</item>
 /// <item><c>text:Rechnungsnummer</c> a "Label: Wert" line of the text of a PDF or a scan</item>
 /// <item><c>meta:syntax</c> what the processing knows (fileName, syntax, standard, profile, version, method, index)</item>
 /// <item><c>const:EUR</c> a fixed value</item>
@@ -77,7 +79,10 @@ public sealed class MappingRule
     public string? Note { get; set; }
 }
 
-/// <summary>Which collection of the source fills a repeating group of the schema: <c>bg:BG-25</c> (the lines) or a raw path (<c>xml:/Invoice/cac:InvoiceLine</c>).</summary>
+/// <summary>
+/// Which collection of the source fills a repeating group of the schema: <c>bg:BG-25</c> (the lines) or a raw path (<c>xml:/Invoice/cac:InvoiceLine</c>); for a list inside a list
+/// <c>bg:BG-27</c> (the allowances of the line, see <see cref="InnerLists"/>) or a path from the outer item (<c>xml:cac:AllowanceCharge</c>).
+/// </summary>
 public sealed class CollectionBinding
 {
     public string Group { get; set; } = "";
@@ -95,6 +100,52 @@ public sealed class MappingDefinition
     public IEnumerable<MappingRule> RulesFor(string target) => Rules.Where(r => string.Equals(r.Target, target, StringComparison.OrdinalIgnoreCase));
 
     public string? CollectionOf(string group) => Collections.FirstOrDefault(c => string.Equals(c.Group, group, StringComparison.OrdinalIgnoreCase))?.Source;
+
+    /// <summary>
+    /// The mapping after a change of the schema: rules and lists follow the new technical names, and what belongs to a field or a list that is gone goes with it.
+    /// </summary>
+    public MappingDefinition Follow(SchemaDefinition schema, IReadOnlyList<KeyRename> renames)
+    {
+        var next = Clone();
+        foreach (var rule in next.Rules)
+        {
+            rule.Target = KeyRenames.Follow(renames, rule.Target);
+        }
+
+        foreach (var list in next.Collections)
+        {
+            list.Group = KeyRenames.Follow(renames, list.Group);
+        }
+
+        next.Rules.RemoveAll(r => schema.Find(r.Target) is null);
+        next.Collections.RemoveAll(c => schema.Group(c.Group) is not { Repeating: true });
+        return next;
+    }
+
+    /// <summary>
+    /// Replaces the rules of a field. Those with a condition stand before the one without: it holds whenever no other does, and nothing behind it would ever be reached.
+    /// </summary>
+    public void SetRules(string target, IEnumerable<MappingRule> rules)
+    {
+        var at = Rules.FindIndex(r => string.Equals(r.Target, target, StringComparison.OrdinalIgnoreCase));
+        Rules.RemoveAll(r => string.Equals(r.Target, target, StringComparison.OrdinalIgnoreCase));
+        Rules.InsertRange(at < 0 ? Rules.Count : Math.Min(at, Rules.Count), rules.OrderBy(r => r.Condition is null ? 1 : 0));
+    }
+
+    /// <summary>Fills the gaps of a definition that came from a file: lists and entries that are null.</summary>
+    public MappingDefinition Repair()
+    {
+        Collections = [.. (Collections ?? []).Where(c => !string.IsNullOrWhiteSpace(c?.Group) && !string.IsNullOrWhiteSpace(c.Source))];
+        Rules = [.. (Rules ?? []).Where(r => !string.IsNullOrWhiteSpace(r?.Target))];
+        foreach (var rule in Rules)
+        {
+            rule.Sources = [.. (rule.Sources ?? []).Where(s => !string.IsNullOrWhiteSpace(s))];
+            rule.Transforms = [.. (rule.Transforms ?? []).Where(t => !string.IsNullOrWhiteSpace(t?.Op))];
+            rule.Condition = string.IsNullOrWhiteSpace(rule.Condition?.Source) ? null : rule.Condition;
+        }
+
+        return this;
+    }
 
     public MappingDefinition Clone() => CoreJson.Deserialize<MappingDefinition>(CoreJson.Serialize(this));
 }

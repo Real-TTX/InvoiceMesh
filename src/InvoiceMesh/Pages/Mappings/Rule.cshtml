@@ -47,7 +47,7 @@
                 <dl class="mat-kv">
                     @foreach (var t in Transforms.All)
                     {
-                        <dt>@t.Label</dt><dd>@t.Description@(t.ArgLabel is null ? "" : $" Argument 1: {t.ArgLabel}.")@(t.Arg2Label is null ? "" : $" Argument 2: {t.Arg2Label}.")</dd>
+                        <dt>@t.Label</dt><dd>@t.Description@(t.Arg?.Label is null ? "" : $" Argument 1: {t.Arg?.Label}.")@(t.Arg2?.Label is null ? "" : $" Argument 2: {t.Arg2?.Label}.")</dd>
                     }
                 </dl>
             </details>
