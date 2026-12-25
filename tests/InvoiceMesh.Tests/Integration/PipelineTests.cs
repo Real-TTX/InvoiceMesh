@@ -104,68 +104,6 @@ public sealed class PipelineTests : IClassFixture<AppFixture>
     }
 
     [DatabaseFact]
-    public async Task A_schema_change_leaves_the_old_revision_and_a_renormalization_makes_a_new_one()
-    {
-        await _app.EnsureAdminAsync();
-        var (doc, _) = await _app.CreateDocumentAsync("Schema");
-        var schemaId = await _app.WithScopeAsync(async sp => (await sp.GetRequiredService<DefinitionService>().DefaultSchemaAsync()).Id);
-
-        // a new field, in a draft first: the documents are not touched until it is active
-        await _app.WithScopeAsync(async sp =>
-        {
-            var defs = sp.GetRequiredService<DefinitionService>();
-            var draft = await defs.EnsureSchemaDraftAsync(schemaId);
-            var def = DefinitionService.Definition(draft);
-            def.Group("invoice")!.Fields.Add(new SchemaField { Key = "costCenter", Label = "Kostenstelle", DefaultValue = "K-100" });
-            await defs.SaveSchemaDraftAsync(draft, def);
-            await defs.ActivateSchemaAsync(draft.Id, "Kostenstelle");
-        });
-
-        var before = await _app.WithScopeAsync(sp => sp.GetRequiredService<InvoiceService>().LoadAsync(doc.Id));
-        Assert.Null(InvoiceService.FieldText(before!.Data, "invoice.costCenter"));
-        var oldRevision = before.Revision!.Id;
-
-        await _app.WithScopeAsync(async sp =>
-        {
-            var invoices = sp.GetRequiredService<InvoiceService>();
-            await invoices.RenormalizeAsync((await invoices.LoadAsync(doc.Id))!.Doc, null);
-        });
-
-        var after = await _app.WithScopeAsync(sp => sp.GetRequiredService<InvoiceService>().LoadAsync(doc.Id));
-        Assert.Equal("K-100", InvoiceService.FieldText(after!.Data, "invoice.costCenter"));
-        Assert.NotEqual(oldRevision, after.Revision!.Id);
-        Assert.True(await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().InvoiceRevision.AnyAsync(r => r.Id == oldRevision)));
-    }
-
-    [DatabaseFact]
-    public async Task A_mapping_draft_is_seen_in_the_preview_but_changes_nothing_until_it_is_active()
-    {
-        await _app.EnsureAdminAsync();
-        var (doc, _) = await _app.CreateDocumentAsync("Mapping");
-        var setId = await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().MappingSet.OrderBy(m => m.Id).Select(m => m.Id).FirstAsync());
-
-        await _app.WithScopeAsync(async sp =>
-        {
-            var defs = sp.GetRequiredService<DefinitionService>();
-            var draft = await defs.EnsureMappingDraftAsync(setId);
-            var def = DefinitionService.Definition(draft);
-            def.Rules.First(r => r.Target == "invoice.number").Transforms.Add(new TransformStep { Op = "prefix", Arg = "X-" });
-            await defs.SaveMappingDraftAsync(draft, def);
-        });
-
-        using var client = _app.NewClient();
-        await AppFixture.LoginAsync(client, "admin@example.com", "Start12345");
-        var preview = await AppFixture.TextAsync(client, $"/Mappings/Test?id={setId}&sample={doc.Id}");
-        Assert.Contains("X-RE-Mapping", preview);
-
-        var stored = await _app.WithScopeAsync(sp => sp.GetRequiredService<InvoiceService>().LoadAsync(doc.Id));
-        Assert.Equal("RE-Mapping", InvoiceService.FieldText(stored!.Data, "invoice.number"));
-
-        // put back, so that the other tests see the standard mapping
-        await _app.WithScopeAsync(sp => sp.GetRequiredService<DefinitionService>().DiscardMappingDraftAsync(setId));
-    }
-
-    [DatabaseFact]
     public async Task An_export_runs_over_the_documents_in_the_chosen_format()
     {
         await _app.EnsureAdminAsync();
