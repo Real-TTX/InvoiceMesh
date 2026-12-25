@@ -44,3 +44,4 @@ BT-112 = 6125.4
 BT-115 = 6125.4
 > 1 | Projekt strony internetowej | 1 | H87 | 4500 | 23 | 4500
 > 2 | Hosting, 12 miesięcy | 12 | | 40 | 23 | 480
+% 23 | 4980 | 1145.4

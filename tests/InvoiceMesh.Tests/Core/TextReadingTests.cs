@@ -183,6 +183,16 @@ public class TextReadingTests
     public void The_day_of_early_payment_is_not_the_day_it_is_due()
         => Is(Read(Head + Sums + "2 % Skonto bei Zahlung bis 11.12.2026, netto bis 02.01.2027"), "BT-9", "2027-01-02");
 
+    [Fact]
+    public void The_terms_of_payment_go_on_in_the_next_row()
+    {
+        var d = Read(Head + Sums + "\nBitte überweisen Sie den Betrag bis zum 22.12.2026 auf das unten\ngenannte Konto.\nBei Zahlung innerhalb von 7 Tagen gewähren wir 2 % Skonto.\nVielen Dank für Ihren Auftrag!");
+
+        Is(d, "BT-20", "Bitte überweisen Sie den Betrag bis zum 22.12.2026 auf das unten genannte Konto. Bei Zahlung innerhalb von 7 Tagen gewähren wir 2 % Skonto.");
+        Assert.Equal("Text Zeile 17, Zeile 18, Zeile 19", d.Value("BT-20")!.Source);
+        Is(d, "BT-9", "2026-12-22");
+    }
+
     // ------------------------------------------------------------------------------------------------------------ parties
 
     [Fact]
@@ -197,6 +207,14 @@ public class TextReadingTests
         Is(d, "BT-50", "Am Park 4");
         Is(d, "BT-52", "Kiel");
         Is(d, "BT-31", "DE123456789");
+    }
+
+    [Fact]
+    public void A_label_whose_space_was_lost_by_the_OCR_is_still_a_label()
+    {
+        var d = Read("Cascade Bike Works LLC\n77 Dock Road\nPortland, OR 97210\n\nBILLTO   SHIPTO\nGreen Valley Schools   Green Valley Middle School\n900 Elm Street   12 Oak Ave\nSalem, OR 97301   Salem, OR 97302\n\nInvoice #: CB-5521\nTotal   $100.00", 90);
+
+        Assert.Equal(("Cascade Bike Works LLC", "Green Valley Schools", "900 Elm Street"), (d.Get("BT-27"), d.Get("BT-44"), d.Get("BT-50")));
     }
 
     [Fact]
@@ -275,6 +293,26 @@ public class TextReadingTests
 
         Assert.Equal(Confidence.Low, Assert.Single(r.Semantic.Items(SemanticCatalog.Lines)).Fields["BT-131"].Confidence);
         Assert.Contains(r.Messages, m => m.Code == "TEXT-LINES" && m.Text.Contains("enthalten die Umsatzsteuer", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_article_code_has_a_column_of_its_own()
+    {
+        var lines = Read("Référence   Désignation   Qté   P.U. HT   Total HT\nCH-01   Chaise   2   100,00   200,00\nLIV   Livraison   1   50,00   50,00").Items(SemanticCatalog.Lines);
+
+        Assert.Equal([("CH-01", "Chaise"), ("LIV", "Livraison")], lines.Select(l => (l.Get("BT-155"), l.Get("BT-153"))));
+    }
+
+    [Theory]
+    [InlineData("230,00", 1)]
+    [InlineData("80,00", 0)] // net × rate does not give this, so the rate of the lines says nothing about it
+    public void A_rate_that_stands_only_in_the_lines_is_the_breakdown_when_it_gives_the_VAT(string vat, int count)
+    {
+        var d = Read($"Lp.   Nazwa   Ilość   Cena netto   Wartość netto   VAT\n1   Stół   2   400,00   800,00   23%\n2   Krzesło   1   200,00   200,00   23%\n\nRazem netto   1 000,00 zł\nVAT   {vat} zł");
+
+        var breakdown = d.Items(SemanticCatalog.VatBreakdown);
+        Assert.Equal(count, breakdown.Count);
+        Assert.All(breakdown, b => Assert.Equal(("23", "1000", "230"), (b.Get("BT-119"), b.Get("BT-116"), b.Get("BT-117"))));
     }
 
     // ------------------------------------------------------------------------------------------------------------ currency, bank, contact

@@ -679,6 +679,18 @@ internal sealed partial class TextSums
             return;
         }
 
+        // The rate is only printed in the lines, and it is the same in all of them: when net × rate gives the VAT, the three printed values belong together.
+        if (doc.Items(SemanticCatalog.VatBreakdown).Count == 0 && lines.Select(l => l.Decimal("BT-152")).Distinct().Count() == 1 && doc.Value("BT-109") is { } net && doc.Value("BT-110") is { } vat
+            && SemanticDocument.ParseDecimal(net.Value) is { } basis && SemanticDocument.ParseDecimal(vat.Value) is { } total && basis != 0 && Math.Abs(basis * lines[0].Decimal("BT-152")!.Value / 100 - total) <= 0.02m)
+        {
+            var item = new SemanticItem();
+            item.Set("BT-119", lines[0].Get("BT-152"), Confidence.Medium, lines[0].Fields["BT-152"].Source);
+            item.Set("BT-116", net.Value, Confidence.Medium, net.Source);
+            item.Set("BT-117", vat.Value, Confidence.Medium, vat.Source);
+            doc.EnsureGroup(SemanticCatalog.VatBreakdown).Add(item);
+            return;
+        }
+
         foreach (var item in doc.Items(SemanticCatalog.VatBreakdown).Where(i => i.Get("BT-116") is null))
         {
             var sum = lines.Where(l => l.Decimal("BT-152") == item.Decimal("BT-119")).Sum(l => l.Decimal("BT-131")!.Value);

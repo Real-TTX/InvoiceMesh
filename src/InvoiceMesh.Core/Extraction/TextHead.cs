@@ -673,7 +673,16 @@ internal sealed partial class TextHead
                 continue;
             }
 
-            _doc.Set("BT-20", text, Confidence.Medium, TextPage.Where(row));
+            // The sentence can go on in the next row, and the next one can say what is taken off for early payment.
+            var rows = new List<TextRow> { row };
+            while (rows.Count < 4 && _page.Rows.ElementAtOrDefault(rows[^1].Index + 1) is { AfterGap: false, Cells.Count: 1 } next && !_skip(next.Index) && next.Text.Trim() is { } more
+                   && (char.IsLower(more[0]) && !text.EndsWith('.') || (EarlyRegex().IsMatch(more) || PaymentSentenceRegex().IsMatch(more)) && !NoTermsRegex().IsMatch(more) && !next.Numbers.Any(n => n.IsMoney)))
+            {
+                rows.Add(next);
+                text += " " + more;
+            }
+
+            _doc.Set("BT-20", text, Confidence.Medium, rows.Count == 1 ? TextPage.Where(row) : $"Text {string.Join(", ", rows.Select(r => "Zeile " + r.Number))}");
             return;
         }
     }

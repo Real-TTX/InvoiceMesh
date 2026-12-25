@@ -381,7 +381,7 @@ internal sealed partial class TextItems
             var cells = row.Cells.Where(c => map[c.Index].Kind == ColumnKind.Description).ToList();
             name = string.Join(' ', cells.Select(c => c.Text));
             where = cells.Count == 0 ? TextPage.Where(row) : string.Join("  ", cells.Select(c => c.Text));
-            article = row.Cells.FirstOrDefault(c => map[c.Index].Kind == ColumnKind.Article)?.Text ?? string.Empty;
+            article = row.Cells.FirstOrDefault(c => map[c.Index].Kind == ColumnKind.Article) is { } code && (code.Text.Any(char.IsDigit) || KindOf(map[code.Index].Title) == ColumnKind.Article && !code.Text.Contains(' ', StringComparison.Ordinal)) ? code.Text : string.Empty;
 
             // "Nr." over numbers with letters ("A100"): the numbers of the articles, not of the lines.
             if (article.Length == 0 && position is null && row.Cells.FirstOrDefault(c => map[c.Index].Kind == ColumnKind.Position) is { Text.Length: >= 3 } number && number.Text.Any(char.IsDigit) && number.Text.Any(char.IsLetter))
@@ -439,7 +439,7 @@ internal sealed partial class TextItems
         {
             Row = row,
             Position = position,
-            Article = article.Any(char.IsDigit) ? article : null,
+            Article = article.Length > 0 ? article : null,
             Name = name,
             NameWhere = where.Length == 0 ? TextPage.Where(row) : TextPage.Where(row, where),
             Quantity = q?.Value,
