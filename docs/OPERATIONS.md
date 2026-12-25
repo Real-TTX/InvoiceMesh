@@ -200,7 +200,7 @@ Versions: releases `<major>.<minor>.<build>-<date>` (from `main`), `nightly-<bui
   | Text recognition | the first 30 and the last 10 scanned pages, 2 minutes for a page, 10 for a document | a warning names the others |
   | Pictures | 250 megapixels (JPEG), 70 (TIFF, some PNG) | failed, with the reason |
 
-- Memory: a scan of ten A4 pages at 300 dpi or a photo of 35 megapixels needs about 270 MB for everything together (application, reader, Tesseract). A container with 1 GB is enough.
+- Memory: a scan of ten A4 pages at 300 dpi or a photo of 35 megapixels needs about 300 MB for everything together (application, reader, Tesseract), an invoice with 3000 lines up to 800 MB for a few seconds. 1 GB is enough for one container; when it runs short, the reader or Tesseract goes and the document says so.
 - The pages that are shown beside the values are drawn when somebody opens a document (of a long one the first 20 and the last 10) and kept in `/data/cache/preview`: 500 MB at most, each
   for 30 days after it was last looked at. The folder is in no backup and may be deleted at any time.
 - Text recognition: Tesseract 5 with `deu eng fra spa ita nld` and Poppler (`pdftoppm`, 300 dpi) are part of the image. A page that lies on its side, upside down or askew (up to 12
