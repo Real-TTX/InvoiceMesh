@@ -17,7 +17,7 @@
             <mat-field name="Input.Name" label="Name" value="@Model.Input.Name" required maxlength="200" autocomplete="off" placeholder="Zum Beispiel Buchhaltung" msg-required="Bitte gib einen Namen ein." autofocus />
             <div class="im-column"><mat-field name="Input.Start" label="Womit anfangen?" kind="radios" options="@starts" value="@Model.Input.Start" /></div>
             <mat-field name="Input.CopyOf" label="Kopie von" kind="picker" options="@Model.Existing" value="@Model.Input.CopyOf" show-if="Input.Start" show-value="kopie" placeholder="Wählen" />
-            <mat-field name="Upload" label="Datei" kind="file" accept=".json,application/json" show-if="Input.Start" show-value="datei" />
+            <partial name="_File" model='("Upload", "Upload", "Datei", "Input.Start", "datei")' />
         </div>
     </im-card>
     <im-buttons save-text="Anlegen" save-icon="plus" back-href="/Schemas" />

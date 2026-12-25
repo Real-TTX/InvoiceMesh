@@ -165,7 +165,7 @@
     }
     @if (TempData["Error"] is string error)
     {
-        <div data-toast="@error" data-tone="error" hidden></div>
+        <div data-toast="@error" data-tone="danger" hidden></div>
     }
 
     <script src="@(UiAssets.Script)?v=@Sprite.Hash"></script>

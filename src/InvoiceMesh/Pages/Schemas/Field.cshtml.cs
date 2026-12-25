@@ -17,7 +17,7 @@ public sealed class FieldModel(DefinitionEditor editor, DefinitionPreview previe
 {
     public sealed class InputModel
     {
-        [Required(ErrorMessage = "Bitte gib dem Feld einen Namen."), StringLength(120)]
+        [StringLength(120, ErrorMessage = "Der Name ist zu lang.")]
         public string? Label { get; set; }
 
         public FieldType Type { get; set; }
@@ -163,13 +163,18 @@ public sealed class FieldModel(DefinitionEditor editor, DefinitionPreview previe
 
         Rule.Apply(null);
         Rule.Check(ModelState);
-        if (Work.IsVariant)
+        if (!Work.IsVariant)
         {
-            ModelState.Remove("Input.Label");
-        }
-        else if (Taken(Input.Key) is { } problem)
-        {
-            ModelState.AddModelError("Input.Key", problem);
+            // The sources for one format have no name of their own: that is why the attribute does not ask for it.
+            if (string.IsNullOrWhiteSpace(Input.Label))
+            {
+                ModelState.AddModelError("Input.Label", "Bitte gib dem Feld einen Namen.");
+            }
+
+            if (Taken(Input.Key) is { } problem)
+            {
+                ModelState.AddModelError("Input.Key", problem);
+            }
         }
 
         if (!string.IsNullOrEmpty(Rule.Fixed) && !FieldValues.TryConvert(new SchemaField { Label = Input.Label ?? "", Type = Work.IsVariant ? Field!.Type : Input.Type, AllowedValues = Allowed() }, Rule.Fixed, out _, out var message))

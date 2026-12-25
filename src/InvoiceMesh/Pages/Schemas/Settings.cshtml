@@ -26,7 +26,7 @@
             <div class="mat-card__head">@Ui.Icon("file")<h2 class="mat-card__title" id="file-title">Datei</h2></div>
             <div class="mat-card__body im-stack">
                 <form method="post" enctype="multipart/form-data" asp-page-handler="Import" asp-route-id="@Model.Id" class="im-stack">
-                    <mat-field name="file" id="import-file" label="Felder aus einer Datei übernehmen" kind="file" accept=".json,application/json" />
+                    <partial name="_File" model='("import-file", "file", "Felder aus einer Datei übernehmen", (string?)null, (string?)null)' />
                     <div class="mat-btn-row mat-btn-row--plain">
                         <button type="submit" class="mat-btn mat-btn--secondary">@Ui.Icon("upload")<span>Übernehmen</span></button>
                         <a class="mat-btn mat-btn--secondary" href="/Schemas/Settings?id=@Model.Id&amp;handler=Export" download>@Ui.Icon("download")<span>Als Datei speichern</span></a>

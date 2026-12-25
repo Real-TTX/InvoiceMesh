@@ -13,7 +13,7 @@
             <a class="mat-btn mat-btn--primary mat-btn--sm" href="/Schemas/Activate?id=@Model.Id">@Ui.Icon("check")<span>Aktivieren</span></a>
             @if (Model.Work.Active is not null)
             {
-                <form method="post" action="/Schemas/Edit?handler=Discard&amp;id=@Model.Id" class="im-inline-form"><button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" data-confirm="Den Entwurf von „@Model.Work.Schema.Name“ verwerfen?" data-confirm-ok="Verwerfen" data-confirm-danger>@Ui.Icon("undo")<span>Verwerfen</span></button></form>
+                <form method="post" asp-page="/Schemas/Edit" asp-page-handler="Discard" asp-route-id="@Model.Id" class="im-inline-form"><button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" data-confirm="Den Entwurf von „@Model.Work.Schema.Name“ verwerfen?" data-confirm-ok="Verwerfen" data-confirm-danger>@Ui.Icon("undo")<span>Verwerfen</span></button></form>
             }
         </div>
     </div>

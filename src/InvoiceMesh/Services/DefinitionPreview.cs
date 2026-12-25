@@ -93,11 +93,13 @@ public sealed class DefinitionPreview(ImDbContext db, InvoiceService invoices)
             }
         }
 
-        var fields = found.GroupBy(f => (f.Change.Group, f.Change.Field)).Select(g =>
+        // One line per field, whatever items of its list the changes are in.
+        var fields = found.GroupBy(f => (f.Change.New ?? f.Change.Old)!.Target).Select(g =>
         {
             // The example is one where something gets lost, if there is one: that is what a person has to see.
             var (change, doc) = g.OrderByDescending(f => f.Change.IsWorse).First();
-            return new ImpactField(change.Group, change.Field, g.Select(f => f.Doc.Id).Distinct().Count(), change.IsWorse, change.Before, change.After, doc.Id, doc.DisplayName);
+            var label = work.Definition.Find(g.Key)?.Group.Label ?? work.ActiveDefinition.Find(g.Key)?.Group.Label ?? change.Group;
+            return new ImpactField(label, change.Field, g.Select(f => f.Doc.Id).Distinct().Count(), change.IsWorse, change.Before, change.After, doc.Id, doc.DisplayName);
         }).OrderByDescending(f => f.IsWorse).ThenByDescending(f => f.Documents).ToList();
         return new DraftImpact(total, documents.Count, found.Select(f => f.Doc.Id).Distinct().Count(), found.Where(f => f.Change.IsWorse).Select(f => f.Doc.Id).Distinct().Count(), fields);
     }

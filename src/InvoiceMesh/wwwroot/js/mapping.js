@@ -23,35 +23,47 @@
     var data = new FormData(form);
     data.set('schritt', step);
     form.classList.add('is-busy');
+    var at = document.activeElement && form.contains(document.activeElement) ? document.activeElement.id : '';
+    hold(step);
     return fetch(location.href, { method: 'POST', body: data, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' }, signal: control.signal }).then(function (r) {
       // Signed out, or gone: the page itself says it best.
       if (!r.ok || r.redirected) { location.reload(); return null; }
       return r.text();
     }).then(function (html) {
       if (html === null || control !== running) { return; }
-      take(new DOMParser().parseFromString(html, 'text/html'), step);
+      hold('wert');
+      take(new DOMParser().parseFromString(html, 'text/html'), step, at);
     }).catch(function (e) {
       if (e.name !== 'AbortError') { window.MatUi.toast('Keine Verbindung zum Server.', { tone: 'danger' }); }
     }).finally(function () {
-      if (control === running) { running = null; isStep = false; form.classList.remove('is-busy'); }
+      if (control === running) { running = null; isStep = false; form.classList.remove('is-busy'); hold('wert'); }
     });
   }
 
-  function take(answer, step) {
+  // What the answer of a step will draw anew can not be used until it is there: a click or a choice in between would be lost without a word. The buttons below stay, saving takes along what
+  // was chosen last.
+  function hold(step) {
+    var off = step === 'wert' ? [] : step === 'bedingung' ? ['#live-when'] : ['.im-live__main', '.im-live__side'];
+    ['#live-when', '.im-live__main', '.im-live__side'].forEach(function (s) { var part = $(s, form); if (part) { part.inert = off.indexOf(s) >= 0; } });
+  }
+
+  function take(answer, step, at) {
     var whole = step !== 'wert';
     var open = $$('details[id]', form).filter(function (d) { return d.open; }).map(function (d) { return d.id; });
     $$('[data-live-area]', form).forEach(function (part) {
       var next = answer.getElementById(part.id);
-      if (!next || (!whole && part.getAttribute('data-live-area') !== 'result')) { return; }
+      var result = part.getAttribute('data-live-area') === 'result';
+      // The condition of an exception changes nothing in its sources: that part stays as it is, whoever is choosing there already is not disturbed.
+      if (!next || (!whole && !result) || (step === 'bedingung' && !result && part.id !== 'live-when')) { return; }
       part.innerHTML = next.innerHTML;
       open.forEach(function (id) { var d = document.getElementById(id); if (d) { d.open = true; } });
       window.MatUi.refresh(part);
     });
-    if (whole) { focusAfter(step); }
+    if (whole) { focusAfter(step, at); }
   }
 
   // The person goes on where the last step ended: at the field of the change that came, or at the picker for the next source.
-  function focusAfter(step) {
+  function focusAfter(step, at) {
     var target = null;
     if (step === 'aenderung') {
       var steps = $$('.im-step-edit', form);
@@ -61,17 +73,20 @@
       var room = $('[data-live-step="' + step.replace(/-.*/, '') + '"]', form);
       target = room && $('button, input:not([type=hidden])', room);
     }
-    if (target) { target.focus({ preventScroll: true }); }
+    target = target || (at && document.getElementById(at));
+    // Whoever has gone on already (to the buttons below) stays there.
+    if (target && (!document.activeElement || document.activeElement === document.body)) { target.focus({ preventScroll: true }); }
   }
 
   if (form) {
     form.addEventListener('change', function (e) {
       if (!e.target.name) { return; }
-      var room = e.target.closest('[data-live-step]');
+      // Text that was typed changes the result and not the form; the field is left for the next one, which must still be there.
+      var room = /^(text|search|textarea)$/.test(e.target.type) ? null : e.target.closest('[data-live-step]');
       send(room ? room.getAttribute('data-live-step') : 'wert');
     });
     form.addEventListener('input', function (e) {
-      if (!e.target.name || !/^(text|search|textarea)$/.test(e.target.type) || e.target.closest('[data-live-step], .mat-picker')) { return; }
+      if (!e.target.name || !/^(text|search|textarea)$/.test(e.target.type) || e.target.closest('.mat-picker')) { return; }
       clearTimeout(timer);
       timer = setTimeout(function () { send('wert'); }, 400);
     });

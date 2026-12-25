@@ -35,7 +35,11 @@ public sealed class NewModel(DefinitionEditor editor, DefinitionService definiti
 
     public IReadOnlyList<Choice> Existing { get; private set; } = [];
 
-    public async Task OnGetAsync() => await PrepareAsync();
+    public async Task OnGetAsync()
+    {
+        await PrepareAsync();
+        Input.CopyOf = long.TryParse(Existing.FirstOrDefault()?.Value, CultureInfo.InvariantCulture, out var first) ? first : null;
+    }
 
     private async Task PrepareAsync()
     {

@@ -7,6 +7,7 @@ public enum ChangeKind
     Added,
     Changed,
     Removed,
+    Moved,
 }
 
 /// <summary>One difference between two states of the fields and their sources, as a sentence.</summary>
@@ -45,10 +46,11 @@ public static class DefinitionDiff
         var order = after.Schema.Groups.Select(g => before.Schema.Group(KeyRenames.Follow(back, g.Key))).OfType<SchemaGroup>().ToList();
         if (!order.SequenceEqual(before.Schema.Groups.Where(kept.Contains)))
         {
-            Add(ChangeKind.Changed, "Reihenfolge der Gruppen geändert.");
+            Add(ChangeKind.Moved, "Reihenfolge der Gruppen geändert.");
         }
 
-        return changes;
+        // Another order changes no value: it comes after what does.
+        return [.. changes.OrderBy(c => c.Kind == ChangeKind.Moved)];
     }
 
     private static void OfGroup(DefinitionPair before, DefinitionPair after, SchemaGroup old, SchemaGroup group, List<KeyRename> back, Action<ChangeKind, string> add)
@@ -106,7 +108,7 @@ public static class DefinitionDiff
         var order = group.Fields.Select(f => before.Schema.Find(KeyRenames.Follow(back, SchemaDefinition.Target(group.Key, f.Key)))?.Field).OfType<SchemaField>().Where(kept.Contains).ToList();
         if (!order.SequenceEqual(old.Fields.Where(kept.Contains)))
         {
-            add(ChangeKind.Changed, $"{group.Label}: Reihenfolge der Felder geändert.");
+            add(ChangeKind.Moved, $"{group.Label}: Reihenfolge der Felder geändert.");
         }
     }
 

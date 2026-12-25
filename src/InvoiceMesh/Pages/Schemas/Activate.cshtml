@@ -9,6 +9,10 @@
         <div class="mat-alert mat-alert--danger">@Ui.Icon("x-circle")<div class="mat-alert__body">@problem</div></div>
     }
 
+    @if (Model.Work.Active is null)
+    {
+        <div class="mat-alert mat-alert--info">@Ui.Icon("info")<div class="mat-alert__body">Danach können Rechnungen diese Felder bekommen.</div></div>
+    }
     @if (impact.Checked > 0)
     {
         <div class="mat-alert mat-alert--@(impact.Worse > 0 ? "warning" : impact.Changed > 0 ? "info" : "success")">

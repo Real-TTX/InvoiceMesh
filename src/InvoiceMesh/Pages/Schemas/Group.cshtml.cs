@@ -13,7 +13,7 @@ public sealed class GroupModel(DefinitionEditor editor, DefinitionPreview previe
 {
     public sealed class InputModel
     {
-        [Required(ErrorMessage = "Bitte gib der Gruppe einen Namen."), StringLength(120)]
+        [StringLength(120, ErrorMessage = "Der Name ist zu lang.")]
         public string? Label { get; set; }
 
         public bool Repeating { get; set; }
@@ -102,15 +102,16 @@ public sealed class GroupModel(DefinitionEditor editor, DefinitionPreview previe
         }
 
         var repeating = CanSwitch ? Input.Repeating : Group!.Repeating;
-        if (Work.IsVariant)
+        if (!Work.IsVariant && string.IsNullOrWhiteSpace(Input.Label))
         {
-            ModelState.Remove("Input.Label");
+            ModelState.AddModelError("Input.Label", "Bitte gib der Gruppe einen Namen.");
         }
-        else if (!string.IsNullOrWhiteSpace(Input.Key) && !SchemaDefinition.IsValidKey(Input.Key))
+
+        if (!Work.IsVariant && !string.IsNullOrWhiteSpace(Input.Key) && !SchemaDefinition.IsValidKey(Input.Key))
         {
             ModelState.AddModelError("Input.Key", "Nur Buchstaben, Ziffern und Unterstrich, zuerst ein Buchstabe.");
         }
-        else if (Work.Definition.Groups.Any(g => g != Group && string.Equals(g.Key, Input.Key, StringComparison.OrdinalIgnoreCase)))
+        else if (!Work.IsVariant && Work.Definition.Groups.Any(g => g != Group && string.Equals(g.Key, Input.Key, StringComparison.OrdinalIgnoreCase)))
         {
             ModelState.AddModelError("Input.Key", "Diesen Namen hat schon eine andere Gruppe.");
         }
