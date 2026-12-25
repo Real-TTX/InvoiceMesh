@@ -1,7 +1,8 @@
 @page
 @model InvoiceMesh.Pages.Invoices.HistoryModel
 @{
-    var corrections = Model.Ctx.Corrections.OrderByDescending(c => c.Id).ToList();
+    // A confirmed value is no change: it stands in the history below.
+    var corrections = Model.Ctx.Corrections.Where(c => c.PreviousValue != c.Value).OrderByDescending(c => c.Id).ToList();
 }
 <div class="im-stack im-stack--narrow">
     @if (corrections.Count > 0)
@@ -18,7 +19,7 @@
                             <div class="mat-item__main">
                                 <span class="mat-item__body">
                                     <span class="mat-item__title">@name</span>
-                                    <span class="mat-item__text"><span class="im-break">@(c.PreviousValue == c.Value ? "bestätigt: " + Model.TextOf(c, c.Value) : $"{Model.TextOf(c, c.PreviousValue)} → {Model.TextOf(c, c.Value)}")</span></span>
+                                    <span class="mat-item__text"><span class="im-break">@Model.TextOf(c, c.PreviousValue) → @Model.TextOf(c, c.Value)</span></span>
                                     <span class="mat-item__text">@string.Join(" · ", new[] { c.UserName, Fmt.Moment(c.CreateDate), c.Reason }.Where(t => !string.IsNullOrWhiteSpace(t)))</span>
                                 </span>
                             </div>
