@@ -783,6 +783,9 @@ namespace InvoiceMesh.Data.Migrations
                     b.Property<DateTime?>("ProcessedDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("ProcessingAttempts")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ProcessingError")
                         .HasColumnType("text");
 
