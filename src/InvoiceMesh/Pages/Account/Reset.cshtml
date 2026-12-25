@@ -1,0 +1,33 @@
+@page
+@model InvoiceMesh.Pages.Account.ResetModel
+@{
+    Layout = "_Bare";
+}
+
+<div class="mat-auth__card">
+    <div class="mat-auth__brand">
+        @Ui.Logo("lg")
+        <h1>@(Model.Email is null ? "Link abgelaufen" : "Neues Passwort")</h1>
+        <p class="mat-muted">@(Model.Email ?? "Dieser Link gilt nicht mehr. Lass dir einen neuen geben.")</p>
+    </div>
+
+    @if (Model.Email is null)
+    {
+        <div class="mat-btn-row mat-btn-row--plain">
+            <a class="mat-btn mat-btn--primary mat-btn--block" href="/Account/Login?local=1">@Ui.Icon("login")<span>Zur Anmeldung</span></a>
+        </div>
+    }
+    else
+    {
+        <form class="mat-form" method="post" novalidate>
+            <input type="hidden" name="Token" value="@Model.Token" />
+            <input type="hidden" name="username" value="@Model.Email" autocomplete="username" />
+            <im-summary title="Bitte prüfe die Angaben." />
+            <im-input for="Password" label="Neues Passwort" type="password" autocomplete="new-password" hint="Mindestens 10 Zeichen" autofocus />
+            <im-input for="PasswordRepeat" label="Passwort wiederholen" type="password" autocomplete="new-password" />
+            <div class="mat-btn-row mat-btn-row--plain">
+                <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@Ui.Icon("save")<span>Speichern</span></button>
+            </div>
+        </form>
+    }
+</div>

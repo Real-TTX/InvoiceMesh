@@ -7,7 +7,8 @@ using Microsoft.Extensions.Caching.Memory;
 namespace InvoiceMesh.Services.Auth;
 
 /// <summary>What a request needs to know about a session: is it still valid, and who is behind it.</summary>
-public sealed record SessionSnapshot(long UserId, string DisplayName, string Email, UserRole Role, string Theme, bool HasTotp);
+/// <remarks><c>ViaIdentity</c>: the session was opened by MatIdentity, which asks for its own second factor.</remarks>
+public sealed record SessionSnapshot(long UserId, string DisplayName, string Email, UserRole Role, string Theme, bool HasTotp, bool ViaIdentity);
 
 /// <summary>
 /// The cookie carries only the token of a <see cref="UserSession"/>; every request checks that the row is still valid. The check is cached
@@ -17,6 +18,9 @@ public sealed record SessionSnapshot(long UserId, string DisplayName, string Ema
 public sealed class SessionCache(IMemoryCache cache, TimeProvider clock)
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(15);
+
+    /// <summary>How exact "last active" is: a session is written at most this often.</summary>
+    private static readonly TimeSpan SeenStep = TimeSpan.FromMinutes(5);
 
     private readonly ConcurrentDictionary<long, long> _epochs = new();
 
@@ -42,8 +46,13 @@ public sealed class SessionCache(IMemoryCache cache, TimeProvider clock)
         var now = clock.GetUtcNow().UtcDateTime;
         var snapshot = await db.UserSession.AsNoTracking()
             .Where(s => s.Token == token && s.RevokedDate == null && s.ExpiresDate > now && s.User!.IsActive)
-            .Select(s => new SessionSnapshot(s.UserId, s.User!.DisplayName, s.User.Email, s.User.Role, s.User.Theme, s.User.Totp != null && s.User.Totp.IsConfirmed))
+            .Select(s => new SessionSnapshot(s.UserId, s.User!.DisplayName, s.User.Email, s.User.Role, s.User.Theme, s.User.Totp != null && s.User.Totp.IsConfirmed, s.IdentityToken != null))
             .FirstOrDefaultAsync(ct);
+
+        if (snapshot is not null)
+        {
+            await db.UserSession.Where(s => s.Token == token && s.LastSeenDate < now - SeenStep).ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSeenDate, now), ct);
+        }
 
         var epoch = snapshot is null ? 0 : _epochs.GetValueOrDefault(snapshot.UserId);
         cache.Set(token, new Entry(snapshot, epoch, Interlocked.Read(ref _all)), Lifetime);

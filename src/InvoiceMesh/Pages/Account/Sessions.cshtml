@@ -1,0 +1,37 @@
+@page
+@model InvoiceMesh.Pages.Account.SessionsModel
+
+<section class="mat-card" aria-label="Angemeldete Geräte">
+    <ul class="mat-itemlist" id="sessions">
+        @foreach (var s in Model.Sessions)
+        {
+            <li class="mat-item">
+                <div class="mat-item__row">
+                    <div class="mat-item__main">
+                        @Ui.Icon(s.Device.Contains("iPhone") || s.Device.Contains("Android") ? "smartphone" : "monitor", "im-task__icon")
+                        <span class="mat-item__body">
+                            <span class="mat-item__title">@s.Device @if (s.IsThis) { @Ui.Pill("Dieses Gerät", "accent") }</span>
+                            <span class="mat-item__text">Zuletzt aktiv @Fmt.Moment(s.LastSeen)@(s.Address is null ? "" : " · " + s.Address)</span>
+                        </span>
+                    </div>
+                    @if (!s.IsThis)
+                    {
+                        <form method="post" asp-page-handler="End" asp-route-id="@s.Id" class="mat-item__aside">
+                            <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" aria-label="@s.Device abmelden" data-tip="Abmelden">@Ui.Icon("logout")</button>
+                        </form>
+                    }
+                </div>
+            </li>
+        }
+    </ul>
+</section>
+
+<div class="mat-btn-row">
+    @if (Model.Sessions.Count > 1)
+    {
+        <form method="post" asp-page-handler="EndOthers">
+            <button type="submit" class="mat-btn mat-btn--primary" data-confirm="Alle anderen Geräte abmelden?" data-confirm-ok="Abmelden">@Ui.Icon("logout")<span>Alle anderen abmelden</span></button>
+        </form>
+    }
+    <a class="mat-btn mat-btn--secondary" href="/">@Ui.Icon("back")<span>Zurück</span></a>
+</div>

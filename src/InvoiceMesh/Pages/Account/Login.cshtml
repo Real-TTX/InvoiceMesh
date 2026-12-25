@@ -22,7 +22,7 @@
     <form class="mat-form" method="post" asp-page-handler="" novalidate>
         <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
         <im-summary title="Die Anmeldung hat nicht geklappt." />
-        <im-input for="Input.Email" label="E-Mail-Adresse" type="email" autocomplete="username" inputmode="email" autofocus="true" />
+        <im-input for="Input.Email" label="E-Mail" type="email" autocomplete="username" inputmode="email" autofocus="true" />
         <im-input for="Input.Password" label="Passwort" type="password" autocomplete="current-password" />
         <div class="mat-btn-row mat-btn-row--plain">
             <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@Ui.Icon("login")<span>Anmelden</span></button>

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Threading.RateLimiting;
 using InvoiceMesh.Api;
 using InvoiceMesh.Configuration;
 using InvoiceMesh.Core;
@@ -19,7 +18,6 @@ using InvoiceMesh.UiKit;
 using MatPlatform;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +26,12 @@ using Microsoft.EntityFrameworkCore;
 if (args.Contains("--healthcheck"))
 {
     return await HealthCheck.RunAsync();
+}
+
+// Forgotten administrator password: "dotnet InvoiceMesh.dll --reset-password name@example.com" prints a one-time link and ends.
+if (args.Contains(PasswordResetCommand.Switch))
+{
+    return await PasswordResetCommand.RunAsync(args);
 }
 
 // QuestPDF draws the readable views and the reports; its community licence covers companies below 1 million USD of annual revenue.
@@ -80,7 +84,11 @@ builder.Services.AddSingleton<IOcrEngine>(sp => sp.GetRequiredService<TesseractO
 builder.Services.AddSingleton<SpecificationProvider>();
 builder.Services.AddSingleton<InvoicePdf>();
 builder.Services.AddScoped<SessionCookieEvents>();
+builder.Services.AddScoped<SignInGuard>();
 builder.Services.AddScoped<SignInService>();
+builder.Services.AddScoped<SessionService>();
+builder.Services.AddScoped<SetupService>();
+builder.Services.AddScoped<ActivityService>();
 builder.Services.AddScoped<TwoFactorService>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<ExternalSignInService>();
@@ -114,7 +122,12 @@ builder.Services.AddScoped<DemoData>();
 builder.Services.AddScoped<NavCounts>();
 builder.Services.AddScoped<ShellFactory>();
 
-builder.Services.AddAntiforgery(o => o.HeaderName = "RequestVerificationToken");
+builder.Services.AddAntiforgery(o =>
+{
+    o.HeaderName = "RequestVerificationToken";
+    o.Cookie.SecurePolicy = SecureCookies(config);
+});
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.CookieTempDataProviderOptions>(o => o.Cookie.SecurePolicy = SecureCookies(config));
 
 // The Mat platform contract (MatDesign docs/PLATFORM.md, contract 2): /api, /api/health, /api/state, /api/configure, /api/actions with MAT_API_KEY or a token of
 // MatIdentity, what InvoiceMesh consumes (identity.oidc, shown on Einstellungen > Verbindungen) and what it adds to a shell. InvoiceMeshPlatform describes it.
@@ -132,7 +145,7 @@ builder.Services.AddAuthentication(SignInService.CookieScheme)
         options.Cookie.Name = ".InvoiceMesh";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
-        options.Cookie.SecurePolicy = config.Current.Server.ForceSecureCookie ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+        options.Cookie.SecurePolicy = SecureCookies(config);
         options.LoginPath = "/Account/Login";
         options.AccessDeniedPath = "/Account/AccessDenied";
         options.SlidingExpiration = false;
@@ -160,6 +173,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToPage("/Account/Login");
     options.Conventions.AllowAnonymousToPage("/Account/TwoFactor");
     options.Conventions.AllowAnonymousToPage("/Account/Setup");
+    options.Conventions.AllowAnonymousToPage("/Account/Reset");
     options.Conventions.AllowAnonymousToPage("/Account/AccessDenied");
     options.Conventions.AllowAnonymousToPage("/Offline");
     options.Conventions.AllowAnonymousToFolder("/Share");
@@ -175,23 +189,8 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
     options.SupportedUICultures = [CultureInfo.InvariantCulture];
 });
 
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
-});
-
-// The sign-in form: 10 attempts a minute per address (the account itself is locked after five wrong passwords); the tests, all from one address, raise it.
-var signInsPerMinute = int.TryParse(Environment.GetEnvironmentVariable("INVOICEMESH__Security__SignInsPerMinute"), out var perMinute) && perMinute > 0 ? perMinute : 10;
-builder.Services.AddRateLimiter(o =>
-{
-    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    o.AddPolicy("signin", http => HttpMethods.IsPost(http.Request.Method)
-        ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = signInsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
-        : RateLimitPartition.GetNoLimiter("none"));
-});
+builder.Services.AddTrustedProxies();
+builder.Services.AddRequestLimits();
 
 var app = builder.Build();
 var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
@@ -202,16 +201,9 @@ using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<DefinitionService>().EnsureDefaultsAsync();
 }
 
-app.UseForwardedHeaders();
+app.UsePublicAddress();
 app.UseRequestLocalization();
-
-if (!app.Environment.IsDevelopment())
-{
-    app.UseExceptionHandler("/Error");
-}
-
-// A page that is not there (or not for you) is an empty 404/403 for the pipeline; the Error page says it in words.
-app.UseStatusCodePagesWithReExecute("/Error", "?code={0}");
+app.UseErrorAnswers(app.Environment.IsDevelopment());
 
 app.Use(async (context, next) =>
 {
@@ -243,6 +235,7 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
+app.UseAnonymousBodyLimit();
 
 // While there is no administrator the only page is the one that makes the first one.
 app.Use(async (context, next) =>
@@ -264,12 +257,12 @@ app.Use(async (context, next) =>
 });
 
 app.UseAuthorization();
+app.UseRequiredSecondFactor();
 
-app.MapGet("/health", async (ImDbContext db) =>
-{
-    await db.Database.CanConnectAsync();
-    return Results.Text("ok");
-}).AllowAnonymous();
+// The short form of /api/health for a monitor that only looks at the status code.
+app.MapGet("/health", async (OverviewService overview, CancellationToken ct) => await overview.CanConnectAsync(ct)
+    ? Results.Text("ok")
+    : Results.Text("database unreachable", statusCode: StatusCodes.Status503ServiceUnavailable)).AllowAnonymous();
 
 app.MapPost("/api/theme", async (HttpContext http, IAntiforgery antiforgery, ImDbContext db, SignInService signIn, ICurrentUser user) =>
 {
@@ -400,12 +393,27 @@ app.MapRazorPages();
 await app.RunAsync();
 return 0;
 
+// The cookies are Secure on every request that came over https (UsePublicAddress says which those are); INVOICEMESH__Server__ForceSecureCookie=true makes them
+// always Secure, for an installation that is never opened over http.
+static CookieSecurePolicy SecureCookies(ConfigStore config) => config.Current.Server.ForceSecureCookie ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+
 /// <summary>How a stored file is sent: PDFs and images may be shown inline (with a policy that lets nothing run), everything else is a download.</summary>
 public static class FileResults
 {
     public static async Task<IResult> SendAsync(HttpContext http, FileStoreService files, StoredFile file, string name, bool forceDownload = false)
     {
-        var bytes = await files.ReadAllAsync(file, http.RequestAborted);
+        byte[] bytes;
+        try
+        {
+            bytes = await files.ReadAllAsync(file, http.RequestAborted);
+        }
+        catch (StorageException ex)
+        {
+            // The file is not in the store, or the NAS does not answer: the Error page says which.
+            http.Items[ErrorAnswers.MessageItem] = ex.Message;
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
         var kind = InvoiceReader.Sniff(bytes, out var mediaType, out _);
         var inline = !forceDownload && !http.Request.Query.ContainsKey("download") && kind is InvoiceMesh.Core.Formats.FileKind.Pdf or InvoiceMesh.Core.Formats.FileKind.Image && mediaType != "image/tiff";
         http.Response.Headers.CacheControl = "private, no-store";
@@ -422,26 +430,6 @@ public static class FileResults
         http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; object-src 'self'";
         return Results.File(bytes, "application/pdf", download ? name : null);
     }
-}
-
-/// <summary>Whether the first administrator exists: the question is asked on every request until the answer is yes, then never again.</summary>
-public sealed class SetupState
-{
-    private volatile bool _done;
-
-    public async Task<bool> HasAdminAsync(IServiceProvider services)
-    {
-        if (_done)
-        {
-            return true;
-        }
-
-        var db = services.GetRequiredService<ImDbContext>();
-        _done = await db.User.AnyAsync(u => u.Role == UserRole.Admin);
-        return _done;
-    }
-
-    public void MarkDone() => _done = true;
 }
 
 /// <summary>The command <c>dotnet InvoiceMesh.dll --healthcheck</c>: asks the running site; exit code 0 means healthy.</summary>

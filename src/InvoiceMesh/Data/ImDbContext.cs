@@ -15,6 +15,8 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
 
     public DbSet<UserSession> UserSession => Set<UserSession>();
 
+    public DbSet<SignInAttempt> SignInAttempt => Set<SignInAttempt>();
+
     public DbSet<InvoiceDocument> Invoice => Set<InvoiceDocument>();
 
     public DbSet<InvoiceExtraction> InvoiceExtraction => Set<InvoiceExtraction>();
@@ -111,6 +113,13 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
             e.HasIndex(x => x.Token).IsUnique();
             e.HasIndex(x => x.UserId);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<SignInAttempt>(e =>
+        {
+            e.Property(x => x.Account).HasMaxLength(64);
+            e.Property(x => x.Address).HasMaxLength(64);
+            e.HasIndex(x => new { x.Account, x.Address }).IsUnique();
         });
 
         b.Entity<InvoiceDocument>(e =>

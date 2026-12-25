@@ -27,11 +27,18 @@ public class User : AuditedEntity, ISoftDeletable
 
     public DateTime? LastLoginDate { get; set; }
 
+    /// <summary>Wrong codes of the second factor since the last sign-in. Wrong passwords are counted per address (<see cref="SignInAttempt"/>).</summary>
     public int FailedLogins { get; set; }
 
+    /// <summary>Until then no code of the second factor is checked: somebody who knows the password guessed five times.</summary>
     public DateTime? LockoutEndDate { get; set; }
 
     public DateTime? PasswordChangedDate { get; set; }
+
+    /// <summary>The hash of the one-time link that sets a new password (<c>--reset-password</c>); null when there is none.</summary>
+    public string? ResetTokenHash { get; set; }
+
+    public DateTime? ResetExpiresDate { get; set; }
 
     /// <summary>The person at MatIdentity (<c>sub</c>) this account belongs to; null for an account that signs in with its password only.</summary>
     public string? ExternalSubject { get; set; }
@@ -42,6 +49,24 @@ public class User : AuditedEntity, ISoftDeletable
 
     /// <summary>The initials for the round avatar: two letters of the display name.</summary>
     public string Initials => Services.Fmt.Initials(DisplayName);
+}
+
+/// <summary>
+/// The wrong passwords for one account from one address. Counting per address is what keeps strangers from locking somebody out: whoever guesses only locks
+/// the address they guess from. The account is kept as a hash, also when there is no such account, so that both answer the same.
+/// </summary>
+public class SignInAttempt : AuditedEntity
+{
+    /// <summary>SHA-256 of the sign-in name, as hex.</summary>
+    public string Account { get; set; } = "";
+
+    /// <summary>The address of the client; of an IPv6 address the network (/64), because a person has all addresses of it.</summary>
+    public string Address { get; set; } = "";
+
+    public int Count { get; set; }
+
+    /// <summary>The last attempt that counted; when the lock is on, the attempt that set it.</summary>
+    public DateTime LastDate { get; set; }
 }
 
 /// <summary>The second factor of a user (RFC 6238). It counts only once <see cref="IsConfirmed"/> is set by a valid first code.</summary>
