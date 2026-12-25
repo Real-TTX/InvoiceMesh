@@ -93,6 +93,8 @@ builder.Services.AddScoped<ShareService>();
 builder.Services.AddScoped<DefinitionService>();
 builder.Services.AddScoped<InvoiceService>();
 builder.Services.AddScoped<PreviewService>();
+builder.Services.AddScoped<DocumentListService>();
+builder.Services.AddScoped<DocumentHistoryService>();
 builder.Services.AddScoped<ExportService>();
 builder.Services.AddScoped<BackupStoreFactory>();
 builder.Services.AddScoped<DatabaseArchive>();

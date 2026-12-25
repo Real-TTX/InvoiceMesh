@@ -37,6 +37,13 @@ public static class ValueText
         };
     }
 
+    /// <summary>An amount as somebody types it into a search ("1.234,50", "1234,5 €"); null when the text is something else. A bare whole number is more often a part of a number of an invoice.</summary>
+    public static decimal? TryAmount(string text)
+    {
+        var bare = text.Trim().TrimEnd('€', ' ');
+        return bare.Contains(',', StringComparison.Ordinal) || bare.Length < text.Trim().Length ? Typed(bare) : null;
+    }
+
     public static string Number(decimal value) => value.ToString("#,##0.####", Fmt.Culture);
 
     private static string Money(decimal value, string? currency, int least, int most)

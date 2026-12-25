@@ -1,95 +1,75 @@
-using InvoiceMesh.Core.Validation;
-using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
-using Microsoft.EntityFrameworkCore;
+using InvoiceMesh.Services.Documents;
+using InvoiceMesh.UiKit;
+using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages;
 
-/// <summary>The overview: how many documents came in and how they fared, what came in per day and in which formats, what happened last, and what needs a look.</summary>
-public sealed class IndexModel(ImDbContext db, ICurrentUser current, TimeProvider clock) : PageModelBase
+/// <summary>The start page: put invoices in, see what is to do and why, and what came in.</summary>
+public sealed class IndexModel(OverviewService overview, DocumentListService documents, DemoData demo, ActivityLogger log, NavCounts counts, ICurrentUser current, TimeProvider clock) : PageModelBase
 {
-    public sealed record Day(DateOnly Date, int Count);
+    private const int Shown = 6;
 
-    public sealed record FormatCount(string Code, int Count);
+    public Figures Figures { get; private set; } = null!;
 
-    public int Total { get; private set; }
+    /// <summary>What is to do, files that could not be read first.</summary>
+    public IReadOnlyList<InvoiceDocument> ToDo { get; private set; } = [];
 
-    public int Good { get; private set; }
+    /// <summary>Why a document of <see cref="ToDo"/> is there, in one sentence.</summary>
+    public IReadOnlyDictionary<long, string> Reasons { get; private set; } = new Dictionary<long, string>();
 
-    public int Review { get; private set; }
+    public IReadOnlyList<InvoiceDocument> Recent { get; private set; } = [];
 
-    public int Failed { get; private set; }
+    public IReadOnlyList<DayCount> Days { get; private set; } = [];
 
-    public int Invalid { get; private set; }
+    public IReadOnlyList<long> WaitingIds { get; private set; } = [];
 
-    public int XRechnungen { get; private set; }
+    /// <summary>An empty installation: only the way in is shown, and the administrator can have sample documents.</summary>
+    public bool IsEmpty => Figures.Documents == 0;
 
-    public int Processing { get; private set; }
+    public bool CanCreateDemo { get; private set; }
 
-    public List<Day> Days { get; private set; } = [];
-
-    public List<FormatCount> Formats { get; private set; } = [];
-
-    public List<InvoiceDocument> Recent { get; private set; } = [];
-
-    public List<(InvoiceEvent Event, InvoiceDocument? Doc)> Events { get; private set; } = [];
-
-    public List<long> PendingIds { get; private set; } = [];
-
-    public bool IsAdmin => current.IsAdmin;
+    public int ToDoCount => Figures.Review + Figures.Failed;
 
     public DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     public async Task OnGetAsync()
     {
+        var ct = HttpContext.RequestAborted;
+        Figures = await overview.FiguresAsync(ct);
         var hour = Fmt.Local(Now).Hour;
-        var greeting = (hour < 11 ? "Guten Morgen" : hour < 18 ? "Willkommen" : "Guten Abend") + (current.Name is { Length: > 0 } name ? ", " + name.Split(' ')[0] : "");
-        Head("Übersicht", $"{greeting}. Hier siehst du, was hereinkam und was zu tun ist.", ("Übersicht", null));
+        var greeting = (hour is >= 5 and < 11 ? "Guten Morgen" : hour is >= 11 and < 18 ? "Guten Tag" : "Guten Abend") + (current.Name is { Length: > 0 } name ? ", " + name.Split(' ')[0] : "");
+        Head(greeting, null, ("Start", null));
+        ViewData["Title"] = greeting;
+        if (IsEmpty)
+        {
+            CanCreateDemo = current.IsAdmin && await demo.IsEmptyAsync(ct);
+            return;
+        }
 
-        Total = await db.Invoice.CountAsync();
-        Good = await db.Invoice.CountAsync(i => i.ProcessingStatus == ProcessingStatus.Processed && i.ValidationStatus != ValidationStatus.Invalid);
-        Review = await db.Invoice.CountAsync(i => i.ProcessingStatus == ProcessingStatus.Processed && i.NeedsReview && i.ReviewedDate == null);
-        Failed = await db.Invoice.CountAsync(i => i.ProcessingStatus == ProcessingStatus.Failed);
-        Invalid = await db.Invoice.CountAsync(i => i.ProcessingStatus == ProcessingStatus.Processed && i.ValidationStatus == ValidationStatus.Invalid);
-        XRechnungen = await db.GeneratedFile.Where(f => f.Kind == GeneratedKind.XRechnungUbl || f.Kind == GeneratedKind.XRechnungCii).Select(f => f.InvoiceId).Distinct().CountAsync();
-        PendingIds = await db.Invoice.Where(i => i.ProcessingStatus == ProcessingStatus.Queued || i.ProcessingStatus == ProcessingStatus.Processing).Select(i => i.Id).Take(100).ToListAsync();
-        Processing = PendingIds.Count;
-
-        // The last 14 days by the local date of receipt.
-        var today = Fmt.Today(clock);
-        var since = Fmt.UtcFromLocal(today.AddDays(-13).ToDateTime(TimeOnly.MinValue));
-        var received = await db.Invoice.Where(i => i.ReceivedDate >= since).Select(i => i.ReceivedDate).ToListAsync();
-        var perDay = received.GroupBy(d => DateOnly.FromDateTime(Fmt.Local(d))).ToDictionary(g => g.Key, g => g.Count());
-        Days = [.. Enumerable.Range(0, 14).Select(i => today.AddDays(i - 13)).Select(d => new Day(d, perDay.GetValueOrDefault(d)))];
-
-        Formats = [.. (await db.Invoice.GroupBy(i => i.FormatCode).Select(g => new { g.Key, Count = g.Count() }).ToListAsync())
-            .OrderByDescending(g => g.Count).Select(g => new FormatCount(g.Key.Length == 0 ? "?" : g.Key, g.Count))];
-
-        Recent = await db.Invoice.AsNoTracking().OrderByDescending(i => i.ReceivedDate).ThenByDescending(i => i.Id).Take(8).ToListAsync();
-        var events = await db.InvoiceEvent.AsNoTracking().OrderByDescending(e => e.OccurredDate).ThenByDescending(e => e.Id).Take(8).ToListAsync();
-        var ids = events.Select(e => e.InvoiceId).Distinct().ToList();
-        var docs = await db.Invoice.AsNoTracking().Where(i => ids.Contains(i.Id)).ToDictionaryAsync(i => i.Id);
-        Events = [.. events.Select(e => (e, docs.GetValueOrDefault(e.InvoiceId)))];
+        ToDo = await overview.ToDoAsync(Shown, ct);
+        Reasons = await documents.ReasonsAsync(ToDo, ct);
+        Recent = await overview.RecentAsync(Shown, ct);
+        Days = await overview.PerDayAsync(14, ct);
+        WaitingIds = await overview.WaitingIdsAsync(ct);
     }
 
-    public static string Tone(string kind) => kind switch
+    /// <summary>Sample documents for an empty installation, to try the software out.</summary>
+    public async Task<IActionResult> OnPostDemoAsync()
     {
-        "Verarbeitet" or "XRechnung erzeugt" or "Geprüft" or "PDF erzeugt" => "ok",
-        "Verarbeitung fehlgeschlagen" or "XRechnung nicht erzeugt" => "error",
-        "Korrektur" or "Korrektur zurückgenommen" or "Neu normalisiert" => "info",
-        _ => "info",
-    };
+        if (!current.IsAdmin)
+        {
+            return Forbid();
+        }
 
-    public static string Icon(string kind) => kind switch
-    {
-        "Eingang" => "upload",
-        "Verarbeitet" or "Geprüft" => "check-circle",
-        "Verarbeitung fehlgeschlagen" or "XRechnung nicht erzeugt" => "x-circle",
-        "XRechnung erzeugt" => "file-code",
-        "PDF erzeugt" => "file-text",
-        "Korrektur" or "Korrektur zurückgenommen" => "edit",
-        "Freigegeben" => "share",
-        _ => "refresh",
-    };
+        if (await demo.CreateAsync(HttpContext.RequestAborted))
+        {
+            counts.Invalidate();
+            await log.LogAsync("Beispieldaten angelegt", "System");
+            Flash("Die Beispielbelege werden jetzt gelesen.");
+        }
+
+        return RedirectToPage();
+    }
 }

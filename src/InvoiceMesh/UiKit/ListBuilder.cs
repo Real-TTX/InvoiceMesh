@@ -32,6 +32,11 @@ public sealed class ListSpec<T>
 
     public bool DefaultDescending { get; init; }
 
+    /// <summary>The names of the two orders in the sort dialog; without them the ones of a list by date ("Neueste zuerst").</summary>
+    public string? DescendingLabel { get; init; }
+
+    public string? AscendingLabel { get; init; }
+
     public int PageSize { get; init; } = 20;
 
     public IReadOnlyDictionary<string, string?> Keep { get; init; } = new Dictionary<string, string?>();
@@ -94,6 +99,9 @@ public static class ListBuilder
             Sort = sort,
             Descending = descending,
             DefaultSort = spec.DefaultSort,
+            DefaultDescending = spec.DefaultDescending,
+            DescendingLabel = spec.DescendingLabel!, // null: the words of the toolkit
+            AscendingLabel = spec.AscendingLabel!,
             Total = total,
             Matching = matching,
             Keep = spec.Keep,

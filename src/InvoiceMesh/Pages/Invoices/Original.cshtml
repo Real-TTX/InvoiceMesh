@@ -3,72 +3,54 @@
 @{
     var doc = Model.Doc;
     var f = Model.Ctx.Format;
+    var text = Model.Ctx.Extraction is { Method: "PdfText" or "Ocr" } e && !string.IsNullOrWhiteSpace(e.Text) ? e.Text : null;
 }
 
-
 <div class="im-split">
-    <im-tabs id="original" label="Ansichten des Originals">
-        <im-tab id="file" title="Datei" icon="file">
-            @if (Model.IsPdf)
+    <section class="mat-card" aria-labelledby="content-title">
+        <div class="mat-card__head">@Ui.Icon(text is null ? "code" : "type")<h2 class="mat-card__title" id="content-title">@(text is not null ? "Erkannter Text" : Model.EmbeddedXml is not null ? "XML im PDF" : "XML")</h2></div>
+        <div class="mat-card__body">
+            @if (text is not null)
             {
-                <iframe class="im-frame" src="/files/@doc.Id/original" title="Original: @doc.FileName"></iframe>
+                <pre class="im-code im-code--wrap" tabindex="0" aria-label="Erkannter Text">@text</pre>
             }
-            else if (Model.IsImage && !Model.IsTiff)
+            else if ((Model.EmbeddedXml ?? Model.OriginalXml) is { } xml)
             {
-                <img class="im-image" src="/files/@doc.Id/original" alt="Original: @doc.FileName" />
-            }
-            else if (Model.OriginalXml is not null)
-            {
-                <pre class="im-code" tabindex="0" aria-label="XML des Originals">@Model.OriginalXml</pre>
+                <pre class="im-code" tabindex="0" aria-label="XML">@xml</pre>
             }
             else
             {
-                <div class="mat-empty mat-empty--framed">
+                <div class="mat-empty">
                     <span class="mat-empty__icon">@Ui.Icon("file")</span>
-                    <div class="mat-empty__title">Keine Vorschau</div>
-                    <p>@(Model.IsTiff ? "Browser zeigen TIFF-Bilder nicht an." : "Für diesen Dateityp gibt es keine Vorschau.") Lade die Datei herunter@(Model.Ctx.Files.Any(x => x.Kind == GeneratedKind.Pdf) ? " oder öffne die erzeugte PDF-Ansicht unter „Dateien“" : "").</p>
+                    <div class="mat-empty__title">Kein Text und kein XML</div>
                 </div>
             }
-        </im-tab>
-        @if (Model.EmbeddedXml is not null)
-        {
-            <im-tab id="embedded" title="Eingebettetes XML" icon="file-code">
-                <p class="mat-hint">Gefunden als Anhang „@f?.EmbeddedFileName“ im PDF. Es ist die Quelle der ausgelesenen Daten.</p>
-                <pre class="im-code" tabindex="0" aria-label="Eingebettetes XML">@Model.EmbeddedXml</pre>
-            </im-tab>
-        }
-        @if (!string.IsNullOrWhiteSpace(Model.Ctx.Extraction?.Text) && Model.Ctx.Extraction.Method is "PdfText" or "Ocr")
-        {
-            <im-tab id="text" title="Erkannter Text" icon="type">
-                <p class="mat-hint">@(Model.Ctx.Extraction.Method == "Ocr" ? $"Texterkennung mit {Model.Ctx.Extraction.OcrEngine}, mittlere Konfidenz {Model.Ctx.Extraction.OcrConfidence:0} %." : "Die Textebene des PDFs, Zeile für Zeile.")</p>
-                <pre class="im-code im-code--wrap" tabindex="0" aria-label="Erkannter Text">@Model.Ctx.Extraction.Text</pre>
-            </im-tab>
-        }
-    </im-tabs>
+        </div>
+    </section>
 
-    <aside class="mat-card">
-        <div class="mat-card__head">@Ui.Icon("search")<h2 class="mat-card__title">Erkanntes Format</h2></div>
+    <aside class="mat-card" aria-labelledby="format-title">
+        <div class="mat-card__head">@Ui.Icon("file")<h2 class="mat-card__title" id="format-title">Datei</h2></div>
         <div class="mat-card__body">
             <dl class="mat-kv">
-                <dt>Datei</dt><dd class="im-break">@doc.FileName</dd>
+                <dt>Name</dt><dd class="im-break">@doc.FileName</dd>
                 <dt>Eingang</dt><dd class="im-break">@Labels.Of(doc.Source), @Fmt.Moment(doc.ReceivedDate)@(doc.SourceDetail is { } via ? $" · {via}" : "")</dd>
-                <dt>Größe</dt><dd>@Fmt.FileSize(doc.SizeBytes)</dd>
-                <dt>Dateityp</dt><dd>@(f?.Kind.ToString() ?? doc.FileKind)@(f?.ImageFormat is { } img ? $" ({img})" : "")@(f?.PageCount is { } p ? $", {p} Seite(n)" : "")</dd>
-                <dt>Syntax</dt><dd>@(f?.SyntaxVersion ?? "–")</dd>
-                <dt>Standard</dt><dd>@(f?.Standard ?? "–")</dd>
-                <dt>Profil</dt><dd>@(f?.Profile ?? "–")</dd>
-                <dt>Version</dt><dd>@(f?.Version ?? "–")</dd>
-                @if (f?.SpecificationId is { } spec) { <dt>Spezifikation (BT-24)</dt><dd class="im-source">@spec</dd> }
-                @if (f?.BusinessProcess is { } process) { <dt>Prozess (BT-23)</dt><dd class="im-source">@process</dd> }
-                <dt>Ausgelesen per</dt><dd>@Labels.Method(doc.Method)</dd>
-                <dt>SHA-256</dt><dd class="im-source">@doc.Sha256</dd>
+                <dt>Größe</dt><dd>@Fmt.FileSize(doc.SizeBytes)@(f?.PageCount is { } p ? p == 1 ? ", 1 Seite" : $", {p} Seiten" : "")</dd>
+                <dt>Ausgelesen über</dt><dd>@Labels.Method(doc.Method)@(Model.Ctx.Extraction?.OcrConfidence is { } sure ? $", {sure:0} % sicher" : "")</dd>
+                @if (f?.SyntaxVersion is { } syntax) { <dt>Syntax</dt><dd>@syntax</dd> }
+                @if (f?.Standard is { } standard) { <dt>Standard</dt><dd>@standard @f.Version</dd> }
+                @if (f?.Profile is { } profile) { <dt>Profil</dt><dd>@profile</dd> }
+                @if (f?.SpecificationId is { } spec) { <dt>Spezifikation</dt><dd class="im-source">@spec</dd> }
+                @if (f?.BusinessProcess is { } process) { <dt>Prozess</dt><dd class="im-source">@process</dd> }
+                <dt>Prüfsumme (SHA-256)</dt><dd class="im-source">@doc.Sha256</dd>
             </dl>
-            @if (f is not null)
+            @if (f is { Evidence.Count: > 0 })
             {
-                <h3 class="im-subhead">Warum</h3>
-                <ul class="im-evidence">
-                    @foreach (var e in f.Evidence) { <li>@e</li> }
-                </ul>
+                <details class="im-more">
+                    <summary>Woran erkannt</summary>
+                    <ul class="im-evidence">
+                        @foreach (var why in f.Evidence) { <li>@why</li> }
+                    </ul>
+                </details>
             }
             <div class="mat-btn-row">
                 <a class="mat-btn mat-btn--secondary" href="/files/@doc.Id/original?download=1">@Ui.Icon("download")<span>Original laden</span></a>

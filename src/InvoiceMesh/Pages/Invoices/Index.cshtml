@@ -1,26 +1,38 @@
 @page
 @model InvoiceMesh.Pages.Invoices.IndexModel
+@functions {
+    string Handler(string name)
+    {
+        var query = string.Join("&", HttpContext.Request.Query.Where(q => q.Key != "handler").SelectMany(q => q.Value, (q, v) => $"{Uri.EscapeDataString(q.Key)}={Uri.EscapeDataString(v ?? "")}"));
+        return $"/Invoices?handler={name}" + (query.Length > 0 ? "&" + query : "");
+    }
+}
+
+@if (Model.IsEmpty)
+{
+    <div class="mat-empty mat-empty--framed mat-empty--first">
+        <span class="mat-empty__icon">@Ui.Icon("file-text")</span>
+        <div class="mat-empty__title">Noch keine Belege</div>
+        <p>Lade die erste Rechnung hoch.</p>
+    </div>
+    return;
+}
 
 @if (Model.PendingIds.Count > 0)
 {
-    <div class="mat-alert mat-alert--info" role="status" data-poll-ids="@string.Join(",", Model.PendingIds)">
-        @Ui.Icon("refresh")
-        <div class="mat-alert__body"><strong>@Ui.CountNoun(Model.PendingIds.Count, "Belege") in Verarbeitung.</strong> Die Liste aktualisiert sich, sobald sie fertig sind.</div>
-    </div>
+    <div hidden data-poll-ids="@string.Join(",", Model.PendingIds)"></div>
 }
 
-<div class="mat-list">
+<div class="mat-list im-documents" data-selectable data-remember-list>
+    <partial name="_MatViews" model="Model.Views" />
     <partial name="_MatToolbar" model="Model.Toolbar" />
+    <form id="@InvoiceMesh.Pages.Invoices.IndexModel.BulkForm" method="post" class="mat-bulk" role="region" aria-label="Ausgewählte Belege" data-bulk-bar hidden>
+        <span class="mat-bulk__count"><span data-bulk-count>0</span> ausgewählt</span>
+        <button type="submit" class="mat-btn mat-btn--ghost" formaction="@Handler("Export")">@Ui.Icon("download")<span>Exportieren</span></button>
+        <button type="submit" class="mat-btn mat-btn--ghost" formaction="@Handler("Reviewed")" data-confirm="Die Werte der ausgewählten Belege stimmen mit den Originalen überein?" data-confirm-ok="Als geprüft markieren">@Ui.Icon("check")<span>Geprüft</span></button>
+        <button type="submit" class="mat-btn mat-btn--ghost" formaction="@Handler("Reprocess")">@Ui.Icon("refresh")<span>Neu auslesen</span></button>
+        <button type="submit" class="mat-btn mat-btn--ghost im-danger-text" formaction="@Handler("Delete")" data-confirm="Die ausgewählten Belege löschen?" data-confirm-danger data-confirm-ok="Löschen">@Ui.Icon("trash")<span>Löschen</span></button>
+    </form>
     <partial name="_Table" model="Model.Table" />
     <partial name="_MatPager" model="Model.Pager" />
-    <div class="mat-actions">
-        <a class="mat-btn mat-btn--primary" href="/Invoices/Upload">@Ui.Icon("upload")<span>Hochladen</span></a>
-        <a class="mat-btn mat-btn--secondary" href="/Exports">@Ui.Icon("download")<span>Exportieren</span></a>
-        @if (Model.Outdated > 0)
-        {
-            <form method="post" asp-page-handler="Renormalize" class="im-inline-form">
-                <button type="submit" class="mat-btn mat-btn--secondary" data-confirm="@Ui.CountNoun(Model.Outdated, "Belege") wurden mit einer älteren Schemaversion normalisiert. Mit den aktiven Versionen neu normalisieren? Die alten Revisionen bleiben erhalten." data-confirm-ok="Neu normalisieren">@Ui.Icon("refresh")<span>@Ui.CountNoun(Model.Outdated, "Belege") neu normalisieren</span></button>
-            </form>
-        }
-    </div>
 </div>

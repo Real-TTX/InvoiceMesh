@@ -53,7 +53,7 @@ public sealed class InvoiceMeshPlatform(OverviewService overview, InstanceSettin
         o.Tile("documents", T("Belege", "Documents"), icon: "file-text");
         o.Tile("documentsLast7Days", T("Belege in 7 Tagen", "Documents in 7 days"), icon: "activity");
         o.Tile("review", T("Zu prüfen", "To review"), icon: "eye");
-        o.Tile("failed", T("Fehlgeschlagen", "Failed"), icon: "alert");
+        o.Tile("failed", T("Nicht lesbar", "Not readable"), icon: "alert");
         o.Tile("waiting", T("In Verarbeitung", "In processing"), icon: "clock");
         o.Tile("users", T("Aktive Benutzer", "Active users"), icon: "users");
         o.Tile("lastBackup", T("Letztes Backup", "Last backup"), "time", icon: "archive");

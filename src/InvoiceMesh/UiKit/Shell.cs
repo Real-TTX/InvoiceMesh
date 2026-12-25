@@ -97,8 +97,7 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
     private async Task<NavSet> WorkMenuAsync()
     {
         var c = await counts.GetAsync();
-        var documents = c.Failed > 0 ? NavBadge.Count(c.Failed, "error", "Belege mit Verarbeitungsfehler")
-            : c.Review > 0 ? NavBadge.Count(c.Review, "warn", "Belege zu prüfen")
+        var documents = c.Review + c.Failed > 0 ? NavBadge.Count(c.Review + c.Failed, "warn", "Belege zu erledigen")
             : c.Processing > 0 ? NavBadge.Count(c.Processing, "info", "Belege in Verarbeitung") : null;
         return new NavSet("work", "InvoiceMesh", "im-logo",
         [

@@ -20,12 +20,22 @@ public static class Labels
 
     public static string Of(UserRole r) => r == UserRole.Admin ? "Administrator" : "Benutzer";
 
+    /// <summary>The short code of a format in words a person knows.</summary>
+    public static string FormatName(string code) => code switch
+    {
+        "UBL" => "XML (UBL)",
+        "CII" => "XML (CII)",
+        "PDF+CII" or "PDF+UBL" => "PDF mit XML",
+        "" or "?" => "Unbekannt",
+        _ => code,
+    };
+
     public static string Of(ProcessingStatus s) => s switch
     {
         ProcessingStatus.Queued => "Wartet",
         ProcessingStatus.Processing => "In Verarbeitung",
         ProcessingStatus.Processed => "Verarbeitet",
-        _ => "Fehlgeschlagen",
+        _ => "Nicht lesbar",
     };
 
     public static IHtmlContent Pill(ProcessingStatus s) => s switch
@@ -33,7 +43,7 @@ public static class Labels
         ProcessingStatus.Queued => Ui.Pill("Wartet", "busy", "clock"),
         ProcessingStatus.Processing => Ui.Pill("In Verarbeitung", "busy", "refresh"),
         ProcessingStatus.Processed => Ui.Pill("Verarbeitet", "ok", "check"),
-        _ => Ui.Pill("Fehlgeschlagen", "error", "x-circle"),
+        _ => Ui.Pill("Nicht lesbar", "error", "x-circle"),
     };
 
     public static string Of(ValidationStatus s) => s switch

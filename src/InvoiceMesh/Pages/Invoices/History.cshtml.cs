@@ -1,28 +1,20 @@
-using InvoiceMesh.Data;
+using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
+using InvoiceMesh.Services.Documents;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Invoices;
 
-/// <summary>
-/// Everything that happened to a document, in order: the events, the corrections (which can be taken back), the revisions of the normalized data with the
-/// versions of schema and mapping they used, the extractions and the validations. Nothing here is ever overwritten.
-/// </summary>
-public sealed class HistoryModel(InvoiceService invoices, ImDbContext db) : InvoicePage(invoices)
+/// <summary>What happened to a document, the newest first, and what people changed (each change can be taken back). The runs of the program stand behind "Technische Angaben".</summary>
+public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService history) : InvoicePage(invoices)
 {
-    public sealed record RevisionRow(InvoiceRevision Revision, string Schema, string Mapping);
-
     protected override string TabKey => "history";
 
-    public List<InvoiceEvent> Events { get; private set; } = [];
+    public DocumentHistory History { get; private set; } = null!;
 
-    public List<RevisionRow> Revisions { get; private set; } = [];
-
-    public List<InvoiceExtraction> Extractions { get; private set; } = [];
-
-    public List<InvoiceValidation> Validations { get; private set; } = [];
+    /// <summary>The ids of the corrections that count now: only these can be taken back.</summary>
+    public HashSet<long> Active { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -31,18 +23,39 @@ public sealed class HistoryModel(InvoiceService invoices, ImDbContext db) : Invo
             return NotFound();
         }
 
-        Events = await db.InvoiceEvent.AsNoTracking().Where(e => e.InvoiceId == Id).OrderByDescending(e => e.OccurredDate).ThenByDescending(e => e.Id).ToListAsync();
-        Revisions = await db.InvoiceRevision.AsNoTracking().Where(r => r.InvoiceId == Id).OrderByDescending(r => r.Number)
-            .Select(r => new RevisionRow(r, r.SchemaVersion!.TargetSchema!.Name + " v" + r.SchemaVersion.Number, r.MappingVersion!.MappingSet!.Name + " v" + r.MappingVersion.Number))
-            .ToListAsync();
-        Extractions = await db.InvoiceExtraction.AsNoTracking().Where(e => e.InvoiceId == Id).OrderByDescending(e => e.Number)
-            .Select(e => new InvoiceExtraction { Id = e.Id, Number = e.Number, Method = e.Method, CreateDate = e.CreateDate, DurationMs = e.DurationMs, OcrConfidence = e.OcrConfidence, OcrEngine = e.OcrEngine })
-            .ToListAsync();
-        Validations = await db.InvoiceValidation.AsNoTracking().Where(v => v.InvoiceId == Id).OrderByDescending(v => v.Id)
-            .Select(v => new InvoiceValidation { Id = v.Id, Status = v.Status, Errors = v.Errors, Warnings = v.Warnings, XRechnungReady = v.XRechnungReady, CreateDate = v.CreateDate })
-            .ToListAsync();
+        History = await history.OfAsync(Id, HttpContext.RequestAborted);
+        Active = [.. Ctx.ActiveCorrections(CorrectionScope.Source).Concat(Ctx.Corrections.Where(c => c.Scope == CorrectionScope.Target && !c.Reverted)
+            .GroupBy(c => (c.TargetSchemaId, c.Key)).Select(g => g.MaxBy(c => c.Id)!)).Select(c => c.Id)];
         return Page();
     }
+
+    /// <summary>The field a correction belongs to in words: "Position 2: Menge", or the name of a field of the target data.</summary>
+    public string NameOf(InvoiceCorrection c)
+        => c.Scope == CorrectionScope.Source ? SemanticCatalog.LabelOfKey(c.Key) : Ctx.Schema?.Find(c.Key)?.Field.Label is { Length: > 0 } label ? label : c.Key;
+
+    public string TextOf(InvoiceCorrection c, string? value)
+        => value is null ? "leer" : c.Scope == CorrectionScope.Target ? value
+            : ValueText.Of(SemanticDocument.TryParseItemKey(c.Key, out _, out _, out var field) ? field : c.Key, value, Ctx.Corrected.Get("BT-5"));
+
+    public static string Icon(string kind) => kind switch
+    {
+        "Eingang" => "upload",
+        "Verarbeitet" or "Geprüft" or "Werte bestätigt" => "check-circle",
+        "Verarbeitung fehlgeschlagen" or "XRechnung nicht erzeugt" => "x-circle",
+        "XRechnung erzeugt" => "file-code",
+        "PDF erzeugt" => "file-text",
+        "Korrektur" => "edit",
+        "Korrektur zurückgenommen" => "undo",
+        "Freigegeben" => "share",
+        _ => "refresh",
+    };
+
+    public static string Tone(string kind) => kind switch
+    {
+        "Verarbeitet" or "Geprüft" or "Werte bestätigt" or "XRechnung erzeugt" or "PDF erzeugt" => "ok",
+        "Verarbeitung fehlgeschlagen" or "XRechnung nicht erzeugt" => "error",
+        _ => "info",
+    };
 
     public async Task<IActionResult> OnPostRevertAsync(long correctionId)
     {
@@ -55,7 +68,7 @@ public sealed class HistoryModel(InvoiceService invoices, ImDbContext db) : Invo
         try
         {
             await Invoices.RevertCorrectionAsync(doc, correctionId);
-            Flash("Die Korrektur ist zurückgenommen; die Daten wurden neu erzeugt.");
+            Flash("Die Änderung ist zurückgenommen.");
         }
         catch (Exception ex) when (ex is InvoiceException or DefinitionException)
         {

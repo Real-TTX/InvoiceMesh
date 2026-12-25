@@ -11,9 +11,12 @@ public sealed record LinkTabsModel(string Label, IReadOnlyList<LinkTab> Tabs, st
 /// <summary>A tool of a row: an icon button at the end of it (open, edit).</summary>
 public sealed record RowAction(string Icon, string Label, string Href);
 
-public sealed record TableColumn(string Header, bool Numeric = false, bool HideOnPhone = false, bool Mono = false);
+/// <param name="Primary">The name of the row: its link covers the whole row, so that a click anywhere opens it.</param>
+public sealed record TableColumn(string Header, bool Numeric = false, bool HideOnPhone = false, bool Mono = false, bool Primary = false);
 
-public sealed record TableRow(IReadOnlyList<IHtmlContent> Cells, IReadOnlyList<RowAction> Actions);
+/// <param name="Key">What a tick of the row sends; only in a table whose rows can be chosen (<see cref="TableModel.SelectForm"/>).</param>
+/// <param name="Name">The row in words, for the label of its tick.</param>
+public sealed record TableRow(IReadOnlyList<IHtmlContent> Cells, IReadOnlyList<RowAction> Actions, string? Key = null, string? Name = null);
 
 /// <summary>
 /// The one table control: header, rows, the empty state, the actions at the end of a row. On a phone the rows become cards (each cell carries its
@@ -34,6 +37,9 @@ public sealed record TableModel
     public string EmptyText { get; init; } = "Ändere die Suche oder den Filter.";
 
     public string EmptyIcon { get; init; } = "search";
+
+    /// <summary>The id of the form that takes the ticked rows (as <c>ids</c>); null: the rows cannot be chosen. The table stands inside an element with <c>data-selectable</c>.</summary>
+    public string? SelectForm { get; init; }
 
     public bool HasActions => Rows.Any(r => r.Actions.Count > 0);
 

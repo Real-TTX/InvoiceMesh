@@ -14,10 +14,14 @@
 else
 {
     <div class="mat-table-wrap">
-        <table class="mat-table" id="@Model.Id">
+        <table class="mat-table @(Model.Columns.Any(c => c.Primary) ? "im-rows" : "")" id="@Model.Id">
             <caption class="mat-sr-only">@Model.Caption</caption>
             <thead>
                 <tr>
+                    @if (Model.SelectForm is not null)
+                    {
+                        <th scope="col" class="mat-table__select"><input type="checkbox" data-select-all aria-label="Alle auf dieser Seite auswählen" /></th>
+                    }
                     @foreach (var c in Model.Columns)
                     {
                         <th scope="col" class="@(c.Numeric ? "mat-num" : "") @(c.HideOnPhone ? "mat-hide-sm" : "")">@c.Header</th>
@@ -32,10 +36,14 @@ else
                 @foreach (var row in Model.Rows)
                 {
                     <tr>
+                        @if (Model.SelectForm is not null)
+                        {
+                            <td class="mat-table__select"><input type="checkbox" name="ids" value="@row.Key" form="@Model.SelectForm" data-select-row aria-label="@row.Name auswählen" /></td>
+                        }
                         @for (var i = 0; i < Model.Columns.Count; i++)
                         {
                             var c = Model.Columns[i];
-                            <td data-label="@c.Header" class="@(c.Numeric ? "mat-num" : "") @(c.Mono ? "mat-mono" : "") @(c.HideOnPhone ? "mat-hide-sm" : "")">@row.Cells[i]</td>
+                            <td data-label="@c.Header" class="@(c.Primary ? "mat-table__primary" : "") @(c.Numeric ? "mat-num" : "") @(c.Mono ? "mat-mono" : "") @(c.HideOnPhone ? "mat-hide-sm" : "")">@row.Cells[i]</td>
                         }
                         @if (Model.HasActions)
                         {

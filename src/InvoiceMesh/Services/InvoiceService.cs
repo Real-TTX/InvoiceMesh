@@ -81,8 +81,8 @@ public sealed class InvoiceService(
         db.Invoice.Add(doc);
         await db.SaveChangesAsync(ct);
         await EventAsync(doc, "Eingang", duplicate is null
-            ? $"„{safeName}“ ({Fmt.FileSize(bytes.LongLength)}) aufgenommen. SHA-256 {sha[..16]}…"
-            : $"„{safeName}“ aufgenommen. Dieselbe Datei gibt es schon (Beleg #{duplicate.Id}).", ct);
+            ? $"„{safeName}“, {Fmt.FileSize(bytes.LongLength)}."
+            : $"„{safeName}“. Dieselbe Datei gibt es schon (Beleg {duplicate.InvoiceNumber ?? duplicate.FileName}).", ct);
         queue.Enqueue(doc.Id);
         return new AddResult(doc, duplicate);
     }
@@ -93,7 +93,7 @@ public sealed class InvoiceService(
         doc.ProcessingStatus = ProcessingStatus.Queued;
         doc.ProcessingError = null;
         await db.SaveChangesAsync(ct);
-        await EventAsync(doc, "Neu verarbeiten", "Die Originaldatei wird neu ausgelesen.", ct);
+        await EventAsync(doc, "Neu ausgelesen", "Das Original wird noch einmal gelesen.", ct);
         queue.Enqueue(doc.Id);
     }
 
@@ -144,7 +144,7 @@ public sealed class InvoiceService(
             doc.ReviewedDate = null;
             doc.ReviewedUserId = null;
             await db.SaveChangesAsync(ct);
-            await EventAsync(doc, "Verarbeitet", $"{result.Format.Summary}, gelesen per {MethodLabel(result.Method)} in {watch.ElapsedMilliseconds} ms. Validierung: {ValidationLabel(doc.ValidationStatus)}.", ct);
+            await EventAsync(doc, "Verarbeitet", $"{result.Format.Summary}, gelesen über {MethodLabel(result.Method)}. Ergebnis der Prüfung: {ValidationLabel(doc.ValidationStatus)}.", ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -525,7 +525,7 @@ public sealed class InvoiceService(
         }
 
         await db.SaveChangesAsync(ct);
-        await EventAsync(doc, "Korrektur", $"{count} Wert(e) korrigiert{(string.IsNullOrWhiteSpace(reason) ? "" : $": {reason.Trim()}")}.", ct);
+        await EventAsync(doc, "Korrektur", $"{(count == 1 ? "1 Wert" : $"{count} Werte")} geändert{(string.IsNullOrWhiteSpace(reason) ? "" : $": {reason.Trim()}")}.", ct);
         await RefreshAsync(doc, context.Extraction, "Korrektur", null, ct);
     }
 
@@ -560,7 +560,7 @@ public sealed class InvoiceService(
             PreviousValue = correction.Value, Reverted = true, Reason = "Korrektur zurückgenommen", UserName = user.Name,
         });
         await db.SaveChangesAsync(ct);
-        await EventAsync(doc, "Korrektur zurückgenommen", $"{correction.Key}: „{correction.Value}“ gilt nicht mehr.", ct);
+        await EventAsync(doc, "Korrektur zurückgenommen", $"{(correction.Scope == CorrectionScope.Source ? SemanticCatalog.LabelOfKey(correction.Key) : correction.Key)}: „{correction.Value}“ gilt nicht mehr.", ct);
         var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == doc.CurrentExtractionId, ct);
         await RefreshAsync(doc, extraction, "Korrektur zurückgenommen", null, ct);
     }
@@ -570,7 +570,7 @@ public sealed class InvoiceService(
     {
         var extraction = await db.InvoiceExtraction.FirstOrDefaultAsync(e => e.Id == doc.CurrentExtractionId, ct) ?? throw new InvoiceException("Der Beleg wurde noch nicht ausgelesen.");
         await RefreshAsync(doc, extraction, "Neu normalisiert", schemaId, ct);
-        await EventAsync(doc, "Neu normalisiert", "Die Daten wurden mit den aktiven Versionen von Schema und Mapping neu erzeugt.", ct);
+        await EventAsync(doc, "Zieldaten neu erzeugt", "Mit den aktiven Versionen von Schema und Mapping.", ct);
     }
 
     private async Task RefreshAsync(InvoiceDocument doc, InvoiceExtraction extraction, string reason, long? schemaId, CancellationToken ct)
@@ -596,7 +596,7 @@ public sealed class InvoiceService(
         doc.ReviewedUserId = user.UserId;
         doc.NeedsReview = doc.ErrorCount > 0;
         await db.SaveChangesAsync(ct);
-        await EventAsync(doc, "Geprüft", "Die Daten wurden von einer Person geprüft und bestätigt.", ct);
+        await EventAsync(doc, "Geprüft", "Die Werte stimmen mit dem Original überein.", ct);
     }
 
     /// <summary>

@@ -1,4 +1,3 @@
-using InvoiceMesh.Configuration;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Automation;
@@ -8,26 +7,24 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvoiceMesh.Pages.Invoices;
 
 /// <summary>Takes documents in: any number of files at once, ZIPs unpacked. Each is stored as it came and queued; the processing runs in the background.</summary>
-public sealed class UploadModel(IntakeService intake, ConfigStore config, ActivityLogger log, NavCounts counts, ICurrentUser user) : PageModelBase
+public sealed class UploadModel(IntakeService intake, ActivityLogger log, NavCounts counts, ICurrentUser user) : PageModelBase
 {
     public const int MaxFiles = 50;
 
     [BindProperty]
     public List<IFormFile> Files { get; set; } = [];
 
-    public int MaxMb => config.Current.Processing.MaxUploadMb;
-
     public bool IsAdmin => user.IsAdmin;
 
-    public void OnGet() => Head("Belege hochladen", "Strukturierte Rechnungen, PDFs und Scans: das Format wird am Inhalt erkannt.", ("Belege", "/Invoices"), ("Hochladen", null));
+    public void OnGet() => Head("Belege hochladen", null, ("Belege", "/Invoices"), ("Hochladen", null));
 
     public async Task<IActionResult> OnPostAsync()
     {
         OnGet();
         if (Files.Count == 0)
         {
-            ModelState.AddModelError(nameof(Files), "Bitte wähle mindestens eine Datei.");
-            return Page();
+            FlashError("Wähle mindestens eine Datei.");
+            return RedirectToPage();
         }
 
         var outcome = new IntakeOutcome();
@@ -58,7 +55,8 @@ public sealed class UploadModel(IntakeService intake, ConfigStore config, Activi
             return RedirectToPage();
         }
 
-        Flash($"{Ui.CountNoun(added.Count, "Belege")} aufgenommen und in der Warteschlange." + (duplicates > 0 ? $" {duplicates} davon gab es schon (gleiche Datei)." : ""));
+        Flash(added.Count == 1 ? duplicates > 0 ? "Der Beleg ist da. Dieselbe Datei gab es schon." : "Der Beleg ist da und wird gelesen."
+            : $"{added.Count} Belege sind da und werden gelesen." + (duplicates > 0 ? $" {duplicates} davon gab es schon." : ""));
         return added.Count == 1 ? RedirectToPage("/Invoices/Details", new { id = added[0] }) : RedirectToPage("/Invoices/Index");
     }
 }

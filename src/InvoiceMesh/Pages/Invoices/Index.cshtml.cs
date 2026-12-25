@@ -1,17 +1,23 @@
-using MatUi.Razor;
 using InvoiceMesh.Core.Validation;
-using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
+using InvoiceMesh.Services.Documents;
 using InvoiceMesh.UiKit;
+using MatUi.Razor;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Invoices;
 
-/// <summary>All documents: search, filter (state, validation, format, XRechnung, outdated schema), sort; the actions below the list.</summary>
-public sealed class IndexModel(ImDbContext db, InvoiceService invoices, ActivityLogger log) : PageModelBase
+/// <summary>All documents: the views (to review, not readable, done), search, filter and sort; rows can be ticked to export, confirm, read again or delete several at once.</summary>
+public sealed class IndexModel(DocumentListService documents, OverviewService overview, ActivityLogger log, NavCounts counts, TimeProvider clock) : PageModelBase
 {
+    public const string BulkForm = "documents-bulk";
+
+    [BindProperty(SupportsGet = true, Name = "view")]
+    public string? View { get; set; }
+
+    public SavedViewsModel Views { get; private set; } = null!;
+
     public ToolbarModel Toolbar { get; private set; } = null!;
 
     public PagerModel Pager { get; private set; } = null!;
@@ -20,113 +26,144 @@ public sealed class IndexModel(ImDbContext db, InvoiceService invoices, Activity
 
     public List<long> PendingIds { get; private set; } = [];
 
-    public int Outdated { get; private set; }
+    public bool IsEmpty { get; private set; }
 
     public async Task OnGetAsync()
     {
-        Head("Belege", "Alle eingegangenen Rechnungen, wie sie verarbeitet und geprüft wurden.", ("Belege", null));
-        var activeSchemaVersions = db.TargetSchemaVersion.Where(v => v.State == VersionState.Active).Select(v => v.Id);
-        var formats = await db.Invoice.Select(i => i.FormatCode).Distinct().OrderBy(c => c).ToListAsync();
+        Head("Belege", null, ("Belege", null));
+        var ct = HttpContext.RequestAborted;
+        View = View is not null && DocumentListService.Views.ContainsKey(View) ? View : null;
+        var figures = await overview.FiguresAsync(ct);
+        IsEmpty = figures.Documents == 0;
+        Views = new SavedViewsModel { Id = "documents", Items = [.. ViewsOf(figures)] };
+
+        var formats = await documents.FormatsAsync(ct);
+        var today = Fmt.Today(clock);
+        DateTime Since(int days) => Fmt.UtcFromLocal(today.AddDays(1 - days).ToDateTime(TimeOnly.MinValue));
         var spec = new ListSpec<InvoiceDocument>
         {
             Id = "invoices",
             Action = "/Invoices",
             Label = "Belege",
             Noun = "Belege",
-            SearchPlaceholder = "Nummer, Lieferant, Kunde oder Datei ...",
-            Search = (q, text) =>
-            {
-                var like = Like.Contains(text);
-                return q.Where(i => EF.Functions.ILike(i.InvoiceNumber ?? "", like) || EF.Functions.ILike(i.SellerName ?? "", like) || EF.Functions.ILike(i.BuyerName ?? "", like)
-                                    || EF.Functions.ILike(i.FileName, like) || EF.Functions.ILike(i.Standard ?? "", like));
-            },
+            SearchPlaceholder = "Nummer, Name, Datei oder Betrag",
+            Search = DocumentListService.Search,
+            Keep = new Dictionary<string, string?> { ["view"] = View },
             Filters =
             [
-                new FilterSpec<InvoiceDocument>("status", "Verarbeitung",
-                [
-                    new("pruefen", "Zu prüfen"), new("fehler", "Fehler (nicht lesbar oder ungültig)"), new("verarbeitet", "Verarbeitet"), new("wartet", "Wartet oder in Verarbeitung"), new("geprueft", "Von einer Person geprüft"),
-                ], (q, v) => v switch
+                new FilterSpec<InvoiceDocument>("eingang", "Eingegangen", [new("1", "Heute"), new("7", "Letzte 7 Tage"), new("30", "Letzte 30 Tage"), new("365", "Letzte 12 Monate")], (q, v) =>
                 {
-                    "pruefen" => q.Where(i => i.ProcessingStatus == ProcessingStatus.Processed && i.NeedsReview && i.ReviewedDate == null),
-                    "fehler" => q.Where(i => i.ProcessingStatus == ProcessingStatus.Failed || (i.ProcessingStatus == ProcessingStatus.Processed && i.ValidationStatus == ValidationStatus.Invalid)),
-                    "verarbeitet" => q.Where(i => i.ProcessingStatus == ProcessingStatus.Processed),
-                    "geprueft" => q.Where(i => i.ReviewedDate != null),
-                    _ => q.Where(i => i.ProcessingStatus == ProcessingStatus.Queued || i.ProcessingStatus == ProcessingStatus.Processing),
+                    var since = Since(int.Parse(v, System.Globalization.CultureInfo.InvariantCulture));
+                    return q.Where(i => i.ReceivedDate >= since);
                 }),
-                new FilterSpec<InvoiceDocument>("validierung", "Validierung", [new("gueltig", "Gültig (auch mit Warnungen)"), new("warnungen", "Mit Warnungen"), new("ungueltig", "Ungültig")], (q, v) => v switch
+                new FilterSpec<InvoiceDocument>("validierung", "Prüfung", [new("gueltig", "Gültig"), new("warnungen", "Mit Warnungen"), new("ungueltig", "Ungültig")], (q, v) => v switch
                 {
-                    "gueltig" => q.Where(i => i.ValidationStatus == ValidationStatus.Valid || i.ValidationStatus == ValidationStatus.Warnings),
+                    "gueltig" => q.Where(i => i.ValidationStatus == ValidationStatus.Valid),
                     "warnungen" => q.Where(i => i.ValidationStatus == ValidationStatus.Warnings),
                     _ => q.Where(i => i.ValidationStatus == ValidationStatus.Invalid),
                 }),
-                new FilterSpec<InvoiceDocument>("format", "Format", [.. formats.Select(f => new FilterOption(f, f.Length == 0 ? "?" : f))], (q, v) => q.Where(i => i.FormatCode == v)),
-                new FilterSpec<InvoiceDocument>("xrechnung", "XRechnung", [new("ja", "Erzeugt"), new("bereit", "Möglich, noch nicht erzeugt"), new("nein", "Nicht möglich")], (q, v) => v switch
-                {
-                    "ja" => q.Where(i => db.GeneratedFile.Any(f => f.InvoiceId == i.Id && (f.Kind == GeneratedKind.XRechnungUbl || f.Kind == GeneratedKind.XRechnungCii))),
-                    "bereit" => q.Where(i => i.XRechnungReady && !db.GeneratedFile.Any(f => f.InvoiceId == i.Id && (f.Kind == GeneratedKind.XRechnungUbl || f.Kind == GeneratedKind.XRechnungCii))),
-                    _ => q.Where(i => !i.XRechnungReady),
-                }),
-                new FilterSpec<InvoiceDocument>("schema", "Schema", [new("veraltet", "Ältere Schemaversion")], (q, _) => q.Where(i => i.SchemaVersionId != null && !activeSchemaVersions.Contains(i.SchemaVersionId.Value))),
+                new FilterSpec<InvoiceDocument>("format", "Format", [.. formats.Select(f => new FilterOption(f, Labels.FormatName(f)))], (q, v) => q.Where(i => i.FormatCode == v)),
+                new FilterSpec<InvoiceDocument>("herkunft", "Herkunft", ListBuilder.EnumOptions<InvoiceSource>(Labels.Of), (q, v) => Enum.TryParse<InvoiceSource>(v, out var source) ? q.Where(i => i.Source == source) : q),
+                new FilterSpec<InvoiceDocument>("xrechnung", "XRechnung", [new("ja", "Erzeugt"), new("bereit", "Möglich, noch nicht erzeugt"), new("nein", "Nicht möglich")],
+                    (q, v) => v == "nein" ? q.Where(i => !i.XRechnungReady) : documents.WithXRechnung(q, v == "ja")),
+                new FilterSpec<InvoiceDocument>("schema", "Zieldaten", [new("veraltet", "Ältere Version des Schemas")], (q, _) => documents.OnOlderSchema(q)),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<InvoiceDocument>, bool, IOrderedQueryable<InvoiceDocument>>)>
             {
-                ["eingang"] = ("Eingang", (q, d) => d ? q.OrderBy(i => i.ReceivedDate) : q.OrderByDescending(i => i.ReceivedDate).ThenByDescending(i => i.Id)),
-                ["datum"] = ("Rechnungsdatum", (q, d) => d ? q.OrderByDescending(i => i.InvoiceDate) : q.OrderBy(i => i.InvoiceDate)),
-                ["nummer"] = ("Rechnungsnummer", (q, d) => d ? q.OrderByDescending(i => i.InvoiceNumber) : q.OrderBy(i => i.InvoiceNumber)),
-                ["lieferant"] = ("Lieferant", (q, d) => d ? q.OrderByDescending(i => i.SellerName) : q.OrderBy(i => i.SellerName)),
-                ["betrag"] = ("Betrag", (q, d) => d ? q.OrderBy(i => i.GrossTotal) : q.OrderByDescending(i => i.GrossTotal)),
+                ["eingang"] = ("Eingang", (q, d) => d ? q.OrderByDescending(i => i.ReceivedDate).ThenByDescending(i => i.Id) : q.OrderBy(i => i.ReceivedDate).ThenBy(i => i.Id)),
+                ["datum"] = ("Rechnungsdatum", (q, d) => d ? q.OrderByDescending(i => i.InvoiceDate != null).ThenByDescending(i => i.InvoiceDate) : q.OrderByDescending(i => i.InvoiceDate != null).ThenBy(i => i.InvoiceDate)),
+                ["nummer"] = ("Rechnungsnummer", (q, d) => d ? q.OrderByDescending(i => i.InvoiceNumber != null).ThenByDescending(i => i.InvoiceNumber) : q.OrderByDescending(i => i.InvoiceNumber != null).ThenBy(i => i.InvoiceNumber)),
+                ["lieferant"] = ("Verkäufer", (q, d) => d ? q.OrderByDescending(i => i.SellerName != null).ThenByDescending(i => i.SellerName) : q.OrderByDescending(i => i.SellerName != null).ThenBy(i => i.SellerName)),
+                ["betrag"] = ("Betrag", (q, d) => d ? q.OrderByDescending(i => i.GrossTotal != null).ThenByDescending(i => i.GrossTotal) : q.OrderByDescending(i => i.GrossTotal != null).ThenBy(i => i.GrossTotal)),
             },
             DefaultSort = "eingang",
+            DefaultDescending = true,
+            DescendingLabel = "Absteigend (neueste, höchste zuerst)",
+            AscendingLabel = "Aufsteigend (älteste, niedrigste zuerst)",
         };
 
-        var result = await ListBuilder.RunAsync(db.Invoice.AsNoTracking(), Request, spec, HttpContext.RequestAborted);
+        var result = await ListBuilder.RunAsync(documents.Documents(View), Request, spec, ct);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
         PendingIds = [.. result.Items.Where(i => i.ProcessingStatus is ProcessingStatus.Queued or ProcessingStatus.Processing).Select(i => i.Id)];
-        Outdated = await db.Invoice.CountAsync(i => i.SchemaVersionId != null && !activeSchemaVersions.Contains(i.SchemaVersionId.Value));
 
-        Table = TableModel.Of("invoice-table", "Belege", result.Items,
+        (TableColumn, Func<InvoiceDocument, Microsoft.AspNetCore.Html.IHtmlContent>)[] columns =
         [
-            (new TableColumn("Beleg"), i => Ui.NameWithSub(i.InvoiceNumber ?? i.FileName, $"/Invoices/Details?id={i.Id}", i.InvoiceNumber is null ? i.ProcessingError : i.FileName)),
-            (new TableColumn("Lieferant", HideOnPhone: true), i => Ui.NameWithSub(i.SellerName ?? "–", null, i.BuyerName is null ? null : "an " + i.BuyerName)),
-            (new TableColumn("Datum", HideOnPhone: true), i => i.InvoiceDate is null ? Ui.None() : Ui.Text(Fmt.Date(i.InvoiceDate))),
-            (new TableColumn("Format"), i => Ui.Format(i.FormatCode)),
-            (new TableColumn("Betrag", Numeric: true, HideOnPhone: true), i => Ui.Amount(i.GrossTotal, i.Currency)),
-            (new TableColumn("Status"), i => Labels.Pill(i)),
+            (new TableColumn("Verkäufer", Primary: true), i => Ui.NameWithSub(i.SellerName ?? i.FileName, $"/Invoices/Details?id={i.Id}", i.InvoiceNumber ?? (i.SellerName is null ? null : i.FileName))),
+            (new TableColumn("Rechnungsdatum"), i => i.InvoiceDate is null ? Ui.None() : Ui.Text(Fmt.Date(i.InvoiceDate))),
+            (new TableColumn("Betrag", Numeric: true), i => Ui.Amount(i.GrossTotal, i.Currency)),
+            (new TableColumn("Status"), Labels.Pill),
+            (new TableColumn("Format", HideOnPhone: true), i => Ui.Text(Labels.FormatName(i.FormatCode))),
             (new TableColumn("Eingang", HideOnPhone: true), i => Ui.Text(Fmt.Moment(i.ReceivedDate))),
-        ],
-        i => [new RowAction("eye", "Öffnen", $"/Invoices/Details?id={i.Id}"), new RowAction("columns", "Daten", $"/Invoices/Data?id={i.Id}")]);
-        Table = Table with
+        ];
+        Table = new TableModel
         {
-            EmptyTitle = Toolbar.Total == 0 ? "Noch keine Belege" : "Nichts gefunden",
-            EmptyText = Toolbar.Total == 0 ? "Lade Rechnungen hoch: strukturierte (UBL, CII, XRechnung, ZUGFeRD) oder als PDF und Scan." : "Ändere die Suche oder den Filter.",
-            EmptyIcon = Toolbar.Total == 0 ? "upload" : "search",
+            Id = "invoice-table",
+            Caption = "Belege",
+            SelectForm = BulkForm,
+            Columns = [.. columns.Select(c => c.Item1)],
+            Rows = [.. result.Items.Select(i => new TableRow([.. columns.Select(c => c.Item2(i))], [], i.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), i.InvoiceNumber ?? i.FileName))],
+            EmptyTitle = Toolbar.AnyActive ? "Nichts gefunden" : View switch { "review" => "Nichts zu prüfen", "failed" => "Alle Dateien sind lesbar", "waiting" => "Alles verarbeitet", _ => "Keine Belege" },
+            EmptyText = Toolbar.AnyActive ? "Ändere die Suche oder den Filter." : "",
+            EmptyIcon = Toolbar.AnyActive ? "search" : "check-circle",
         };
     }
 
-    /// <summary>Normalizes every document of an older schema version again with the active versions.</summary>
-    public async Task<IActionResult> OnPostRenormalizeAsync()
+    private IEnumerable<SavedView> ViewsOf(Figures f)
     {
-        var active = db.TargetSchemaVersion.Where(v => v.State == VersionState.Active).Select(v => v.Id);
-        var ids = await db.Invoice.Where(i => i.SchemaVersionId != null && !active.Contains(i.SchemaVersionId.Value) && i.CurrentExtractionId != null).Select(i => i.Id).Take(500).ToListAsync();
-        var done = 0;
-        var failed = 0;
-        foreach (var id in ids)
+        SavedView Of(string? key, string label, int count, string? tone = null) => new(key ?? "all", label, key is null ? "/Invoices" : "/Invoices?view=" + key, count, count > 0 ? tone : null, View == key, Fixed: true);
+        yield return Of(null, "Alle", f.Documents);
+        yield return Of("review", "Zu prüfen", f.Review, "warn");
+        if (f.Failed > 0 || View == "failed")
         {
-            var ctx = await invoices.LoadAsync(id, HttpContext.RequestAborted);
-            try
-            {
-                await invoices.RenormalizeAsync(ctx!.Doc, null, HttpContext.RequestAborted);
-                done++;
-            }
-            catch (Exception ex) when (ex is DefinitionException or InvoiceException)
-            {
-                failed++;
-            }
+            yield return Of("failed", "Nicht lesbar", f.Failed, "error");
         }
 
-        await log.LogAsync("Belege neu normalisiert", nameof(InvoiceDocument), null, $"{done} neu, {failed} fehlgeschlagen");
-        Flash(failed == 0 ? $"{Ui.CountNoun(done, "Belege")} mit den aktiven Versionen neu normalisiert." : $"{done} neu normalisiert, {failed} nicht möglich (kein passendes Mapping).");
-        return RedirectToPage();
+        if (f.Waiting > 0 || View == "waiting")
+        {
+            yield return Of("waiting", "In Verarbeitung", f.Waiting);
+        }
+
+        yield return Of("done", "Fertig", f.Done);
+    }
+
+    // ------------------------------------------------------------------------------------------------ what is done with the ticked rows
+
+    public IActionResult OnPostExport(long[] ids) => ids.Length == 0 ? Nothing() : Redirect("/Exports?ids=" + string.Join(",", ids));
+
+    public Task<IActionResult> OnPostReviewedAsync(long[] ids)
+        => RunAsync(ids, documents.MarkReviewedAsync, "Belege geprüft", r => $"{Ui.CountNoun(r.Done, "Belege")} als geprüft markiert.", "waren schon geprüft oder sind noch nicht gelesen");
+
+    public Task<IActionResult> OnPostReprocessAsync(long[] ids)
+        => RunAsync(ids, documents.ReprocessAsync, "Belege neu ausgelesen", r => r.Done == 1 ? "1 Beleg wird neu ausgelesen." : $"{r.Done} Belege werden neu ausgelesen.", "sind gerade in Verarbeitung");
+
+    public Task<IActionResult> OnPostDeleteAsync(long[] ids)
+        => RunAsync(ids, documents.DeleteAsync, "Belege gelöscht", r => $"{Ui.CountNoun(r.Done, "Belege")} gelöscht.", "gab es nicht mehr");
+
+    private async Task<IActionResult> RunAsync(long[] ids, Func<IReadOnlyCollection<long>, CancellationToken, Task<BulkResult>> action, string logged, Func<BulkResult, string> done, string skipped)
+    {
+        if (ids.Length == 0)
+        {
+            return Nothing();
+        }
+
+        var result = await action(ids, HttpContext.RequestAborted);
+        counts.Invalidate();
+        await log.LogAsync(logged, nameof(InvoiceDocument), null, $"{result.Done} von {ids.Length}");
+        Flash(done(result) + (result.Skipped > 0 ? $" {result.Skipped} {skipped}." : ""));
+        return Back();
+    }
+
+    private IActionResult Nothing()
+    {
+        FlashError("Wähle zuerst Belege aus.");
+        return Back();
+    }
+
+    /// <summary>Back to the same view, search and page.</summary>
+    private IActionResult Back()
+    {
+        var query = Request.Query.Where(q => q.Key != "handler").SelectMany(q => q.Value, (q, v) => $"{Uri.EscapeDataString(q.Key)}={Uri.EscapeDataString(v ?? "")}");
+        return LocalRedirect("/Invoices" + (query.Any() ? "?" + string.Join("&", query) : ""));
     }
 }

@@ -1,0 +1,152 @@
+using System.Net;
+using InvoiceMesh.Data;
+using InvoiceMesh.Data.Entities;
+using InvoiceMesh.Services;
+using InvoiceMesh.Services.Documents;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace InvoiceMesh.Tests.Integration;
+
+/// <summary>The list of the documents: its views count what they show, the search finds what a person types, and several documents are handled at once.</summary>
+[Collection(IntegrationCollection.Name)]
+public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture>
+{
+    private async Task<HttpClient> SignedInAsync()
+    {
+        await app.EnsureAdminAsync();
+        await app.WithScopeAsync(sp => sp.GetRequiredService<DemoData>().CreateAsync());
+        foreach (var id in await app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Invoice.Where(i => i.ProcessedDate == null).Select(i => i.Id).ToListAsync()))
+        {
+            await app.ProcessedAsync(id);
+        }
+
+        var client = app.NewClient();
+        await AppFixture.LoginAsync(client, "admin@example.com", "Start12345");
+        return client;
+    }
+
+    private Task<InvoiceDocument> DocAsync(string fileName) => app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Invoice.IgnoreQueryFilters().AsNoTracking().FirstAsync(i => i.FileName == fileName));
+
+    [DatabaseFact]
+    public async Task Every_document_is_in_exactly_one_of_the_views()
+    {
+        using var client = await SignedInAsync();
+        await app.WithScopeAsync(async sp =>
+        {
+            var list = sp.GetRequiredService<DocumentListService>();
+            var figures = await sp.GetRequiredService<OverviewService>().FiguresAsync();
+            var ids = new List<long>();
+            foreach (var view in DocumentListService.Views.Keys)
+            {
+                ids.AddRange(await list.Documents(view).Select(i => i.Id).ToListAsync());
+            }
+
+            Assert.Equal(figures.Documents, ids.Count);
+            Assert.Equal(ids.Count, ids.Distinct().Count());
+            Assert.Equal(figures.Documents, figures.Review + figures.Failed + figures.Waiting + figures.Done);
+            Assert.Equal(figures.Documents, await list.Documents("no such view").CountAsync());
+        });
+
+        var failed = await AppFixture.TextAsync(client, "/Invoices?view=failed");
+        Assert.Contains("Notizen.docx", failed);
+        Assert.DoesNotContain("RE-2026-0815", failed);
+    }
+
+    [DatabaseFact]
+    public async Task The_search_finds_a_number_a_name_and_an_amount_typed_the_German_way()
+    {
+        using var client = await SignedInAsync();
+        foreach (var typed in new[] { "RE-2026-0816", "nordlicht", "1.234,50", "1234,5 €" })
+        {
+            var page = await AppFixture.TextAsync(client, "/Invoices?q=" + Uri.EscapeDataString(typed));
+            Assert.Contains("RE-2026-0816", page);
+            Assert.DoesNotContain("CN-9001", page);
+        }
+
+        Assert.Contains("Nichts gefunden", await AppFixture.TextAsync(client, "/Invoices?q=gibt-es-nicht"));
+        foreach (var query in new[] { "sort=betrag&dir=asc", "sort=lieferant", "sort=datum&dir=desc", "sort=nummer", "eingang=1", "validierung=ungueltig", "format=UBL", "herkunft=Demo", "xrechnung=ja", "xrechnung=bereit", "xrechnung=nein", "schema=veraltet", "herkunft=nonsense" })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/Invoices?" + query)).StatusCode);
+        }
+    }
+
+    [DatabaseFact]
+    public async Task The_start_page_says_what_is_to_do_and_why()
+    {
+        using var client = await SignedInAsync();
+        var start = await AppFixture.TextAsync(client, "/");
+        Assert.Contains("Zu erledigen", start);
+        Assert.Contains("Notizen.docx", start);
+        Assert.Contains("Dieses Dateiformat wird nicht unterstützt", start);
+        Assert.Contains("In der Rechnung steht 1.234,50, gerechnet sind es 1.243,50", start);
+    }
+
+    [DatabaseFact]
+    public async Task Ticked_documents_are_confirmed_read_again_exported_and_deleted_together()
+    {
+        using var client = await SignedInAsync();
+        await app.WithScopeAsync(async sp =>
+        {
+            // documents of its own: the other tests of this class look at the samples
+            var service = sp.GetRequiredService<InvoiceService>();
+            await service.AddAsync(DemoData.TextPdf("Papierladen Probe GmbH\nRechnung Nr. L-77\nRechnungsdatum: 01.12.2026\nGesamtbetrag 119,00 EUR"), "liste-papier.pdf");
+            await service.AddAsync([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00], "liste-kaputt.docx");
+        });
+        var paper = await DocAsync("liste-papier.pdf");
+        var failed = await DocAsync("liste-kaputt.docx");
+        await app.ProcessedAsync(paper.Id);
+        await app.ProcessedAsync(failed.Id);
+
+        async Task<HttpResponseMessage> PostAsync(string handler, params long[] ids)
+        {
+            var fields = new List<KeyValuePair<string, string>> { new("__RequestVerificationToken", await AppFixture.TokenAsync(client, "/Invoices")) };
+            fields.AddRange(ids.Select(i => new KeyValuePair<string, string>("ids", i.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+            return await client.PostAsync($"/Invoices?handler={handler}&view=review&q=a%26b", new FormUrlEncodedContent(fields));
+        }
+
+        // a file that could not be read cannot be confirmed; the answer leads back to the same view and search
+        var reviewed = await PostAsync("Reviewed", paper.Id, failed.Id);
+        Assert.Equal(HttpStatusCode.Redirect, reviewed.StatusCode);
+        Assert.Equal("/Invoices?view=review&q=a%26b", reviewed.Headers.Location!.ToString());
+        Assert.NotNull((await DocAsync(paper.FileName)).ReviewedDate);
+        Assert.Null((await DocAsync(failed.FileName)).ReviewedDate);
+
+        Assert.Equal($"/Exports?ids={paper.Id},{failed.Id}", (await PostAsync("Export", paper.Id, failed.Id)).Headers.Location!.ToString());
+
+        await PostAsync("Reprocess", failed.Id);
+        await app.ProcessedAsync(failed.Id);
+        Assert.Equal(ProcessingStatus.Failed, (await DocAsync(failed.FileName)).ProcessingStatus);
+
+        // the original of a deleted document stays
+        await PostAsync("Delete", failed.Id);
+        var deleted = await DocAsync(failed.FileName);
+        Assert.Equal(UpdateState.Deleted, deleted.UpdateState);
+        Assert.True(await app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().StoredFile.AnyAsync(f => f.Id == failed.OriginalFileId)));
+
+        // nothing ticked: nothing happens
+        Assert.Equal(HttpStatusCode.Redirect, (await PostAsync("Delete")).StatusCode);
+    }
+
+    [DatabaseFact]
+    public async Task The_history_names_what_was_changed_by_hand_and_takes_it_back()
+    {
+        using var client = await SignedInAsync();
+        var doc = await DocAsync("RE-2026-0815.xml");
+        await app.WithScopeAsync(async sp =>
+        {
+            var service = sp.GetRequiredService<InvoiceService>();
+            var tracked = await sp.GetRequiredService<ImDbContext>().Invoice.FirstAsync(i => i.Id == doc.Id);
+            await service.CorrectAsync(tracked, CorrectionScope.Source, new Dictionary<string, string?> { ["BT-9"] = "2026-12-31" }, "Zahlungsziel verlängert", null);
+        });
+
+        var page = await AppFixture.TextAsync(client, $"/Invoices/History?id={doc.Id}");
+        Assert.Contains("Von Hand geändert", page);
+        Assert.Contains("31.12.2026", page);
+        Assert.Contains("Zahlungsziel verlängert", page);
+
+        var id = await app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().InvoiceCorrection.Where(c => c.InvoiceId == doc.Id).Select(c => c.Id).FirstAsync());
+        await AppFixture.PostFormAsync(client, $"/Invoices/History?id={doc.Id}", new Dictionary<string, string>(), $"/Invoices/History?id={doc.Id}&correctionId={id}&handler=Revert");
+        Assert.Contains("zurückgenommen", await AppFixture.TextAsync(client, $"/Invoices/History?id={doc.Id}"));
+    }
+}

@@ -164,6 +164,35 @@
     }, 2500);
   }
 
+  // ================================================================================================ files put in, and the way back to the list
+
+  // A form with data-autosubmit sends itself as soon as files are chosen. When one of them was refused (too large, not a file that can be read) it waits: the reason is shown and the
+  // button sends the rest.
+  $$('form[data-autosubmit]').forEach(function (form) {
+    var button = $('[data-autosubmit-button]', form), refused = false;
+    if (button) { button.hidden = true; }
+    form.addEventListener('mat:upload-refused', function () { refused = true; });
+    form.addEventListener('mat:upload-change', function (e) {
+      var files = e.detail.files;
+      setTimeout(function () {
+        if (files.length > 0 && !refused && !form.classList.contains('is-busy')) { form.requestSubmit(); return; }
+        if (button) { button.hidden = files.length === 0; }
+        refused = false;
+      }, 0);
+    });
+    form.addEventListener('submit', function () { form.classList.add('is-busy'); });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) { form.classList.remove('is-busy'); } });
+  });
+
+  // The list of the documents is left with its view, search and page; the way back from a document leads to exactly that list.
+  try {
+    if ($('[data-remember-list]')) { sessionStorage.setItem('im-documents', location.search); }
+    else if (location.pathname.indexOf('/Invoices/') === 0) {
+      var listed = sessionStorage.getItem('im-documents');
+      if (listed) { $$('main a[href="/Invoices"], .mat-topbar a[href="/Invoices"]').forEach(function (a) { a.setAttribute('href', '/Invoices' + listed); }); }
+    }
+  } catch (err) { /* no storage: the plain list */ }
+
   // ================================================================================================ the source picker of a mapping rule
 
   // <button data-add-source="bt:BT-1" data-target="id-of-textarea"> adds the source as a new line of the list of sources (the order is the priority).
