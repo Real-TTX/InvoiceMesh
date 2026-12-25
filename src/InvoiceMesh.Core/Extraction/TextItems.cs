@@ -497,6 +497,12 @@ internal sealed partial class TextItems
             {
                 foreach (var q in tokens.Where(t => (t.End <= p.Start || t.Start >= p.End && t.End <= a.Start) && t.Value != 0))
                 {
+                    // Every digit has to be explained: "1 400,00   2 800,00" is not 400 × 2 = 800, because nothing says what the 1 is.
+                    if (LeavesDigits(a, p, q) || LeavesDigits(p, a, q) || LeavesDigits(q, a, p))
+                    {
+                        continue;
+                    }
+
                     foreach (var d in percents.Prepend(null))
                     {
                         if (d is not null && (d.Value is <= 0 or > 100 || d.Start < Math.Min(q.Start, p.Start)))
@@ -527,6 +533,9 @@ internal sealed partial class TextItems
         }
 
         return best;
+
+        // The digits before the space of "1 400,00" are the number of the line, the quantity or the price; otherwise they belong to the amount.
+        bool LeavesDigits(Token t, Token one, Token other) => t is { Joined: false, Number: { IsMoney: true, Joined: { } whole } } && whole.Start >= positionEnd && !(one.Start >= whole.Start && one.End <= t.Start) && !(other.Start >= whole.Start && other.End <= t.Start);
 
         static int Fit(ColumnKind? found, ColumnKind wanted) => found is null ? 0 : found == wanted ? 3 : found is ColumnKind.Other ? 0 : -5;
     }
