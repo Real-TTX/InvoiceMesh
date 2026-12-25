@@ -1,6 +1,9 @@
 @page
 @using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Mvc
 @attribute [AllowAnonymous]
+@* A failed POST comes here as a POST: without this its token would be checked a second time, and the caller would get an empty 400 instead of the error. *@
+@attribute [IgnoreAntiforgeryToken]
 @{
     Layout = "_Bare";
     var code = int.TryParse(ViewContext.HttpContext.Request.Query["code"], out var parsed) ? parsed : 500;

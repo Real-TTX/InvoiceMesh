@@ -25,23 +25,23 @@ public sealed class AutomationScheduler(IServiceScopeFactory scopes, ILogger<Aut
         }
     }
 
+    /// <summary>The intake and the exports are on their own: when one of them fails, the other still runs.</summary>
     private async Task RunOnceAsync(CancellationToken ct)
+    {
+        await TryAsync(services => services.GetRequiredService<IntakeService>().RunDueAsync(ct), "intake", ct);
+        await TryAsync(services => services.GetRequiredService<ExportPlanService>().RunDueAsync(ct), "exports", ct);
+    }
+
+    private async Task TryAsync(Func<IServiceProvider, Task> run, string what, CancellationToken ct)
     {
         try
         {
-            using (var scope = scopes.CreateScope())
-            {
-                await scope.ServiceProvider.GetRequiredService<IntakeService>().RunDueAsync(ct);
-            }
-
-            using (var scope = scopes.CreateScope())
-            {
-                await scope.ServiceProvider.GetRequiredService<ExportPlanService>().RunDueAsync(ct);
-            }
+            using var scope = scopes.CreateScope();
+            await run(scope.ServiceProvider);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogError(ex, "The automation scheduler failed; it tries again at the next tick.");
+            logger.LogError(ex, "The scheduler could not run the {What}; it tries again at the next tick.", what);
         }
     }
 }

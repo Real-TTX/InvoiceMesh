@@ -53,7 +53,13 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
 
     public DbSet<IntakeSource> IntakeSource => Set<IntakeSource>();
 
+    public DbSet<IntakeItem> IntakeItem => Set<IntakeItem>();
+
     public DbSet<ExportPlan> ExportPlan => Set<ExportPlan>();
+
+    public DbSet<ExportPlanRun> ExportPlanRun => Set<ExportPlanRun>();
+
+    public DbSet<ExportDelivery> ExportDelivery => Set<ExportDelivery>();
 
     public DbSet<ApiKey> ApiKey => Set<ApiKey>();
 
@@ -180,6 +186,24 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
         b.Entity<BackupRun>().HasOne(x => x.Plan).WithMany().HasForeignKey(x => x.PlanId).OnDelete(DeleteBehavior.SetNull);
 
         b.Entity<ExportPlan>().HasOne(x => x.ExportProfile).WithMany().HasForeignKey(x => x.ExportProfileId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<ExportPlanRun>(e =>
+        {
+            e.HasIndex(x => new { x.ExportPlanId, x.StartedDate });
+            e.HasOne(x => x.ExportPlan).WithMany().HasForeignKey(x => x.ExportPlanId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<ExportDelivery>(e =>
+        {
+            e.HasIndex(x => new { x.ExportPlanId, x.InvoiceId }).IsUnique();
+            e.HasOne(x => x.ExportPlan).WithMany().HasForeignKey(x => x.ExportPlanId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Invoice).WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<IntakeItem>(e =>
+        {
+            e.HasIndex(x => new { x.IntakeSourceId, x.SeenDate });
+            e.HasIndex(x => new { x.IntakeSourceId, x.ItemKey });
+            e.HasOne(x => x.IntakeSource).WithMany().HasForeignKey(x => x.IntakeSourceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Invoice).WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.SetNull);
+        });
         b.Entity<ApiKey>(e =>
         {
             e.HasIndex(x => x.KeyHash).IsUnique();

@@ -577,6 +577,12 @@ public sealed class InvoiceService(
     {
         var revision = await NormalizeAsync(doc, extraction, reason, schemaId, ct);
         await ValidateAsync(doc, extraction, revision, ct);
+        if (config.Current.Processing.AutoPdf && doc.FileKind != nameof(FileKind.Pdf))
+        {
+            // The readable view shows the data, so it is made again with them: a link never offers the one of an earlier state.
+            await GeneratePdfAsync(doc, ct);
+        }
+
         if (config.Current.Processing.AutoXRechnung && doc.XRechnungReady)
         {
             try

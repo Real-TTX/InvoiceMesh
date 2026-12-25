@@ -114,5 +114,8 @@ public class ExportProfile : AuditedEntity, ISoftDeletable
 
     public string OptionsJson { get; set; } = "{}";
 
+    /// <summary>The last download on the page "Exporte": documents processed after it are "new since the last export".</summary>
+    public DateTime? LastExportDate { get; set; }
+
     public UpdateState UpdateState { get; set; } = UpdateState.Created;
 }

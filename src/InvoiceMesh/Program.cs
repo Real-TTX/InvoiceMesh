@@ -48,8 +48,8 @@ if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
     builder.WebHost.UseUrls($"http://+:{Environment.GetEnvironmentVariable("INVOICEMESH_PORT") ?? "2308"}");
 }
 
-builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 210L * 1024 * 1024);
-builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = 210L * 1024 * 1024);
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = InvoiceApi.MaxRequestMb * 1024L * 1024);
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = InvoiceApi.MaxRequestMb * 1024L * 1024);
 
 builder.Services.AddSingleton(config);
 builder.Services.AddSingleton(TimeProvider.System);
@@ -213,6 +213,9 @@ if (!app.Environment.IsDevelopment())
 // A page that is not there (or not for you) is an empty 404/403 for the pipeline; the Error page says it in words.
 app.UseStatusCodePagesWithReExecute("/Error", "?code={0}");
 
+// The API answers its failures itself, as JSON with a code and a message.
+app.UseInvoiceApiErrors();
+
 app.Use(async (context, next) =>
 {
     var headers = context.Response.Headers;
@@ -326,7 +329,8 @@ app.MapGet("/files/{id:long}/embedded", async (long id, HttpContext http, ImDbCo
 // A file InvoiceMesh made (XRechnung, readable PDF).
 app.MapGet("/files/generated/{fileId:long}", async (long fileId, HttpContext http, ImDbContext db, FileStoreService files) =>
 {
-    var generated = await db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile).FirstOrDefaultAsync(f => f.Id == fileId);
+    // The files of a deleted document are kept, but nobody gets them any more.
+    var generated = await db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile).FirstOrDefaultAsync(f => f.Id == fileId && db.Invoice.Any(i => i.Id == f.InvoiceId));
     return generated?.StoredFile is null ? Results.NotFound() : await FileResults.SendAsync(http, files, generated.StoredFile, generated.StoredFile.FileName);
 });
 
@@ -377,13 +381,15 @@ app.MapGet("/s/{token:guid}/file/{what}", async (Guid token, string what, long? 
         return Results.Redirect($"/s/{token}");
     }
 
+    http.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
     switch (what)
     {
         case "original" when link.AllowOriginal:
             var doc = await db.Invoice.AsNoTracking().Include(i => i.OriginalFile).FirstAsync(i => i.Id == link.InvoiceId);
             return await FileResults.SendAsync(http, files, doc.OriginalFile!, doc.FileName, forceDownload: true);
         case "generated" when link.AllowGenerated && fileId is { } gid:
-            var generated = await db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile).FirstOrDefaultAsync(f => f.Id == gid && f.InvoiceId == link.InvoiceId);
+            // Only a file made from the data the page shows: one of an earlier state would contradict them.
+            var generated = await ShareService.Current(db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile), link.Invoice!).FirstOrDefaultAsync(f => f.Id == gid);
             return generated?.StoredFile is null ? Results.NotFound() : await FileResults.SendAsync(http, files, generated.StoredFile, generated.StoredFile.FileName, forceDownload: true);
         case "report" when link.AllowGenerated:
             var ctx = await invoices.LoadAsync(link.InvoiceId);
@@ -392,6 +398,27 @@ app.MapGet("/s/{token:guid}/file/{what}", async (Guid token, string what, long? 
             return Results.NotFound();
     }
 }).AllowAnonymous();
+
+// The pages of the document as pictures, for the page behind the link: those of the original only when the link shares it, the readable view always.
+app.MapGet("/s/{token:guid}/page/{version}/{number:int}", async (Guid token, string version, int number, HttpContext http, ShareService shares, PreviewService previews) =>
+{
+    var resolution = await shares.ResolveAsync(token, http.RequestAborted);
+    if (resolution.State != ShareState.Active || resolution.Link is not { } link)
+    {
+        return Results.StatusCode(resolution.State == ShareState.Unknown ? 404 : 410);
+    }
+
+    if (shares.NeedsPassword(link, http) || !ShareService.MayShowPage(link, version) || previews.PageFileOf(link.InvoiceId, version, number) is not { } page)
+    {
+        return Results.NotFound();
+    }
+
+    http.Response.Headers.CacheControl = "private, no-store";
+    return Results.File(page.Path, page.ContentType);
+}).AllowAnonymous();
+
+// An address people may have kept: the profile is now chosen on the page of the exports.
+app.MapGet("/Exports/Run", (long? id) => Results.LocalRedirect(id is null ? "/Exports" : $"/Exports?profile={id}")).RequireAuthorization();
 
 app.MapInvoiceApi();
 app.MapMatPlatform();
