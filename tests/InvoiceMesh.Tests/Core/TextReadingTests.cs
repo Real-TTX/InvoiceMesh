@@ -296,6 +296,15 @@ public class TextReadingTests
     }
 
     [Fact]
+    public void A_description_over_several_rows_names_all_of_them()
+    {
+        var line = Assert.Single(Read("Pos.   Beschreibung   Menge   Einzelpreis   Gesamt\n1   Wartung der Kühlanlage   1   480,00   480,00\n    einschließlich Dichtheitsprüfung nach\n    Vorschrift und Protokoll\n\nSumme netto   480,00").Items(SemanticCatalog.Lines));
+
+        Assert.Equal(("Wartung der Kühlanlage", "einschließlich Dichtheitsprüfung nach Vorschrift und Protokoll"), (line.Get("BT-153"), line.Get("BT-154")));
+        Assert.Equal("Text Zeile 3, Zeile 4", line.Fields["BT-154"].Source);
+    }
+
+    [Fact]
     public void An_article_code_has_a_column_of_its_own()
     {
         var lines = Read("Référence   Désignation   Qté   P.U. HT   Total HT\nCH-01   Chaise   2   100,00   200,00\nLIV   Livraison   1   50,00   50,00").Items(SemanticCatalog.Lines);

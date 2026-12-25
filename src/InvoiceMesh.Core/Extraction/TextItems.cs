@@ -855,7 +855,7 @@ internal sealed partial class TextItems
             item.Set("BT-153", line.Name, sure, line.NameWhere);
             if (line.More.Count > 0)
             {
-                item.Set("BT-154", string.Join(' ', line.More), sure, line.MoreRows.Count > 0 ? TextPage.Where(_page.Rows[line.MoreRows[0]]) : where);
+                item.Set("BT-154", string.Join(' ', line.More), sure, line.MoreRows.Count switch { 0 => where, 1 => TextPage.Where(_page.Rows[line.MoreRows[0]]), _ => TextPage.Where(line.MoreRows.Select(i => _page.Rows[i])) });
             }
 
             item.Set("BT-155", line.Article, sure, where);

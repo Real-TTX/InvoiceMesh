@@ -233,6 +233,9 @@ internal sealed partial class TextPage
     /// <summary>Where a value comes from, for the person who checks it; the number of the line leads to its place on the page.</summary>
     public string Where(TextCell cell) => Where(Rows[cell.Row], cell.Text);
 
+    /// <summary>The place of a value that goes over several rows; every one of them is marked on the page.</summary>
+    public static string Where(IEnumerable<TextRow> rows) => $"Text {string.Join(", ", rows.Select(r => "Zeile " + r.Number))}";
+
     public static string Where(TextRow row, string? text = null)
     {
         var quoted = GapRegex().Replace((text ?? row.Text).Trim(), "  ");
