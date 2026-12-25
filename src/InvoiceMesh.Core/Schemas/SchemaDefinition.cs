@@ -97,6 +97,18 @@ public sealed partial class SchemaDefinition
     /// <summary>"Rechnung: Rechnungsnummer" for "invoice.number"; the technical name itself when the schema has no such field.</summary>
     public string LabelOf(string target) => Find(target) is { } f ? $"{f.Group.Label}: {f.Field.Label}" : Group(target)?.Label ?? target;
 
+    [GeneratedRegex(@"^(?<group>[^\[.]+)\[(?<item>\d+)\]\.(?<field>.+)$")]
+    private static partial Regex ItemAddress();
+
+    /// <summary>"Positionen 2: Menge" for the address "lines[2].quantity" of a value; null when the schema has no such field.</summary>
+    public string? NameOf(string address)
+    {
+        var item = ItemAddress().Match(address);
+        return Find(item.Success ? Target(item.Groups["group"].Value, item.Groups["field"].Value) : address) is not { } f ? null
+            : item.Success ? $"{f.Group.Label} {item.Groups["item"].Value}: {f.Field.Label}"
+            : $"{f.Group.Label}: {f.Field.Label}";
+    }
+
     public IEnumerable<(SchemaGroup Group, SchemaField Field)> AllFields() => Groups.SelectMany(g => g.Fields.Select(f => (g, f)));
 
     /// <summary>What is wrong with a definition, in words; empty when it can be saved.</summary>

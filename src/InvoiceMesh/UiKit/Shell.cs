@@ -54,7 +54,7 @@ public sealed class NavCounts(IMemoryCache cache, ImDbContext db)
                 await db.Invoice.CountAsync(DocumentViews.Failed),
                 await db.Invoice.CountAsync(DocumentViews.Waiting),
                 await db.TargetSchemaVersion.CountAsync(v => v.State == VersionState.Draft && v.TargetSchema!.UpdateState != UpdateState.Deleted),
-                await db.MappingSetVersion.CountAsync(v => v.State == VersionState.Draft && v.MappingSet!.UpdateState != UpdateState.Deleted));
+                await db.MappingSetVersion.CountAsync(v => v.State == VersionState.Draft && v.MappingSet!.UpdateState != UpdateState.Deleted && v.MappingSet.TargetSchema!.UpdateState != UpdateState.Deleted));
         }))!;
 
     public void Invalidate() => cache.Remove("nav-counts");

@@ -38,10 +38,10 @@ public sealed class RevisionReport
 
     public List<string> DefinitionProblems { get; set; } = [];
 
-    /// <summary>The addresses of values set by hand whose field or item is not there any more: they are kept, but nothing uses them.</summary>
+    /// <summary>The names of values set by hand whose field or item is not there any more: they are kept, but nothing uses them.</summary>
     public List<string> UnusedCorrections { get; set; } = [];
 
-    public static RevisionReport Of(MappingReport report, TargetSchema schema, TargetSchemaVersion schemaVersion, MappingSet set, MappingSetVersion mappingVersion) => new()
+    public static RevisionReport Of(MappingReport report, TargetSchema schema, TargetSchemaVersion schemaVersion, MappingSet set, MappingSetVersion mappingVersion, List<string> unusedCorrections) => new()
     {
         SchemaName = schema.Name,
         SchemaVersion = schemaVersion.Number,
@@ -52,7 +52,7 @@ public sealed class RevisionReport
         Fields = report.Fields,
         Unused = report.Unused,
         DefinitionProblems = report.DefinitionProblems,
-        UnusedCorrections = report.UnusedOverrides,
+        UnusedCorrections = unusedCorrections,
     };
 }
 

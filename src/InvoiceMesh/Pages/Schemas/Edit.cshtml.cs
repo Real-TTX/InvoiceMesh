@@ -87,6 +87,12 @@ public sealed class EditModel(DefinitionEditor editor, DefinitionPreview preview
     {
         if (await TryAsync(() => Editor.EditAsync(Id, For, change, Aborted)) is { } error)
         {
+            // The script that stores an order reads the status; a message for the next page would be lost in the answer it throws away.
+            if (Request.Headers.XRequestedWith == "fetch")
+            {
+                return StatusCode(StatusCodes.Status409Conflict);
+            }
+
             FlashError(error);
         }
 

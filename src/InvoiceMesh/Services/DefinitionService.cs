@@ -72,6 +72,19 @@ public sealed class DefinitionService(ImDbContext db, TimeProvider clock)
     public Task<TargetSchemaVersion?> ActiveSchemaVersionAsync(long schemaId, CancellationToken ct = default)
         => db.TargetSchemaVersion.Where(v => v.TargetSchemaId == schemaId && v.State == VersionState.Active).OrderByDescending(v => v.Number).FirstOrDefaultAsync(ct);
 
+    /// <summary>The names of values in plain words, taken from the newest version of the schema that still has the field: "Rechnung: Verwendungszweck".</summary>
+    public async Task<List<string>> NamesAsync(long schemaId, IReadOnlyCollection<string> addresses, CancellationToken ct = default)
+    {
+        if (addresses.Count == 0)
+        {
+            return [];
+        }
+
+        var versions = await db.TargetSchemaVersion.AsNoTracking().Where(v => v.TargetSchemaId == schemaId && v.State != VersionState.Draft).OrderByDescending(v => v.Number).ToListAsync(ct);
+        var definitions = versions.Select(Definition).ToList();
+        return [.. addresses.Select(a => definitions.Select(d => d.NameOf(a)).FirstOrDefault(n => n is not null) ?? a)];
+    }
+
     // ------------------------------------------------------------------------------------------------------------ mappings
 
     public static MappingDefinition Definition(MappingSetVersion v) => CoreJson.Deserialize<MappingDefinition>(v.DefinitionJson);

@@ -264,6 +264,7 @@ public sealed class InvoiceService(
         var result = MappingEngine.Run(DefinitionService.Definition(schemaVersion), DefinitionService.Definition(selected.Version), BuildInput(doc, parts, corrected), overrides);
         // What a person set by hand counts as a correction only where it still changes something.
         var applied = context.ActiveCorrections(CorrectionScope.Source).Count() + overrides.Count - result.Report.UnusedOverrides.Count;
+        var unused = await definitions.NamesAsync(schema.Id, result.Report.UnusedOverrides, ct);
         var number = await db.InvoiceRevision.Where(r => r.InvoiceId == doc.Id).MaxAsync(r => (int?)r.Number, ct) ?? 0;
         var revision = new InvoiceRevision
         {
@@ -274,7 +275,7 @@ public sealed class InvoiceService(
             MappingVersionId = selected.Version.Id,
             Reason = reason,
             DataJson = result.Data.ToJsonString(CoreJson.Options),
-            ReportJson = CoreJson.Serialize(RevisionReport.Of(result.Report, schema, schemaVersion, selected.Set, selected.Version)),
+            ReportJson = CoreJson.Serialize(RevisionReport.Of(result.Report, schema, schemaVersion, selected.Set, selected.Version, unused)),
             CorrectionCount = applied,
         };
         db.InvoiceRevision.Add(revision);
@@ -366,9 +367,9 @@ public sealed class InvoiceService(
                 report.Findings.Add(new Finding("MAP-DEFINITION", Severity.Warning, CheckScope.Mapping, p));
             }
 
-            foreach (var address in mapping.UnusedCorrections)
+            foreach (var name in mapping.UnusedCorrections)
             {
-                report.Findings.Add(new Finding("MAP-CORRECTION", Severity.Info, CheckScope.Mapping, $"Der von Hand gesetzte Wert für „{address}“ wird nicht verwendet: das Feld gibt es nicht mehr."));
+                report.Findings.Add(new Finding("MAP-CORRECTION", Severity.Info, CheckScope.Mapping, $"Der von Hand gesetzte Wert für „{name}“ wird nicht verwendet: das Feld gibt es nicht mehr."));
             }
 
             report.Checks.Add(new CheckRun(CheckScope.Schema, $"Zielschema „{mapping.SchemaName}“ v{mapping.SchemaVersion}: Datentypen, Pflichtfelder, erlaubte Werte", mapping.Fields.Count, true));
