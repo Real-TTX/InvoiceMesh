@@ -35,7 +35,11 @@ public enum ValidationStatus
 public sealed record Finding(string RuleId, Severity Severity, CheckScope Scope, string Message, string? Location = null, string? Value = null);
 
 /// <summary>A group of checks that ran (or did not, and why): the "performed checks" of the report.</summary>
-public sealed record CheckRun(CheckScope Scope, string Title, int RuleCount, bool Performed, string? Reason = null);
+public sealed record CheckRun(CheckScope Scope, string Title, int RuleCount, bool Performed, string? Reason = null)
+{
+    /// <summary>The ids of the rules that were applied, so that nobody has to guess what a report without findings means. Null for checks without ids.</summary>
+    public IReadOnlyList<string>? Rules { get; init; }
+}
 
 /// <summary>Everything the validation found, with the checks it ran.</summary>
 public sealed class ValidationReport

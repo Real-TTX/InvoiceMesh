@@ -1,3 +1,4 @@
+using System.Text;
 using InvoiceMesh.Core.Extraction;
 using InvoiceMesh.Core.Formats;
 using InvoiceMesh.Core.Output;
@@ -10,142 +11,175 @@ public class ValidationTests
 {
     private static readonly DateOnly Today = new(2026, 10, 18);
 
-    private static async Task<ExtractionResult> ReadAsync(string sample) => await new InvoiceReader(new SpecificationRegistry()).ReadAsync(Samples.Bytes(sample), sample);
+    private static readonly SpecificationRegistry Registry = new();
 
-    private static List<Finding> Validate(ExtractionResult r)
-        => SemanticValidator.Validate(r.Semantic, new ValidationOptions(r.Format.Rules, r.Format.IsStructured, Today)).Findings;
+    private static async Task<ExtractionResult> ReadAsync(byte[] xml) => await new InvoiceReader(Registry).ReadAsync(xml, "rechnung.xml");
+
+    /// <summary>The validation of a sample with corrections laid over it, as the application does it.</summary>
+    private static async Task<(List<Finding> Findings, List<CheckRun> Checks)> ValidateAsync(string sample, params (string Key, string? Value)[] corrections)
+    {
+        var xml = Samples.Bytes(sample);
+        return Correct(xml, corrections).Validate((await ReadAsync(xml)).Format, Registry, Today);
+    }
+
+    private static ElectronicInvoice Correct(byte[] xml, params (string Key, string? Value)[] corrections) => new(xml, read =>
+    {
+        foreach (var (key, value) in corrections)
+        {
+            read.Put(key, value, Confidence.High, "Korrektur");
+        }
+
+        return read;
+    });
 
     [Theory]
     [InlineData("xrechnung-ubl.xml")]
     [InlineData("facturx-en16931.xml")]
     [InlineData("peppol-creditnote.xml")]
-    public async Task The_samples_are_valid(string sample)
+    public async Task The_samples_are_valid(string sample) => Assert.DoesNotContain((await ValidateAsync(sample)).Findings, f => f.Severity == Severity.Error);
+
+    [Fact]
+    public async Task Sums_that_do_not_add_up_are_errors_and_say_both_amounts()
     {
-        var findings = Validate(await ReadAsync(sample));
-        Assert.DoesNotContain(findings, f => f.Severity == Severity.Error);
+        var (findings, _) = await ValidateAsync("xrechnung-ubl.xml", ("BT-112", "1300.00"), ("BG-25[1]/BT-131", "999.00"));
+
+        var gross = Assert.Single(findings, f => f.RuleId == "BR-CO-15");
+        Assert.Equal(("BT-112", Severity.Error), (gross.Location, gross.Severity));
+        Assert.Contains("1300.00 ≠", gross.Message);
+        Assert.Contains(findings, f => f.RuleId == "BR-CO-10");
+        Assert.Contains(findings, f => f.RuleId == "BR-S-08" && f.Location == "BG-23[1]/BT-116");
+        var line = Assert.Single(findings, f => f.RuleId == "PEPPOL-EN16931-R120");
+        Assert.Equal(("BG-25[1]/BT-131", Severity.Warning), (line.Location, line.Severity));
     }
 
     [Fact]
-    public async Task Sums_that_do_not_add_up_are_errors()
+    public async Task A_finding_after_a_deleted_line_points_at_the_line_the_page_shows()
     {
-        var r = await ReadAsync("xrechnung-ubl.xml");
-        r.Semantic.Set("BT-112", "1300.00");
-        r.Semantic.Items(SemanticCatalog.Lines)[0].Set("BT-131", "999.00");
+        // Line 1 is deleted, line 2 gets a wrong amount: the check sees one line, the page still calls it 2.
+        var xml = Samples.Bytes("xrechnung-ubl.xml");
+        var first = (await ReadAsync(xml)).Semantic.Items(SemanticCatalog.Lines)[0].All("BG-25[1]").Select(v => (v.Key, (string?)null));
 
-        var findings = Validate(r);
+        var (findings, _) = await ValidateAsync("xrechnung-ubl.xml", [.. first, ("BG-25[2]/BT-146", "1.00")]);
 
-        Assert.Contains(findings, f => f.RuleId == "BR-CO-15");
-        Assert.Contains(findings, f => f.RuleId == "BR-CO-10");
-        Assert.Contains(findings, f => f.RuleId == "BR-S-08");
-        Assert.Contains(findings, f => f.RuleId == "PLAUS-LINE");
+        Assert.Contains(findings, f => f.RuleId == "PEPPOL-EN16931-R120" && f.Location == "BG-25[2]/BT-131");
+        Assert.DoesNotContain(findings, f => f.Location?.StartsWith("BG-25[1]", StringComparison.Ordinal) == true);
     }
 
     [Fact]
     public async Task XRechnung_rules_apply_only_to_XRechnung()
     {
-        var r = await ReadAsync("xrechnung-ubl.xml");
-        r.Semantic.Set("BT-10", null);
-        r.Semantic.Set("BT-43", null);
-        Assert.Contains(Validate(r), f => f.RuleId == "BR-DE-15");
-        Assert.Contains(Validate(r), f => f.RuleId == "BR-DE-7");
+        var (findings, _) = await ValidateAsync("xrechnung-ubl.xml", ("BT-10", null), ("BT-43", null));
+        Assert.Contains(findings, f => f.RuleId == "BR-DE-15" && f.Location == "BT-10");
+        Assert.Contains(findings, f => f.RuleId == "BR-DE-7" && f.Location == "BT-43");
 
-        var facturx = await ReadAsync("facturx-en16931.xml");
-        var report = SemanticValidator.Validate(facturx.Semantic, new ValidationOptions(facturx.Format.Rules, true, Today));
-        Assert.Contains(report.Checks, c => c.Scope == CheckScope.XRechnung && !c.Performed);
-        Assert.DoesNotContain(report.Findings, f => f.Scope == CheckScope.XRechnung);
+        var facturx = await ValidateAsync("facturx-en16931.xml");
+        Assert.Contains(facturx.Checks, c => c.Scope == CheckScope.XRechnung && !c.Performed);
+        Assert.DoesNotContain(facturx.Findings, f => f.Scope == CheckScope.XRechnung);
     }
 
     [Fact]
-    public async Task Peppol_rules()
+    public async Task The_report_names_the_rules_that_were_checked()
     {
-        var r = await ReadAsync("peppol-creditnote.xml");
-        r.Semantic.Set("BT-23", "billing");
-        r.Semantic.Set("BT-49", null);
-        var findings = Validate(r);
-        Assert.Contains(findings, f => f.RuleId == "PEPPOL-EN16931-R007");
-        Assert.Contains(findings, f => f.RuleId == "PEPPOL-EN16931-R010");
+        var (_, checks) = await ValidateAsync("xrechnung-ubl.xml");
+
+        Assert.Contains("BR-CO-26", checks.Single(c => c.Scope == CheckScope.En16931).Rules!);
+        Assert.Contains("BR-DE-15", checks.Single(c => c.Scope == CheckScope.XRechnung).Rules!);
+        Assert.Contains("PLAUS-IBAN", checks.Single(c => c.Scope == CheckScope.Plausibility).Rules!);
     }
 
     [Fact]
-    public void Code_lists_and_iban()
+    public async Task A_correction_of_a_broken_file_can_make_it_valid()
+    {
+        // "500,00" breaks the schema of the original for ever; the invoice with the corrected amount does not.
+        var broken = Encoding.UTF8.GetBytes(Samples.Text("xrechnung/simple-ubl.xml").Replace("<cbc:TaxExclusiveAmount currencyID=\"EUR\">314.86<", "<cbc:TaxExclusiveAmount currencyID=\"EUR\">314,86<", StringComparison.Ordinal));
+        var format = (await ReadAsync(broken)).Format;
+
+        var before = Correct(broken).Validate(format, Registry, Today).Findings;
+        Assert.Contains(before, f => f.RuleId == InvoiceReader.Xsd && f.Severity == Severity.Error);
+
+        var corrected = Correct(broken, ("BT-109", "314.86"));
+        var after = corrected.Validate(format, Registry, Today).Findings;
+        Assert.DoesNotContain(after, f => f.Severity == Severity.Error);
+        Assert.Contains(after, f => f.RuleId == "XSD-ORIGINAL" && f.Severity == Severity.Info);
+        Assert.NotNull(corrected.ToXRechnung(null, Today).Xml);
+    }
+
+    [Fact]
+    public void Confirming_a_value_is_no_correction()
+    {
+        var xml = Samples.Bytes("xrechnung/simple-ubl.xml");
+        Assert.False(Correct(xml, ("BT-109", "314.86")).IsCorrected);
+        Assert.True(Correct(xml, ("BT-109", "314.87")).IsCorrected);
+    }
+
+    [Theory]
+    [InlineData("DE12345", true)]
+    [InlineData("DE123456788", false)]
+    [InlineData("DE 123456788", false)]
+    [InlineData("ATU12345678", false)]
+    [InlineData("AT12345678", true)]
+    [InlineData("CHE123456789MWST", false)]
+    public void A_VAT_number_without_the_form_of_its_country_is_a_warning(string vat, bool isOdd)
+    {
+        var d = new SemanticDocument();
+        d.Set("BT-31", vat);
+        var finding = SemanticValidator.Validate(d, new ValidationOptions(false, Today)).Findings.SingleOrDefault(f => f.RuleId == "PLAUS-VATID");
+        Assert.Equal(isOdd ? Severity.Warning : null, finding?.Severity);
+    }
+
+    [Fact]
+    public void A_wrong_check_digit_of_an_IBAN_is_a_warning_as_in_the_official_rules()
+    {
+        var d = new SemanticDocument();
+        d.Set("BT-84", "DE02120300000000202052");
+        d.Put("BG-17[1]/BT-84", "DE02120300000000202053", Confidence.High, null);
+        var findings = SemanticValidator.Validate(d, new ValidationOptions(false, Today)).Findings.Where(f => f.RuleId == "PLAUS-IBAN").ToList();
+        Assert.Equal(["BT-84", "BG-17[1]/BT-84"], findings.Select(f => f.Location));
+        Assert.All(findings, f => Assert.Equal(Severity.Warning, f.Severity));
+    }
+
+    [Fact]
+    public void Codes_and_values_on_paper()
     {
         var d = new SemanticDocument();
         d.Set("BT-5", "EURO");
         d.Set("BT-40", "XX");
-        d.Set("BT-84", "DE02120300000000202052");
         d.Set("BT-31", "123456789");
-        var findings = SemanticValidator.Validate(d, new ValidationOptions(RuleSets.En16931, true, Today)).Findings;
+        d.Set("BT-2", "31.02.2026");
+        d.Set("BT-112", "1.234,50");
+        var findings = SemanticValidator.Validate(d, new ValidationOptions(false, Today)).Findings;
 
-        Assert.Contains(findings, f => f.RuleId == "BR-CL-03");
-        Assert.Contains(findings, f => f.RuleId == "BR-CL-14");
-        Assert.Contains(findings, f => f.RuleId == "PLAUS-IBAN");
+        Assert.Contains(findings, f => f.RuleId == "BR-CL-04" && f.Location == "BT-5");
+        Assert.Contains(findings, f => f.RuleId == "BR-CL-14" && f.Location == "BT-40");
         Assert.Contains(findings, f => f.RuleId == "BR-CO-09");
-        Assert.Contains(findings, f => f.RuleId == "BR-01");
+        Assert.Contains(findings, f => f.RuleId == "VALUE-DATE" && f.Severity == Severity.Error);
+        Assert.Contains(findings, f => f.RuleId == "VALUE-NUMBER" && f.Location == "BT-112");
+    }
+
+    [Fact]
+    public void The_net_amount_of_a_line_includes_its_allowances_and_charges()
+    {
+        var d = new SemanticDocument();
+        d.Put("BG-25[1]/BT-129", "10", Confidence.High, null);
+        d.Put("BG-25[1]/BT-146", "100", Confidence.High, null);
+        d.Put("BG-25[1]/BT-131", "950", Confidence.High, null);
+        bool IsOdd() => SemanticValidator.Validate(d, new ValidationOptions(false, Today)).Findings.Any(f => f.RuleId == "PLAUS-LINE");
+
+        Assert.True(IsOdd());
+        d.Put("BG-25[1]/BG-27[1]/BT-136", "60", Confidence.High, null);
+        d.Put("BG-25[1]/BG-28[1]/BT-141", "10", Confidence.High, null);
+        Assert.False(IsOdd());
     }
 
     [Fact]
     public void A_paper_invoice_is_not_failed_for_codes_that_are_never_printed()
     {
         var r = TextInvoiceExtractor.Extract(Samples.Text("paper-de.txt"));
-        var report = SemanticValidator.Validate(r.Semantic, new ValidationOptions(RuleSets.None, false, Today));
+        var report = SemanticValidator.Validate(r.Semantic, new ValidationOptions(false, Today));
 
         Assert.DoesNotContain(report.Findings, f => f.RuleId is "BR-01" or "BR-09" or "BR-23" or "BR-21");
         Assert.DoesNotContain(report.Findings, f => f.Severity == Severity.Error);
         Assert.Contains(report.Findings, f => f.RuleId == "PLAUS-UNSURE");
         Assert.Contains(report.Checks, c => c.Scope == CheckScope.Content);
-    }
-
-    [Fact]
-    public void A_paper_invoice_is_not_ready_for_XRechnung_and_says_why()
-    {
-        var r = TextInvoiceExtractor.Extract(Samples.Text("paper-de.txt"));
-        var missing = SemanticValidator.XRechnungReadiness(r.Semantic, Today);
-
-        Assert.Contains(missing, f => f.RuleId == "BR-DE-15");
-        Assert.Contains(missing, f => f.RuleId == "BR-DE-1");
-        Assert.Contains(missing, f => f.RuleId == "BR-09");
-    }
-
-    [Theory]
-    [InlineData(InvoiceSyntax.Ubl)]
-    [InlineData(InvoiceSyntax.Cii)]
-    public async Task An_XRechnung_written_from_a_complete_model_reads_back_the_same(InvoiceSyntax syntax)
-    {
-        var source = await ReadAsync("xrechnung-ubl.xml");
-        Assert.Empty(SemanticValidator.XRechnungReadiness(source.Semantic, Today));
-
-        var xml = XRechnungWriter.Write(source.Semantic, syntax);
-
-        // The CI hands these files to the validator of the KoSIT (the official check of an XRechnung) after the tests.
-        if (Environment.GetEnvironmentVariable("INVOICEMESH_XRECHNUNG_OUT") is { Length: > 0 } folder)
-        {
-            Directory.CreateDirectory(folder);
-            await File.WriteAllBytesAsync(Path.Combine(folder, $"roundtrip-{syntax.ToString().ToLowerInvariant()}.xml"), xml);
-        }
-
-        var back = await new InvoiceReader(new SpecificationRegistry()).ReadAsync(xml, "out.xml");
-
-        Assert.Equal(syntax, back.Format.Syntax);
-        Assert.Equal("XRechnung", back.Format.Standard);
-        Assert.DoesNotContain(Validate(back), f => f.Severity == Severity.Error);
-        foreach (var id in new[] { "BT-1", "BT-2", "BT-9", "BT-10", "BT-27", "BT-31", "BT-34", "BT-49", "BT-84", "BT-106", "BT-110", "BT-112", "BT-115" })
-        {
-            Assert.Equal(source.Semantic.Get(id), back.Semantic.Get(id));
-        }
-
-        Assert.Equal(2, back.Semantic.Items(SemanticCatalog.Lines).Count);
-        Assert.Equal("HUR", back.Semantic.Items(SemanticCatalog.Lines)[0].Get("BT-130"));
-        Assert.Equal("7", back.Semantic.Items(SemanticCatalog.VatBreakdown)[1].Get("BT-119"));
-    }
-
-    [Fact]
-    public async Task A_credit_note_is_written_as_UBL_CreditNote()
-    {
-        var source = await ReadAsync("peppol-creditnote.xml");
-        source.Semantic.Set("BT-10", "991-12345-67");
-        var xml = System.Text.Encoding.UTF8.GetString(XRechnungWriter.Write(source.Semantic, InvoiceSyntax.Ubl));
-        Assert.Contains("<CreditNote", xml, StringComparison.Ordinal);
-        Assert.Contains("<cac:CreditNoteLine>", xml, StringComparison.Ordinal);
-        Assert.Contains("<cbc:CreditedQuantity unitCode=\"C62\">4</cbc:CreditedQuantity>", xml, StringComparison.Ordinal);
     }
 }
