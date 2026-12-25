@@ -125,6 +125,15 @@ public sealed class AppFixture : WebApplicationFactory<Program>, IAsyncLifetime
         }
     }
 
+    /// <summary>Processes everything that still waits from other tests.</summary>
+    public async Task WaitForQueueAsync()
+    {
+        foreach (var id in await WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Invoice.Where(i => i.ProcessingStatus == ProcessingStatus.Queued || i.ProcessingStatus == ProcessingStatus.Processing).Select(i => i.Id).ToListAsync()))
+        {
+            await ProcessedAsync(id);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ talking to the pages
 
     public HttpClient NewClient(bool followRedirects = false)

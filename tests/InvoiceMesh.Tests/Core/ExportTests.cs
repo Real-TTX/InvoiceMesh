@@ -194,4 +194,37 @@ public class ExportTests
         Assert.Equal(4, table.RowCount);
         Assert.Equal("RE-2026-0815", table.Rows[0][2]);
     }
+
+    [Fact]
+    public void The_choice_of_the_fields_goes_there_and_back()
+    {
+        var schema = Defaults.Schema();
+        var all = ExportColumns.Of(schema, new ExportOptions());
+        Assert.All(all, c => Assert.True(c.Chosen));
+        Assert.Empty(ExportColumns.From(schema, all.Select(c => c.Key)));
+
+        // another order is a choice, unknown keys are not
+        var chosen = ExportColumns.From(schema, ["seller.name", "gibt.esnicht", "invoice.number", "seller.name"]);
+        Assert.Equal(["seller.name", "invoice.number"], chosen);
+        var list = ExportColumns.Of(schema, new ExportOptions { Columns = chosen });
+        Assert.Equal(["seller.name", "invoice.number"], list.Where(c => c.Chosen).Select(c => c.Key));
+        Assert.Equal(["seller.name", "invoice.number"], list.Take(2).Select(c => c.Key));
+        Assert.Equal(all.Count, list.Count);
+
+        // a profile made before there was one list (groups and exceptions) shows the same fields
+        var old = ExportColumns.Of(schema, new ExportOptions { Groups = ["invoice"], Exclude = ["invoice.note"] });
+        Assert.All(old.Where(c => c.Chosen), c => Assert.StartsWith("invoice.", c.Key, StringComparison.Ordinal));
+        Assert.False(old.Single(c => c.Key == "invoice.note").Chosen);
+    }
+
+    [Fact]
+    public void A_table_says_which_lists_it_cannot_hold()
+    {
+        var schema = Defaults.Schema();
+        var lines = schema.Groups.Single(g => g.Key == "lines").Label;
+        Assert.Contains(lines, ExportColumns.LeftOut(schema, new ExportOptions { Format = ExportFormat.Csv }));
+        Assert.DoesNotContain(lines, ExportColumns.LeftOut(schema, new ExportOptions { Format = ExportFormat.Csv, CsvLayout = CsvLayout.ItemPerRow, RowGroup = "lines" }));
+        Assert.Empty(ExportColumns.LeftOut(schema, new ExportOptions { Format = ExportFormat.Csv, Columns = ["invoice.number"] }));
+        Assert.Empty(ExportColumns.LeftOut(schema, new ExportOptions { Format = ExportFormat.Json }));
+    }
 }

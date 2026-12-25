@@ -148,6 +148,11 @@ public static class InvoiceApi
             {
                 return ex.Message.Contains("limit", StringComparison.OrdinalIgnoreCase) ? TooLarge() : Error(400, ApiError.BadRequest, "Das Formular ist beschädigt oder unvollständig.");
             }
+            catch (IOException ex) when (ex is not BadHttpRequestException)
+            {
+                // the body ends in the middle of the form
+                return Error(400, ApiError.BadRequest, "Das Formular ist beschädigt oder unvollständig.");
+            }
 
             if (form.Files.Count == 0)
             {
@@ -355,7 +360,7 @@ public static class InvoiceApi
             .OrderByDescending(f => f.Id).FirstOrDefaultAsync(http.RequestAborted);
         return file?.StoredFile is null
             ? doc.XRechnungReady
-                ? Error(409, ApiError.NotReady, "Für die aktuellen Daten gibt es noch keine XRechnung. Erzeuge sie in der Oberfläche unter „Dateien“.")
+                ? Error(409, ApiError.NotReady, "Für die aktuellen Daten gibt es noch keine XRechnung. Erzeuge sie beim Beleg unter „Ausgaben“.")
                 : Error(409, ApiError.NotPossible, "Aus diesem Beleg kann keine XRechnung werden. Unter „report“ steht, was fehlt.")
             : await FileResults.SendAsync(http, files, file.StoredFile, file.StoredFile.FileName, forceDownload: true);
     }

@@ -36,7 +36,7 @@ public sealed class LocalFolder(string path, bool own = false) : IFileFolder
 {
     public string Describe => path;
 
-    public Task<IReadOnlyList<FolderFile>> ListAsync(CancellationToken ct = default)
+    private void Ensure()
     {
         if (own)
         {
@@ -46,7 +46,11 @@ public sealed class LocalFolder(string path, bool own = false) : IFileFolder
         {
             throw new StorageException($"Den Ordner „{path}“ gibt es nicht. Prüfe den Pfad.");
         }
+    }
 
+    public Task<IReadOnlyList<FolderFile>> ListAsync(CancellationToken ct = default)
+    {
+        Ensure();
         IReadOnlyList<FolderFile> files = [.. new DirectoryInfo(path).EnumerateFiles()
             .Where(f => !f.Name.StartsWith('.') && !f.Name.EndsWith(".partial", StringComparison.OrdinalIgnoreCase))
             .Select(f => new FolderFile(f.Name, f.Length, f.LastWriteTimeUtc))];
@@ -57,7 +61,7 @@ public sealed class LocalFolder(string path, bool own = false) : IFileFolder
 
     public async Task WriteAsync(string name, byte[] bytes, CancellationToken ct = default)
     {
-        Directory.CreateDirectory(path);
+        Ensure();
         var target = PathOf(name);
         var partial = target + ".partial";
         await File.WriteAllBytesAsync(partial, bytes, ct);
@@ -82,11 +86,15 @@ public sealed class LocalFolder(string path, bool own = false) : IFileFolder
     {
         try
         {
-            Directory.CreateDirectory(path);
+            Ensure();
             var probe = Path.Combine(path, ".im-probe-" + Guid.NewGuid().ToString("N")[..8]);
             await File.WriteAllTextAsync(probe, "probe", ct);
             File.Delete(probe);
             return (true, FolderFactory.Found((await ListAsync(ct)).Count));
+        }
+        catch (StorageException ex)
+        {
+            return (false, ex.Message);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException)
         {
@@ -142,11 +150,11 @@ public sealed class FolderFactory(ConfigStore config, SecretProtector secrets)
 {
     public IFileFolder For(IntakeSource s) => s.Kind == IntakeKind.Smb
         ? Smb(s.Host, s.Share, s.Path, s.Domain, s.UserName, s.PasswordProtected)
-        : new LocalFolder(Local(s.Path, "eingang"), !Path.IsPathRooted(s.Path));
+        : Local(s.Path, "eingang");
 
     public IFileFolder For(ExportPlan p) => p.Delivery == DeliveryKind.Smb
         ? Smb(p.Host, p.Share, p.Path, p.Domain, p.UserName, p.PasswordProtected)
-        : new LocalFolder(Local(p.Path, "exporte"), !Path.IsPathRooted(p.Path));
+        : Local(p.Path, "exporte");
 
     /// <summary>The answer to "Prüfen" for a folder that can be used.</summary>
     internal static string Found(int files) => files == 0 ? "Verbunden, der Ordner ist leer." : $"Verbunden, {UiKit.Ui.CountNoun(files, "Dateien")} gefunden.";
@@ -162,5 +170,10 @@ public sealed class FolderFactory(ConfigStore config, SecretProtector secrets)
         => new SmbFolder(new SmbShare(new SmbOptions(host ?? "", share ?? "", path, domain, user, secrets.Unprotect(password))), $"\\\\{host}\\{share}\\{path}".TrimEnd('\\'));
 
     /// <summary>A relative folder is inside the data volume.</summary>
-    private string Local(string path, string fallback) => Path.IsPathRooted(path) ? path : Path.Combine(config.DataDir, string.IsNullOrWhiteSpace(path) ? fallback : path);
+    private LocalFolder Local(string path, string fallback)
+    {
+        var full = Path.GetFullPath(Path.Combine(config.DataDir, string.IsNullOrWhiteSpace(path) ? fallback : path));
+        var data = Path.TrimEndingDirectorySeparator(Path.GetFullPath(config.DataDir)) + Path.DirectorySeparatorChar;
+        return new LocalFolder(full, full.StartsWith(data, StringComparison.Ordinal));
+    }
 }

@@ -140,20 +140,28 @@ public sealed class AutomationTests : IClassFixture<AppFixture>
         await AppFixture.LoginAsync(admin, "admin@example.com", "Start12345");
         var fields = new Dictionary<string, string>
         {
-            ["Input.Name"] = "Ablage", ["Input.Kind"] = "Folder", ["Input.IntervalMinutes"] = "15", ["Input.Path"] = Path.Combine(_app.DataDir, "ablage"), ["Input.DoneFolder"] = "verarbeitet",
+            ["Input.Name"] = "Ablage", ["Input.IsEnabled"] = "true", ["Input.IntervalMinutes"] = "15", ["Input.Path"] = Path.Combine(Path.GetTempPath(), "im-ablage-" + Guid.NewGuid().ToString("N")[..8]), ["Input.Done"] = "move", ["Input.DoneFolder"] = "verarbeitet",
         };
 
-        // "Prüfen" answers with the page; its form must post to the save handler again, not to the check
-        var checkedPage = await AppFixture.PostFormAsync(admin, "/Admin/Intake/Edit", fields, "/Admin/Intake/Edit?handler=Test");
-        var html = await AppFixture.TextAsync(checkedPage);
-        Assert.Contains("ist da und beschreibbar", html, StringComparison.Ordinal);
-        var form = System.Text.RegularExpressions.Regex.Match(html, "<form[^>]*class=\"mat-form\"[^>]*>").Value;
-        var action = System.Text.RegularExpressions.Regex.Match(form, "action=\"([^\"]*)\"").Groups[1].Value;
-        Assert.Equal("/Admin/Intake/Edit", System.Net.WebUtility.HtmlDecode(action));
+        // a folder that is not there is said at once, and nothing is saved unless the person wants it
+        var missing = await AppFixture.PostFormAsync(admin, "/Admin/Intake/Edit?kind=Folder", fields);
+        Assert.Contains("Trotzdem speichern", await AppFixture.TextAsync(missing), StringComparison.Ordinal);
+        Assert.False(await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().IntakeSource.AnyAsync(s => s.Name == "Ablage")));
+        Assert.False(Directory.Exists(fields["Input.Path"]));
+        Directory.CreateDirectory(fields["Input.Path"]);
 
-        var saved = await AppFixture.PostFormAsync(admin, "/Admin/Intake/Edit", fields, action);
+        // "Prüfen" answers with the page; its form must post to the save handler again, not to the check
+        var checkedPage = await AppFixture.PostFormAsync(admin, "/Admin/Intake/Edit?kind=Folder", fields, "/Admin/Intake/Edit?kind=Folder&handler=Test");
+        var html = await AppFixture.TextAsync(checkedPage);
+        Assert.Contains("Verbunden, der Ordner ist leer.", html, StringComparison.Ordinal);
+        var form = System.Text.RegularExpressions.Regex.Match(html, "<form[^>]*class=\"mat-form[^>]*>").Value;
+        var action = System.Text.RegularExpressions.Regex.Match(form, "action=\"([^\"]*)\"").Groups[1].Value;
+        Assert.Equal("/Admin/Intake/Edit?kind=Folder", System.Net.WebUtility.HtmlDecode(action));
+
+        var saved = await AppFixture.PostFormAsync(admin, "/Admin/Intake/Edit?kind=Folder", fields, System.Net.WebUtility.HtmlDecode(action));
         Assert.Equal("/Admin/Intake", AppFixture.LocationPath(saved));
         Assert.True(await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().IntakeSource.AnyAsync(s => s.Name == "Ablage")));
+        Directory.Delete(fields["Input.Path"], recursive: true);
     }
 
     [DatabaseFact]
@@ -204,7 +212,13 @@ public sealed class AutomationTests : IClassFixture<AppFixture>
         Assert.Equal(3, docs.Count);
         Assert.All(docs, d => Assert.StartsWith("Scanner: ", d.SourceDetail, StringComparison.Ordinal));
 
-        // a folder that cannot be reached is a failure of the run, written down, not an exception
+        // what became of each file stands beside the settings
+        var items = await _app.WithScopeAsync(sp => sp.GetRequiredService<IntakeService>().ItemsAsync(source, 10));
+        Assert.Equal(IntakeState.SetAside, items.Single(i => i.Name == "leer.pdf").State);
+        Assert.Contains("leer", items.Single(i => i.Name == "leer.pdf").Message, StringComparison.Ordinal);
+        Assert.Equal(2, items.Single(i => i.Name == "paket.zip").DocumentCount);
+
+        // a share that cannot be reached is a failure of the run, written down, not an exception
         var broken = await _app.WithScopeAsync(async sp =>
         {
             var db = sp.GetRequiredService<ImDbContext>();
@@ -214,7 +228,7 @@ public sealed class AutomationTests : IClassFixture<AppFixture>
             return s;
         });
         Assert.False(broken.LastRunOk);
-        Assert.StartsWith("Fehler", broken.LastStatus, StringComparison.Ordinal);
+        Assert.Contains("127.0.0.1", broken.LastStatus, StringComparison.Ordinal);
     }
 
     [DatabaseFact]
@@ -223,14 +237,8 @@ public sealed class AutomationTests : IClassFixture<AppFixture>
         await _app.EnsureAdminAsync();
 
         // documents of other tests of this class that are still waiting would turn up as "new" in the middle of this test
-        var waiting = await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Invoice.Where(i => i.ProcessingStatus == ProcessingStatus.Queued || i.ProcessingStatus == ProcessingStatus.Processing).Select(i => i.Id).ToListAsync());
-        foreach (var id in waiting)
-        {
-            await _app.ProcessedAsync(id);
-        }
+        await _app.WaitForQueueAsync();
 
-        // the documents of this test are taken at once, not 30 seconds after they were processed
-        ExportPlanService.Settle = TimeSpan.Zero;
         await _app.CreateDocumentAsync("PLAN-1");
         var folder = Path.Combine(_app.DataDir, "exporte-" + Guid.NewGuid().ToString("N")[..6]);
         var profile = await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().ExportProfile.Where(e => e.Name == "CSV je Rechnung").Select(e => e.Id).FirstAsync());
@@ -293,5 +301,197 @@ public sealed class AutomationTests : IClassFixture<AppFixture>
         var (failed, failedPlan) = await RunAsync(new ExportPlan { Name = "Weg", ExportProfileId = profile, Delivery = DeliveryKind.Webhook, Url = "http://127.0.0.1:1/x", Selection = ExportSelection.LastDays, Days = 1, IsEnabled = false });
         Assert.False(failed.Ok);
         Assert.Equal(1, failedPlan.FailedAttempts);
+    }
+
+    [DatabaseFact]
+    public async Task A_file_that_cannot_be_read_does_not_hold_up_the_others_and_is_set_aside()
+    {
+        await _app.EnsureAdminAsync();
+        var folder = Path.Combine(_app.DataDir, "eingang-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(folder);
+        var locked = Path.Combine(folder, "a-gesperrt.xml");
+        File.WriteAllBytes(locked, Sample("RE-SPERRE-1"));
+        File.WriteAllBytes(Path.Combine(folder, "b-gut.xml"), Sample("RE-SPERRE-2"));
+        File.SetLastWriteTimeUtc(locked, DateTime.UtcNow.AddMinutes(-2));
+        File.SetLastWriteTimeUtc(Path.Combine(folder, "b-gut.xml"), DateTime.UtcNow.AddMinutes(-1));
+        var id = await _app.WithScopeAsync(async sp =>
+        {
+            var source = new IntakeSource { Name = "Sperre", Kind = IntakeKind.Folder, Path = folder, DoneFolder = "verarbeitet", IsEnabled = false };
+            await sp.GetRequiredService<IntakeService>().SaveAsync(source);
+            return source.Id;
+        });
+        Task<IntakeOutcome> RunAsync() => _app.WithScopeAsync(async sp =>
+        {
+            var intake = sp.GetRequiredService<IntakeService>();
+            return await intake.RunAsync((await intake.FindAsync(id))!, manual: true);
+        });
+
+        await using (new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var first = await RunAsync();
+            Assert.Equal("b-gut.xml", Assert.Single(first.Added).Document.FileName);
+            Assert.Contains("a-gesperrt.xml", Assert.Single(first.Problems), StringComparison.Ordinal);
+            for (var attempt = 1; attempt < IntakeService.MaxAttempts; attempt++)
+            {
+                await RunAsync();
+            }
+
+            var item = (await _app.WithScopeAsync(sp => sp.GetRequiredService<IntakeService>().ItemsAsync(id, 10))).Single(i => i.Name == "a-gesperrt.xml");
+            Assert.Equal(IntakeState.SetAside, item.State);
+            Assert.Equal(IntakeService.MaxAttempts, item.Attempts);
+        }
+
+        // no more attempts: it goes to the others that failed, where a person finds it
+        Assert.Empty((await RunAsync()).Added);
+        Assert.Empty(Directory.GetFiles(folder));
+        Assert.Single(Directory.GetFiles(Path.Combine(folder, IntakeService.FailedFolder)));
+    }
+
+    private Task<long> ProfileAsync(string name) => _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().ExportProfile.Where(e => e.Name == name).Select(e => e.Id).FirstAsync());
+
+    private Task<ExportPlanService.RunResult> RunPlanAsync(long id) => _app.WithScopeAsync(async sp =>
+    {
+        var plans = sp.GetRequiredService<ExportPlanService>();
+        return await plans.RunAsync((await plans.FindAsync(id))!, manual: true);
+    });
+
+    private Task<long> SavePlanAsync(ExportPlan plan) => _app.WithScopeAsync(async sp =>
+    {
+        await sp.GetRequiredService<ExportPlanService>().SaveAsync(plan);
+        return plan.Id;
+    });
+
+    private Task CorrectAsync(long invoice, string key, string value) => _app.WithScopeAsync(async sp =>
+    {
+        var invoices = sp.GetRequiredService<InvoiceMesh.Services.InvoiceService>();
+        await invoices.CorrectAsync((await invoices.LoadAsync(invoice))!.Doc, CorrectionScope.Source, new Dictionary<string, string?> { [key] = value }, null, null);
+    });
+
+    [DatabaseFact]
+    public async Task A_document_corrected_after_its_delivery_is_delivered_again_and_marked_as_changed()
+    {
+        await _app.EnsureAdminAsync();
+        await _app.WaitForQueueAsync();
+        var (doc, _) = await _app.CreateDocumentAsync("ERNEUT-1");
+        var (other, _) = await _app.CreateDocumentAsync("ERNEUT-2");
+        var folder = Path.Combine(_app.DataDir, "exporte-" + Guid.NewGuid().ToString("N")[..6]);
+        var again = await SavePlanAsync(new ExportPlan { Name = "Mit Änderungen", ExportProfileId = await ProfileAsync("CSV je Rechnung"), Delivery = DeliveryKind.Folder, Path = folder, Days = 1, IsEnabled = false });
+        var once = await SavePlanAsync(new ExportPlan { Name = "Nur einmal", ExportProfileId = await ProfileAsync("CSV je Rechnung"), Delivery = DeliveryKind.Folder, Path = folder + "-einmal", Days = 1, Selection = ExportSelection.OnlyNew, IsEnabled = false });
+        Assert.True((await RunPlanAsync(again)).Count >= 2);
+        Assert.True((await RunPlanAsync(once)).Count >= 2);
+        foreach (var f in Directory.GetFiles(folder))
+        {
+            File.Delete(f);
+        }
+
+        await CorrectAsync(doc.Id, "BT-27", "Berichtigt GmbH");
+        var second = await RunPlanAsync(again);
+        Assert.True(second.Ok, second.Message);
+        Assert.Equal((1, 1), (second.Count, second.Changed));
+        var text = await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(folder)));
+        Assert.Contains("Berichtigt GmbH", text, StringComparison.Ordinal);
+        Assert.Contains("geändert", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("RE-ERNEUT-2", text, StringComparison.Ordinal);
+
+        // a plan that delivers everything once does not
+        Assert.Equal(0, (await RunPlanAsync(once)).Count);
+
+        // made again without another result: nothing to deliver
+        await _app.WithScopeAsync(async sp =>
+        {
+            var invoices = sp.GetRequiredService<InvoiceMesh.Services.InvoiceService>();
+            await invoices.RenormalizeAsync((await invoices.LoadAsync(other.Id))!.Doc, null);
+        });
+        Assert.Equal(0, (await RunPlanAsync(again)).Count);
+
+        // the runs are written down
+        var runs = await _app.WithScopeAsync(sp => sp.GetRequiredService<ExportPlanService>().RunsAsync(again, 10));
+        Assert.Equal(3, runs.Count);
+        Assert.Equal(1, runs[1].ChangedCount);
+    }
+
+    [DatabaseFact]
+    public async Task An_invalid_document_comes_when_it_is_valid_and_does_not_get_lost()
+    {
+        await _app.EnsureAdminAsync();
+        await _app.WaitForQueueAsync();
+        var (doc, _) = await _app.CreateDocumentAsync("SPAETER-1");
+        var plan = await SavePlanAsync(new ExportPlan { Name = "Nur gültige", ExportProfileId = await ProfileAsync("CSV je Rechnung"), Delivery = DeliveryKind.Folder, Path = Path.Combine(_app.DataDir, "exporte-" + Guid.NewGuid().ToString("N")[..6]), Days = 1, OnlyValid = true, IsEnabled = false });
+        await RunPlanAsync(plan);
+
+        await CorrectAsync(doc.Id, "BT-112", "1.00");
+        var broken = await RunPlanAsync(plan);
+        Assert.Equal(0, broken.Count);
+        Assert.Equal(1, broken.Invalid);
+        Assert.Contains("wartet auf eine Korrektur", broken.Message, StringComparison.Ordinal);
+
+        await CorrectAsync(doc.Id, "BT-112", "1243.50");
+        await CorrectAsync(doc.Id, "BT-27", "Später GmbH");
+        Assert.Equal(1, (await RunPlanAsync(plan)).Count);
+    }
+
+    [DatabaseFact]
+    public async Task A_plan_with_an_umlaut_reaches_its_address_and_the_check_sends_what_the_delivery_sends()
+    {
+        await _app.EnsureAdminAsync();
+        await _app.CreateDocumentAsync("UMLAUT-1");
+        var headers = new List<Dictionary<string, string>>();
+        var hook = WebApplication.CreateSlimBuilder();
+        hook.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var server = hook.Build();
+        server.MapPost("/hook", (HttpRequest r) =>
+        {
+            headers.Add(r.Headers.ToDictionary(h => h.Key, h => h.Value.ToString(), StringComparer.OrdinalIgnoreCase));
+            return Results.Ok();
+        });
+        await server.StartAsync();
+
+        var plan = new ExportPlan { Name = "Täglich für Köln", ExportProfileId = await ProfileAsync("JSON (vollständig)"), Delivery = DeliveryKind.Webhook, Url = server.Urls.First() + "/hook", Selection = ExportSelection.LastDays, Days = 1, IsEnabled = false };
+        var check = await _app.WithScopeAsync(sp => sp.GetRequiredService<ExportPlanService>().CheckAsync(plan));
+        Assert.True(check.Ok, check.Message);
+        var result = await RunPlanAsync(await SavePlanAsync(plan));
+        Assert.True(result.Ok, result.Message);
+
+        Assert.Equal(2, headers.Count);
+        Assert.All(headers, h => Assert.Equal("Täglich für Köln", Uri.UnescapeDataString(h["X-InvoiceMesh-Export"])));
+        Assert.Equal(headers[0].Keys.Where(k => k.StartsWith("X-InvoiceMesh", StringComparison.OrdinalIgnoreCase)).Except(["X-InvoiceMesh-Test"], StringComparer.OrdinalIgnoreCase).Order(),
+            headers[1].Keys.Where(k => k.StartsWith("X-InvoiceMesh", StringComparison.OrdinalIgnoreCase)).Order());
+        Assert.Contains("vollst%C3%A4ndig", headers[1]["Content-Disposition"], StringComparison.OrdinalIgnoreCase);
+    }
+
+    [DatabaseFact]
+    public async Task A_plan_or_a_source_that_fails_does_not_stop_the_ones_after_it()
+    {
+        await _app.EnsureAdminAsync();
+        await _app.CreateDocumentAsync("REIHE-1");
+        var folder = Path.Combine(_app.DataDir, "reihe-" + Guid.NewGuid().ToString("N")[..6]);
+        var profile = await ProfileAsync("CSV je Rechnung");
+        var due = DateTime.UtcNow.AddMinutes(-5);
+        var (bad, good, badSource, goodSource) = await _app.WithScopeAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<ImDbContext>();
+            var first = db.ExportPlan.Add(new ExportPlan { Name = "Schlecht", ExportProfileId = profile, Delivery = DeliveryKind.Webhook, Url = "das ist keine Adresse", Selection = ExportSelection.LastDays, Days = 1, NextRunDate = due.AddMinutes(-1) }).Entity;
+            var second = db.ExportPlan.Add(new ExportPlan { Name = "Gut", ExportProfileId = profile, Delivery = DeliveryKind.Folder, Path = folder, Selection = ExportSelection.LastDays, Days = 1, NextRunDate = due }).Entity;
+            var third = db.IntakeSource.Add(new IntakeSource { Name = "Ohne Server", Kind = IntakeKind.Mailbox, Host = null, Port = 0, NextRunDate = due.AddMinutes(-1) }).Entity;
+            Directory.CreateDirectory(folder + "-ein");
+            var fourth = db.IntakeSource.Add(new IntakeSource { Name = "Gut", Kind = IntakeKind.Folder, Path = folder + "-ein", NextRunDate = due }).Entity;
+            await db.SaveChangesAsync();
+            return (first.Id, second.Id, third.Id, fourth.Id);
+        });
+
+        await _app.WithScopeAsync(sp => sp.GetRequiredService<ExportPlanService>().RunDueAsync());
+        await _app.WithScopeAsync(sp => sp.GetRequiredService<IntakeService>().RunDueAsync());
+
+        await _app.WithScopeAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<ImDbContext>();
+            Assert.False((await db.ExportPlan.AsNoTracking().FirstAsync(p => p.Id == bad)).LastRunOk);
+            Assert.True((await db.ExportPlan.AsNoTracking().FirstAsync(p => p.Id == good)).LastRunOk);
+            Assert.Single(Directory.GetFiles(folder));
+            Assert.False((await db.IntakeSource.AsNoTracking().FirstAsync(p => p.Id == badSource)).LastRunOk);
+            Assert.NotNull((await db.IntakeSource.AsNoTracking().FirstAsync(p => p.Id == goodSource)).LastRunDate);
+            await db.ExportPlan.Where(p => p.Id == bad || p.Id == good).ExecuteDeleteAsync();
+            await db.IntakeSource.Where(p => p.Id == badSource || p.Id == goodSource).ExecuteDeleteAsync();
+        });
     }
 }

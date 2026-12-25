@@ -101,4 +101,73 @@ public sealed class ShareTests : IClassFixture<AppFixture>
         Assert.Contains("widerrufen", await AppFixture.TextAsync(revoked));
         Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"/s/{Guid.NewGuid()}")).StatusCode);
     }
+
+    [DatabaseFact]
+    public async Task Only_the_files_of_the_present_data_are_offered_and_given()
+    {
+        var (doc, link) = await DocumentWithLinkAsync("Stand");
+        Task<long> PdfAsync() => _app.WithScopeAsync(async sp =>
+        {
+            var invoices = sp.GetRequiredService<InvoiceService>();
+            return (await invoices.GeneratePdfAsync((await invoices.LoadAsync(doc.Id))!.Doc)).Id;
+        });
+        var before = await PdfAsync();
+        await _app.WithScopeAsync(async sp =>
+        {
+            var invoices = sp.GetRequiredService<InvoiceService>();
+            await invoices.CorrectAsync((await invoices.LoadAsync(doc.Id))!.Doc, CorrectionScope.Source, new Dictionary<string, string?> { ["BT-27"] = "Berichtigt GmbH" }, null, null);
+        });
+        var after = await PdfAsync();
+
+        using var visitor = _app.NewClient();
+        var page = await AppFixture.TextAsync(visitor, $"/s/{link.Token}");
+        Assert.Contains("von Berichtigt GmbH", page, StringComparison.Ordinal);
+        Assert.DoesNotContain($"fileId={before}\"", page, StringComparison.Ordinal);
+        Assert.Contains($"fileId={after}\"", page, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"/s/{link.Token}/file/generated?fileId={before}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"/s/{link.Token}/file/generated?fileId={after}")).StatusCode);
+
+        // nothing of the inside: no validation, no way into the application
+        Assert.DoesNotContain("Warnungen", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("href=\"/Invoices", page, StringComparison.Ordinal);
+    }
+
+    [DatabaseFact]
+    public async Task The_pictures_of_the_pages_follow_the_rights_the_password_and_the_end_of_the_link()
+    {
+        await _app.EnsureAdminAsync();
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 10, 0, 0, 0, 20, 8, 2, 0, 0, 0];
+        async Task<ShareLink> LinkAsync(bool original, string? password)
+        {
+            var (_, link) = await DocumentWithLinkAsync("Seiten-" + Guid.NewGuid().ToString("N")[..6], password, original);
+            // the pages as the preview service keeps them: of the original (o...) and of the readable view (x...)
+            foreach (var version in new[] { "oabc", "x1-0" })
+            {
+                var folder = Path.Combine(_app.DataDir, "cache", "preview", $"{link.InvoiceId}", version);
+                Directory.CreateDirectory(folder);
+                await File.WriteAllBytesAsync(Path.Combine(folder, "page-1.png"), png);
+            }
+
+            return link;
+        }
+
+        async Task<HttpStatusCode> PageAsync(ShareLink link, string version)
+        {
+            using var visitor = _app.NewClient();
+            return (await visitor.GetAsync($"/s/{link.Token}/page/{version}/1")).StatusCode;
+        }
+
+        var open = await LinkAsync(original: true, null);
+        Assert.Equal(HttpStatusCode.OK, await PageAsync(open, "oabc"));
+        Assert.Equal(HttpStatusCode.NotFound, await PageAsync(open, "..%2f..%2fkeys"));
+
+        var data = await LinkAsync(original: false, null);
+        Assert.Equal(HttpStatusCode.NotFound, await PageAsync(data, "oabc"));
+        Assert.Equal(HttpStatusCode.OK, await PageAsync(data, "x1-0"));
+
+        Assert.Equal(HttpStatusCode.NotFound, await PageAsync(await LinkAsync(true, "Sesam-oeffne-dich"), "oabc"));
+
+        await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().ShareLink.Where(l => l.Id == open.Id).ExecuteUpdateAsync(s => s.SetProperty(l => l.ExpiresDate, DateTime.UtcNow.AddMinutes(-1))));
+        Assert.Equal(HttpStatusCode.Gone, await PageAsync(open, "oabc"));
+    }
 }
