@@ -54,7 +54,13 @@ public sealed class ValidationReport
 
     public int Infos => Findings.Count(f => f.Severity == Severity.Info);
 
-    public ValidationStatus Status => Errors > 0 ? ValidationStatus.Invalid : Warnings > 0 ? ValidationStatus.Warnings : ValidationStatus.Valid;
+    /// <summary>
+    /// The verdict about the invoice. A value the user's own schema does not take is an error a person has to look at, but it makes no valid invoice invalid.
+    /// </summary>
+    public ValidationStatus Status => Findings.Any(f => f.Severity == Severity.Error && IsAboutInvoice(f)) ? ValidationStatus.Invalid : Errors + Warnings > 0 ? ValidationStatus.Warnings : ValidationStatus.Valid;
+
+    /// <summary>False for what is about the target schema and the mapping of this installation.</summary>
+    public static bool IsAboutInvoice(Finding finding) => finding.Scope is not (CheckScope.Schema or CheckScope.Mapping);
 
     public static string ScopeLabel(CheckScope scope) => scope switch
     {

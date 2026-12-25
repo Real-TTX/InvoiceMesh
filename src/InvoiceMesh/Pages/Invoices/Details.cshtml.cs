@@ -32,6 +32,9 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
     /// <summary>The next document somebody should look at: confirming this one goes on with it.</summary>
     public long? NextId { get; private set; }
 
+    /// <summary>What to ask before an XRechnung is made that would leave something out; null when it has everything.</summary>
+    public string? XRechnungWarning => Ctx.XRechnungLoss(Invoices.DefaultSyntax(Ctx.Format)) is { } loss ? $"{loss} Trotzdem erstellen?" : null;
+
     /// <summary>The XRechnung of the data as they are now; one that was written before a correction does not count.</summary>
     public GeneratedFile? XRechnung => Ctx.Files.FirstOrDefault(f => f.RevisionId == Doc.CurrentRevisionId && f.Kind is GeneratedKind.XRechnungUbl or GeneratedKind.XRechnungCii);
 

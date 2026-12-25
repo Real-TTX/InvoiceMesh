@@ -1,6 +1,7 @@
 @page "/s/{token:guid}"
 @model InvoiceMesh.Pages.Share.IndexModel
 @using InvoiceMesh.Core.Semantics
+@using InvoiceMesh.Services.Documents
 @{
     Layout = "_Bare";
 }
@@ -53,9 +54,13 @@
                         <dt>Fällig</dt><dd>@(d.Date("BT-9") is { } due ? Fmt.Date(due) : "–")</dd>
                         <dt>Lieferant</dt><dd>@(d.Get("BT-27") ?? "–")</dd>
                         <dt>Empfänger</dt><dd>@(d.Get("BT-44") ?? "–")</dd>
-                        <dt>Netto</dt><dd>@Ui.Amount(d.Decimal("BT-109"), cur)</dd>
-                        <dt>Umsatzsteuer</dt><dd>@Ui.Amount(d.Decimal("BT-110"), cur)</dd>
-                        <dt>Gesamt</dt><dd><strong>@Ui.Amount(d.Decimal("BT-112"), cur)</strong></dd>
+                        @foreach (var (label, id) in new[] { ("Netto", "BT-109"), ("Umsatzsteuer", "BT-110"), ("Gesamt", "BT-112"), ("Zahlbetrag", "BT-115") })
+                        {
+                            if (d.Get(id) is not null && (id != "BT-115" || d.Decimal(id) != d.Decimal("BT-112")))
+                            {
+                                <dt>@label</dt><dd>@InvoiceWords.Show(id, d.Get(id), cur)</dd>
+                            }
+                        }
                         <dt>Format</dt><dd>@c.Format?.Summary</dd>
                     </dl>
                 </div>
@@ -65,7 +70,7 @@
                 <div class="mat-card__body">
                     @if (c.Validation is { } val)
                     {
-                        <p>@val.Errors Fehler, @val.Warnings Warnungen. XRechnung @(val.XRechnungReady ? "möglich" : "nicht möglich").</p>
+                        <p>XRechnung @(val.XRechnungReady ? "möglich" : "nicht möglich").</p>
                     }
                     <div class="mat-btn-row mat-btn-row--plain">
                         @if (Model.Link.AllowOriginal)
@@ -96,10 +101,10 @@
                             @foreach (var l in d.Items(SemanticCatalog.Lines))
                             {
                                 <tr>
-                                    <td data-label="Bezeichnung">@l.Get("BT-153")</td>
-                                    <td data-label="Menge" class="mat-num">@l.Get("BT-129") @l.Get("BT-130")</td>
-                                    <td data-label="Einzelpreis" class="mat-num mat-hide-sm">@Ui.Amount(l.Decimal("BT-146"), cur)</td>
-                                    <td data-label="Netto" class="mat-num">@Ui.Amount(l.Decimal("BT-131"), cur)</td>
+                                    <td data-label="Bezeichnung">@l.Get("BT-153")@if (string.Join('\n', InvoiceWords.LineDetails(l, cur)) is { Length: > 0 } more) {<span class="im-line__more">@more</span>}</td>
+                                    <td data-label="Menge" class="mat-num">@InvoiceWords.Show("BT-129", l.Get("BT-129"), cur)&nbsp;@CodeNames.Unit(l.Get("BT-130"))</td>
+                                    <td data-label="Einzelpreis" class="mat-num mat-hide-sm">@InvoiceWords.Show("BT-146", l.Get("BT-146"), cur)</td>
+                                    <td data-label="Netto" class="mat-num">@InvoiceWords.Show("BT-131", l.Get("BT-131"), cur)</td>
                                 </tr>
                             }
                         </tbody>
@@ -107,5 +112,21 @@
                 </div>
             </div>
         </section>
+
+        @if (Model.Attachments is { Count: > 0 } attachments)
+        {
+            <section class="mat-card" aria-labelledby="share-attachments">
+                <div class="mat-card__head">@Ui.Icon("paperclip")<h2 class="mat-card__title" id="share-attachments">Anhänge</h2></div>
+                <ul class="mat-itemlist">
+                    @foreach (var a in attachments)
+                    {
+                        <li class="mat-item"><a class="mat-item__main" href="/s/@Model.Token/file/attachment?fileId=@a.Number">
+                            @Ui.Icon("download")
+                            <span class="mat-item__body"><span class="mat-item__title">@a.Name</span><span class="mat-item__text">@a.Size</span></span>
+                        </a></li>
+                    }
+                </ul>
+            </section>
+        }
     }
 </div>

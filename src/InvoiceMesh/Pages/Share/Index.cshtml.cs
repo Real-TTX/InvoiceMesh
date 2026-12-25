@@ -1,3 +1,4 @@
+using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -29,6 +30,11 @@ public sealed class IndexModel(ShareService shares, InvoiceService invoices, Tim
     public bool CanShow => State == ShareState.Active && !NeedsPassword && Ctx is not null;
 
     public InvoiceContext? Ctx { get; private set; }
+
+    /// <summary>The files inside of the invoice; they are part of the original, so the link gives them only with it.</summary>
+    public IReadOnlyList<(int Number, string Name, string Size)> Attachments => Ctx is null || !Link.AllowOriginal ? [] :
+        [.. Ctx.Extracted.Items(SemanticCatalog.Attachments).Select((a, i) => (Item: a, Number: i + 1)).Where(a => a.Item.Get(SemanticCatalog.AttachmentSize) is not null)
+            .Select(a => (a.Number, a.Item.Get("BT-125") ?? a.Item.Get("BT-122") ?? "Anhang", long.TryParse(a.Item.Get(SemanticCatalog.AttachmentSize), out var size) ? Fmt.FileSize(size) : ""))];
 
     public string RemainingText => ShareService.Remaining(Link, clock.GetUtcNow().UtcDateTime);
 

@@ -13,6 +13,7 @@ using InvoiceMesh.Core.Validation;
 using InvoiceMesh.Core.Xml;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
+using InvoiceMesh.Services.Documents;
 using InvoiceMesh.Services.Processing;
 using InvoiceMesh.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -297,7 +298,7 @@ public sealed class InvoiceService(
     }
 
     /// <summary>The syntax an XRechnung is made in when nobody says one: the one of the settings, else the one of the invoice.</summary>
-    private InvoiceSyntax DefaultSyntax(DetectedFormat? format) => config.Current.Processing.XRechnungSyntax switch
+    public InvoiceSyntax DefaultSyntax(DetectedFormat? format) => config.Current.Processing.XRechnungSyntax switch
     {
         XRechnungSyntaxChoice.Ubl => InvoiceSyntax.Ubl,
         XRechnungSyntaxChoice.Cii => InvoiceSyntax.Cii,
@@ -495,7 +496,7 @@ public sealed class InvoiceService(
         var made = MakeXRechnung(electronic, corrected, places, syntax ?? DefaultSyntax(context.Format));
         if (made.Xml is null)
         {
-            var problems = made.Problems.Select(p => p.Message).Distinct().ToList();
+            var problems = made.Problems.Select(FindingText.Plain).Distinct().ToList();
             throw new InvoiceException($"Für eine XRechnung fehlt noch etwas: {string.Join(" ", problems.Take(3))}{(problems.Count > 3 ? $" Und {problems.Count - 3} weitere." : "")}");
         }
 

@@ -91,6 +91,15 @@ public sealed class InvoiceContext
 
     public List<Finding> XRechnungMissing { get; init; } = [];
 
+    /// <summary>What an XRechnung still needs, without the notes about what one could not carry.</summary>
+    public IEnumerable<Finding> XRechnungProblems => XRechnungMissing.Except(XRechnungLosses);
+
+    /// <summary>What an XRechnung could not carry, a note for each syntax that would not be complete.</summary>
+    public IEnumerable<Finding> XRechnungLosses => XRechnungMissing.Where(f => f.RuleId == InvoiceService.LostRule(InvoiceSyntax.Ubl) || f.RuleId == InvoiceService.LostRule(InvoiceSyntax.Cii));
+
+    /// <summary>What an XRechnung in this syntax could not carry, as a sentence; null when it has everything.</summary>
+    public string? XRechnungLoss(InvoiceSyntax syntax) => XRechnungMissing.FirstOrDefault(f => f.RuleId == InvoiceService.LostRule(syntax))?.Message;
+
     public List<GeneratedFile> Files { get; init; } = [];
 
     /// <summary>The corrections that count: the newest per key, unless it was taken back.</summary>

@@ -10,11 +10,18 @@ namespace InvoiceMesh.Pages.Invoices;
 public sealed class ValidationModel(InvoiceService invoices) : InvoicePage(invoices)
 {
     /// <param name="Href">Where the value can be changed; null when a finding is about the file as a whole.</param>
-    public sealed record Row(Finding Finding, string Title, string Text, string? Href);
+    /// <param name="HasRule">False when there is no rule to look up.</param>
+    public sealed record Row(Finding Finding, string Title, string Text, string? Href, bool HasRule = true);
 
     protected override string TabKey => "validation";
 
     public IReadOnlyList<Row> Findings { get; private set; } = [];
+
+    /// <summary>What does not fit the target schema or the mapping: it says nothing about the invoice.</summary>
+    public IReadOnlyList<Row> Target { get; private set; } = [];
+
+    /// <summary>What an XRechnung could not carry, per syntax.</summary>
+    public IReadOnlyList<Row> Lost { get; private set; } = [];
 
     /// <summary>What an XRechnung needs beyond the errors that are listed already.</summary>
     public IReadOnlyList<Row> Missing { get; private set; } = [];
@@ -30,8 +37,11 @@ public sealed class ValidationModel(InvoiceService invoices) : InvoicePage(invoi
         }
 
         var all = Ctx.ValidationReport?.Findings ?? [];
-        Findings = [.. all.Where(f => f.RuleId is not ("PLAUS-UNSURE" or "TEXT-LINES")).OrderByDescending(f => f.Severity).ThenBy(f => f.Scope).Select(ToRow)];
-        Missing = [.. Ctx.XRechnungMissing.Where(m => !all.Any(f => f.Severity == Severity.Error && f.RuleId == m.RuleId && f.Location == m.Location)).Select(ToRow)];
+        var rows = all.Where(f => f.RuleId is not ("PLAUS-UNSURE" or "TEXT-LINES")).OrderByDescending(f => f.Severity).ThenBy(f => f.Scope).ToLookup(ValidationReport.IsAboutInvoice, ToRow);
+        Findings = [.. rows[true]];
+        Target = [.. rows[false]];
+        Lost = [.. Ctx.XRechnungLosses.Select(f => new Row(f, "Nicht vollständig", f.Message, null, HasRule: false))];
+        Missing = [.. Ctx.XRechnungProblems.Where(m => !all.Any(f => f.Severity == Severity.Error && f.RuleId == m.RuleId && f.Location == m.Location)).Select(ToRow)];
         UnsureCount = Doc.ReviewedDate is null ? all.Count(f => f.RuleId == "PLAUS-UNSURE") : 0;
         return Page();
     }

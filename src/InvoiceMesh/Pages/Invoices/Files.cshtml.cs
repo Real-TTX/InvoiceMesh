@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 using InvoiceMesh.Core.Formats;
+using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Core.Xml;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
@@ -14,7 +16,8 @@ namespace InvoiceMesh.Pages.Invoices;
 public sealed record FilePreview(string Key, string Title, string? FrameUrl, string? Text);
 
 /// <summary>A file of the document in the list of the outputs. "Not current" is one that was made before the data changed.</summary>
-public sealed record FileEntry(string Key, string Icon, string Title, string Detail, string Download, bool IsCurrent = true);
+/// <param name="IsShown">False for a file the page only hands over: what a stranger attached is not opened here.</param>
+public sealed record FileEntry(string Key, string Icon, string Title, string Detail, string Download, bool IsCurrent = true, bool IsShown = true);
 
 /// <summary>
 /// The outputs of a document, each on its own: the original, the embedded XML, the normalized data, the extracted data, the validation report and the files
@@ -31,6 +34,12 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
     public FilePreview? Preview { get; private set; }
 
     public IReadOnlyList<FileEntry> Entries { get; private set; } = [];
+
+    /// <summary>What to ask before an XRechnung is made that would leave something out; null when it has everything.</summary>
+    public string? Warning(InvoiceSyntax syntax) => Ctx.XRechnungLoss(syntax) is { } loss ? $"{loss} Trotzdem erstellen?" : null;
+
+    /// <summary>What the shown file leaves out, when it is an XRechnung that is not complete.</summary>
+    public string? PreviewLoss { get; private set; }
 
     /// <summary>A file was chosen: on a phone the page shows it in place of the list.</summary>
     public bool IsChosen => Show is not null && Preview is not null;
@@ -82,6 +91,16 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
             yield return new FileEntry("embedded", "file-code", "XML aus dem PDF", $"{xml.FileName} · {Fmt.FileSize(xml.SizeBytes)}", $"/files/{Doc.Id}/embedded");
         }
 
+        var number = 0;
+        foreach (var a in Ctx.Extracted.Items(SemanticCatalog.Attachments))
+        {
+            number++;
+            if (long.TryParse(a.Get(SemanticCatalog.AttachmentSize), NumberStyles.None, CultureInfo.InvariantCulture, out var size))
+            {
+                yield return new FileEntry($"a{number}", "paperclip", a.Get("BT-125") ?? a.Get("BT-122") ?? "Anhang", $"Anhang der Rechnung · {Fmt.FileSize(size)}", $"/files/{Doc.Id}/attachment/{number}", IsShown: false);
+            }
+        }
+
         yield return new FileEntry("original", "file", "Original", $"{Doc.FileName} · {Fmt.FileSize(Doc.SizeBytes)}", $"/files/{Doc.Id}/original?download=1");
     }
 
@@ -111,6 +130,8 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
             return null;
         }
 
+        var at = generated.Check?.IndexOf("Nicht enthalten:", StringComparison.Ordinal) ?? -1;
+        PreviewLoss = at < 0 ? null : generated.Check![at..];
         return generated.Kind is GeneratedKind.XRechnungUbl or GeneratedKind.XRechnungCii
             ? new FilePreview(key, Labels.Of(generated.Kind), null, PrettyXml(await files.ReadAllAsync(stored, ct)))
             : new FilePreview(key, "PDF-Ansicht", $"/files/generated/{generated.Id}", null);

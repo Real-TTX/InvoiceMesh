@@ -1,0 +1,7 @@
+/* The content of an invoice: the rules it was checked with, and its lines on the shared page. */
+.im-rules { margin: 0; font-size: var(--mat-fs-xs); color: var(--mat-text-muted); overflow-wrap: anywhere; }
+.im-rules dt { font-weight: 600; margin-top: var(--mat-space-2); }
+.im-rules dd { margin: 0; }
+.im-line__more { display: block; font-size: var(--mat-fs-sm); color: var(--mat-text-muted); white-space: pre-line; overflow-wrap: anywhere; }
+/* The head of a card gives its icon a size and a colour; the one inside of a pill has those of the pill. */
+.mat-card__head .mat-pill .mat-icon { width: 14px; height: 14px; color: inherit; }

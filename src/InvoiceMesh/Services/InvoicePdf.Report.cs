@@ -12,8 +12,9 @@ public sealed partial class InvoicePdf
     public byte[] ValidationReport(InvoiceContext c)
     {
         var report = c.ValidationReport ?? new ValidationReport();
-        var lost = c.XRechnungMissing.Where(f => f.RuleId == InvoiceService.LostRule(Core.Formats.InvoiceSyntax.Ubl) || f.RuleId == InvoiceService.LostRule(Core.Formats.InvoiceSyntax.Cii)).ToList();
-        var missing = c.XRechnungMissing.Except(lost).ToList();
+        var lost = c.XRechnungLosses.ToList();
+        var missing = c.XRechnungProblems.ToList();
+        var about = report.Findings.OrderByDescending(f => f.Severity).ToLookup(Core.Validation.ValidationReport.IsAboutInvoice);
         return Document.Create(doc => doc.Page(page =>
         {
             Setup(page);
@@ -38,8 +39,8 @@ public sealed partial class InvoicePdf
                     });
                     row.RelativeItem(2).Column(facts =>
                     {
-                        Fact(facts, "Fehler", report.Errors.ToString(CultureInfo.InvariantCulture));
-                        Fact(facts, "Warnungen", report.Warnings.ToString(CultureInfo.InvariantCulture));
+                        Fact(facts, "Fehler", about[true].Count(f => f.Severity == Severity.Error).ToString(CultureInfo.InvariantCulture));
+                        Fact(facts, "Warnungen", about[true].Count(f => f.Severity == Severity.Warning).ToString(CultureInfo.InvariantCulture));
                         Fact(facts, "Hinweise", report.Infos.ToString(CultureInfo.InvariantCulture));
                         Fact(facts, "XRechnung möglich", c.Validation?.XRechnungReady == true ? "ja" : "nein");
                     });
@@ -60,7 +61,13 @@ public sealed partial class InvoicePdf
                 }
 
                 Heading(col, "Befunde");
-                Findings(col, [.. report.Findings.OrderByDescending(f => f.Severity)], "Keine Befunde.");
+                Findings(col, [.. about[true]], "Keine Befunde.");
+                if (about[false].Any())
+                {
+                    Heading(col, "Zieldaten");
+                    Findings(col, [.. about[false]], "");
+                }
+
                 if (missing.Count > 0)
                 {
                     Heading(col, "Was für eine XRechnung fehlt");

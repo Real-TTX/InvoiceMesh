@@ -483,14 +483,23 @@ public static class MappingEngine
             }
         }
 
-        foreach (var (group, items) in input.Semantic.Groups)
+        AddUnusedItems(input.Semantic.Groups, "", used, report);
+    }
+
+    /// <summary>The groups and those inside of their items: the allowances of the lines are lost as easily as the lines.</summary>
+    private static void AddUnusedItems(IEnumerable<KeyValuePair<string, List<SemanticItem>>> groups, string path, HashSet<string> used, MappingReport report)
+    {
+        foreach (var (group, items) in groups)
         {
             var ids = items.SelectMany(i => i.Fields.Keys).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal);
             foreach (var id in ids.Where(id => !used.Contains("item:" + id)))
             {
                 var sample = items.Select(i => i.Get(id)).FirstOrDefault(v => v is not null) ?? string.Empty;
-                report.Unused.Add(new UnusedSource($"{group} · bt:{id}", SemanticCatalog.LabelOf(id), items.Count > 1 ? $"{sample} (… {items.Count} Einträge)" : sample));
+                report.Unused.Add(new UnusedSource($"{path}{group} · bt:{id}", SemanticCatalog.LabelOf(id), items.Count > 1 ? $"{sample} (… {items.Count} Einträge)" : sample));
             }
+
+            var below = items.SelectMany(i => i.Groups ?? []).GroupBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Select(g => KeyValuePair.Create(g.Key, g.SelectMany(x => x.Value).ToList()));
+            AddUnusedItems(below, $"{path}{group} · ", used, report);
         }
     }
 }
