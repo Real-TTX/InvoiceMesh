@@ -121,6 +121,11 @@ internal sealed partial class TextItems
 
         public decimal? Rate { get; init; }
 
+        /// <summary>The discount of the line in percent, when quantity × price less this gives the amount, and what its column is called.</summary>
+        public decimal? Discount { get; init; }
+
+        public string? DiscountTitle { get; init; }
+
         /// <summary>Quantity × price gives the amount.</summary>
         public bool Proven { get; init; }
 
@@ -344,7 +349,8 @@ internal sealed partial class TextItems
             tokens = [.. tokens.Where(t => At(t) != ColumnKind.Position)];
         }
 
-        var percents = row.Numbers.Where(n => n.IsPercent).ToList();
+        // "Rabatt %" over a number without the sign is a percentage too.
+        var percents = row.Numbers.Where(n => n.IsPercent || map?[row.Cells.Last(c => c.Start <= n.Start || c.Index == 0).Index] is { Kind: ColumnKind.Discount, Title: var title } && title.Contains('%', StringComparison.Ordinal)).ToList();
         var (q, price, amount, discount) = Prove(row, tokens, At, percents, position is not null && map is null ? positionEnd : -1);
         var proven = amount is not null;
         if (!proven)
@@ -447,6 +453,8 @@ internal sealed partial class TextItems
             Price = price?.Value,
             Amount = amount!.Value,
             Rate = rate,
+            Discount = discount?.Value,
+            DiscountTitle = head?.Columns.FirstOrDefault(c => c.Kind == ColumnKind.Discount)?.Title.Trim(' ', '%', '(', ')'),
             Proven = proven,
             AmountAlone = alone,
         };
@@ -891,6 +899,16 @@ internal sealed partial class TextItems
             if (line.Rate is { } rate)
             {
                 item.Set("BT-152", SemanticDocument.Format(rate), sure, where);
+            }
+
+            if (line is { Proven: true, Discount: { } percent, Quantity: { } count, Price: { } single } && Math.Round(count * single, 2, MidpointRounding.AwayFromZero) is var full && full > line.Amount)
+            {
+                var allowance = new SemanticItem();
+                allowance.Set("BT-139", line.DiscountTitle, amounts, where);
+                allowance.Set("BT-138", SemanticDocument.Format(percent), amounts, where);
+                allowance.Set("BT-137", SemanticDocument.Format(full), amounts, "Berechnet: Menge × Preis");
+                allowance.Set("BT-136", SemanticDocument.Format(full - line.Amount), amounts, "Berechnet: Menge × Preis − Betrag");
+                item.EnsureGroup(SemanticCatalog.LineAllowances).Add(allowance);
             }
 
             items.Add(item);

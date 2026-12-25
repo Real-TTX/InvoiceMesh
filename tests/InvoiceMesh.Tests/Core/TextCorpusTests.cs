@@ -11,7 +11,7 @@ namespace InvoiceMesh.Tests.Core;
 /// Every invoice is read in three forms: as printed (columns by position), flattened (a wide gap is three spaces, no blank lines: what text recognition delivers), and drawn as a PDF
 /// (<see cref="PaperPdf"/>) and read back from its text layer. A value that is expected and right counts as right, one that differs or that the invoice does not say counts as wrong, one that is not there as missing.
 /// The files: <c>BT-n = value</c>; <c>% rate | basis | tax</c>; <c>- reason | percent | amount</c> for a discount, <c>+</c> for a charge;
-/// <c>&gt; number | name | quantity | unit | price | VAT rate | amount | description | article</c> for a line; <c>ocr = 90</c> for text that came from a scan.
+/// <c>&gt; number | name | quantity | unit | price | VAT rate | amount | description | article</c> for a line, <c>&gt;- reason | percent | amount | basis</c> for the discount of the line above; <c>ocr = 90</c> for text that came from a scan.
 /// </summary>
 public partial class TextCorpusTests(ITestOutputHelper output)
 {
@@ -88,18 +88,7 @@ public partial class TextCorpusTests(ITestOutputHelper output)
             _ => expected.Text,
         };
         var doc = TextInvoiceExtractor.Extract(text, expected.Ocr).Semantic;
-        var read = new Dictionary<string, SemanticValue>(doc.Fields, StringComparer.Ordinal);
-
-        foreach (var (group, items) in doc.Groups)
-        {
-            for (var i = 0; i < items.Count; i++)
-            {
-                foreach (var (field, value) in items[i].Fields)
-                {
-                    read[SemanticDocument.ItemKey(group, i, field)] = value;
-                }
-            }
-        }
+        var read = doc.All().ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
 
         var (right, sure) = (0, 0);
         void Sure(SemanticValue value) => sure += value.Confidence == Confidence.Low ? 0 : 1;
@@ -156,6 +145,9 @@ public partial class TextCorpusTests(ITestOutputHelper output)
         {
             switch (row[0])
             {
+                case '>' when row.StartsWith(">-", StringComparison.Ordinal):
+                    Item($"{values.Keys.Last(k => k.StartsWith(SemanticCatalog.Lines + "[", StringComparison.Ordinal)).Split('/')[0]}/{SemanticCatalog.LineAllowances}", row[1..], "BT-139", "BT-138", "BT-136", "BT-137");
+                    break;
                 case '>':
                     Item(SemanticCatalog.Lines, row, "BT-126", "BT-153", "BT-129", "BT-130", "BT-146", "BT-152", "BT-131", "BT-154", "BT-155");
                     break;

@@ -59,5 +59,6 @@ BT-115 = 2767.35
 % 19 | 2325.5 | 441.85
 > 1 | Broschüre A5, 24 Seiten | 5000 | H87 | 0.382 | | 1910 | Umschlag 250 g, Innenteil 115 g
 > 2 | Plakat A1 | 200 | H87 | 1.95 | | 370.5
+>- Rabatt | 5 | 19.5 | 390
 > 3 | Datenprüfung | 1 | LS | 45 | | 45
 > 4 | Lieferung frei Haus | 1 | LS | 0 | | 0

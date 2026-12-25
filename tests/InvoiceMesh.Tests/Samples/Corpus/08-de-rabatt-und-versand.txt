@@ -54,5 +54,7 @@ BT-115 = 396.1
 - Treuerabatt | 5 | 16.84
 + Versandkosten | | 12.9
 > 1 | Zimmermannshammer 600 g | 5 | H87 | 32 | | 144
+>- Rabatt | 10 | 16 | 160
 > 2 | Kreissägeblatt 190 mm | 8 | H87 | 21.5 | | 137.6
+>- Rabatt | 20 | 34.4 | 172
 > 3 | Bauschrauben 6x120, Karton | 3 | XCT | 18.4 | | 55.2

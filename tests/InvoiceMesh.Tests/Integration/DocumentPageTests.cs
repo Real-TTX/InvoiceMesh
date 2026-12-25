@@ -15,10 +15,10 @@ public sealed class DocumentPageTests(AppFixture app) : IClassFixture<AppFixture
     private const string Paper = "Papierladen Probe GmbH\nLindenallee 7\n80331 München\nRechnungsempfänger\nHansen & Söhne KG\nAm Markt 3\n24103 Kiel\nRechnungsnummer: L-77\nRechnungsdatum: 01.12.2026\n"
         + "Pos   Bezeichnung   Menge   Einzelpreis   Betrag\n1   Kopierpapier   10 Stk   4,50 €   45,00 €\n2   Ordner   2 Stk   27,50 €   55,00 €\nNettobetrag   100,00 €\nzzgl. 19 % MwSt.   19,00 €\nGesamtbetrag   119,00 €";
 
-    private async Task<(HttpClient Client, long Id)> PaperAsync()
+    private async Task<(HttpClient Client, long Id)> PaperAsync(string paper = Paper)
     {
         await app.EnsureAdminAsync();
-        var id = await app.WithScopeAsync(async sp => (await sp.GetRequiredService<InvoiceService>().AddAsync(DemoData.TextPdf(Paper), $"papier-{Guid.NewGuid():N}.pdf")).Document.Id);
+        var id = await app.WithScopeAsync(async sp => (await sp.GetRequiredService<InvoiceService>().AddAsync(DemoData.TextPdf(paper), $"papier-{Guid.NewGuid():N}.pdf")).Document.Id);
         await app.ProcessedAsync(id);
         var client = app.NewClient();
         await AppFixture.LoginAsync(client, "admin@example.com", "Start12345");
@@ -92,7 +92,8 @@ public sealed class DocumentPageTests(AppFixture app) : IClassFixture<AppFixture
     [DatabaseFact]
     public async Task The_page_and_its_validation_count_the_same_unsure_values()
     {
-        var (client, id) = await PaperAsync();
+        // Net and VAT do not give the total: nobody can say which of them is wrong.
+        var (client, id) = await PaperAsync(Paper.Replace("Nettobetrag   100,00", "Nettobetrag   120,00", StringComparison.Ordinal));
         using var _ = client;
         var pattern = new System.Text.RegularExpressions.Regex(@"(\d+) Werte sind\s+unsicher");
         var page = pattern.Match(await AppFixture.TextAsync(client, $"/Invoices/Details?id={id}"));
