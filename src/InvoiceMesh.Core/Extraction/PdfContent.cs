@@ -33,10 +33,18 @@ public sealed record PdfContent(int PageCount, IReadOnlyList<(string Name, byte[
         {
             var words = page.GetWords().ToList();
             letters += words.Sum(w => w.Text.Count(char.IsLetterOrDigit));
-            foreach (var (line, row) in Lines(words))
+            foreach (var line in Lines(words, page.Height))
             {
-                sb.AppendLine(line);
+                // An empty line where the page has empty space: it ends a block. It counts, since the values name the line they come from.
+                if (line.AfterGap)
+                {
+                    sb.AppendLine();
+                    number++;
+                }
+
+                sb.AppendLine(line.Text);
                 number++;
+                var row = line.Words.Select(i => words[i]).ToList();
                 var left = row.Min(w => w.BoundingBox.Left);
                 var top = row.Max(w => w.BoundingBox.Top);
                 layout.Add(TextLineBox.Of(number, page.Number, left, page.Height - top, row.Max(w => w.BoundingBox.Right) - left, top - row.Min(w => w.BoundingBox.Bottom), page.Width, page.Height));
@@ -49,50 +57,26 @@ public sealed record PdfContent(int PageCount, IReadOnlyList<(string Name, byte[
         return new PdfContent(pdf.NumberOfPages, attachments, sb.ToString(), letters, layout);
     }
 
-    /// <summary>
-    /// Groups the words of a page into lines by their baseline, left to right. A wide gap between two words becomes three spaces, so that the columns of a
-    /// table stay apart for the reader of the positions.
-    /// </summary>
-    private static IEnumerable<(string Text, List<Word> Words)> Lines(List<Word> words)
+    /// <summary>The words of a page as lines, with their columns kept apart. Text that runs up or down the edge of the page comes last, so that it does not tear the lines apart.</summary>
+    private static IEnumerable<PlacedLine> Lines(List<Word> words, double height)
     {
-        if (words.Count == 0)
+        var level = Enumerable.Range(0, words.Count).Where(i => words[i].TextOrientation == TextOrientation.Horizontal).ToList();
+        foreach (var line in TextLines.Build([.. level.Select(i => Place(words[i], height))]))
         {
-            yield break;
+            yield return line with { Words = [.. line.Words.Select(i => level[i])] };
         }
 
-        var height = words.Select(w => w.BoundingBox.Height).Where(h => h > 0).DefaultIfEmpty(10).Average();
-        var tolerance = Math.Max(2, height * 0.45);
-        var rows = new List<List<Word>>();
-        foreach (var word in words.OrderByDescending(w => w.BoundingBox.Bottom).ThenBy(w => w.BoundingBox.Left))
+        foreach (var i in Enumerable.Range(0, words.Count).Except(level))
         {
-            var row = rows.FirstOrDefault(r => Math.Abs(r[0].BoundingBox.Bottom - word.BoundingBox.Bottom) <= tolerance);
-            if (row is null)
-            {
-                rows.Add([word]);
-            }
-            else
-            {
-                row.Add(word);
-            }
+            yield return new PlacedLine(words[i].Text, [i], false);
         }
+    }
 
-        foreach (var row in rows.OrderByDescending(r => r[0].BoundingBox.Bottom))
-        {
-            var sb = new StringBuilder();
-            Word? previous = null;
-            foreach (var word in row.OrderBy(w => w.BoundingBox.Left))
-            {
-                if (previous is not null)
-                {
-                    var gap = word.BoundingBox.Left - previous.BoundingBox.Right;
-                    sb.Append(gap > height * 1.5 ? "   " : " ");
-                }
-
-                sb.Append(word.Text);
-                previous = word;
-            }
-
-            yield return (sb.ToString(), row);
-        }
+    /// <summary>The place of a word by the advance of its letters, not by their ink: so a space is as wide as the font makes it, whatever letters stand beside it.</summary>
+    private static PlacedWord Place(Word word, double height)
+    {
+        var (first, last) = (word.Letters[0], word.Letters[^1]);
+        var size = first.PointSize > 1 ? first.PointSize : Math.Max(1, word.BoundingBox.Height / 0.7);
+        return new PlacedWord(word.Text, first.StartBaseLine.X, Math.Max(last.EndBaseLine.X, last.StartBaseLine.X), height - first.StartBaseLine.Y, size);
     }
 }
