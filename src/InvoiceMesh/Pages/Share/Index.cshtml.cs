@@ -1,3 +1,4 @@
+using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Documents;
@@ -79,6 +80,12 @@ public sealed class IndexModel(ShareService shares, InvoiceService invoices, Pre
         if (Link.AllowOriginal && ctx.Doc.OriginalFile is { } original)
         {
             Downloads.Add(("Original", $"{ctx.Doc.FileKind.ToUpperInvariant()}, {Fmt.FileSize(original.SizeBytes)}", "file", $"/s/{Token}/file/original"));
+
+            // The files inside of the invoice are part of the original, so the link gives them only with it.
+            foreach (var (item, number) in ctx.Extracted.Items(SemanticCatalog.Attachments).Select((a, i) => (a, i + 1)).Where(a => a.a.Get(SemanticCatalog.AttachmentSize) is not null))
+            {
+                Downloads.Add((item.Get("BT-125") ?? item.Get("BT-122") ?? "Anhang", long.TryParse(item.Get(SemanticCatalog.AttachmentSize), out var size) ? Fmt.FileSize(size) : "Anhang", "paperclip", $"/s/{Token}/file/attachment?fileId={number}"));
+            }
         }
 
         if (Link.AllowGenerated)

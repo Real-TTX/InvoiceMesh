@@ -18,7 +18,8 @@ public static partial class SourceName
     private static readonly Dictionary<string, string> Owners = new(StringComparer.Ordinal)
     {
         ["Verkäufer"] = "des Verkäufers", ["Käufer"] = "des Käufers", ["Lieferung an"] = "der Lieferadresse", ["Position"] = "der Position", ["Steuer"] = "der Steuer", ["Nachlass"] = "des Nachlasses",
-        ["Zuschlag"] = "des Zuschlags", ["Nachlass der Position"] = "des Nachlasses der Position", ["Zuschlag der Position"] = "des Zuschlags der Position", ["Eigenschaft des Artikels"] = "der Artikeleigenschaft",
+        ["Zuschlag"] = "des Zuschlags", ["Eigenschaft"] = "der Artikeleigenschaft", ["Klassifizierung"] = "der Klassifizierung", ["Anhang"] = "des Anhangs", ["Steuervertreter"] = "des Steuervertreters",
+        ["Zahlungsempfänger"] = "des Zahlungsempfängers", ["Zahlung für Dritte"] = "der Zahlung für Dritte",
     };
 
     [GeneratedRegex(@"(?<=[a-z0-9])(?=[A-Z])")]
@@ -54,7 +55,7 @@ public static partial class SourceName
     public static SemanticType? TypeOf(string reference)
     {
         var (kind, id) = Split(reference);
-        return kind is not ("bt" or "head") ? null : SemanticCatalog.Field(id)?.Type ?? InnerLists.Term(id)?.Term.Type;
+        return kind is not ("bt" or "head") ? null : SemanticCatalog.Field(id)?.Type;
     }
 
     /// <summary>The name of a list: "Positionen", "Steuersätze".</summary>
@@ -73,20 +74,29 @@ public static partial class SourceName
             SemanticCatalog.VatBreakdown => "Steuersätze",
             SemanticCatalog.Allowances => "Nachlässe auf die Rechnung",
             SemanticCatalog.Charges => "Zuschläge auf die Rechnung",
-            _ => InnerLists.List(id)?.Label ?? id,
+            _ => SemanticCatalog.Group(id)?.Label ?? id,
         };
     }
 
+    /// <summary>The name of a term in a list. Where the list repeats what stands elsewhere too (a further bank account, a line below a line), the list is named with it.</summary>
+    public static string InList(string id, string list)
+        => string.Equals(SemanticCatalog.Field(id)?.Group, list, StringComparison.OrdinalIgnoreCase) ? Term(id) : $"{Term(id)} ({List(list)})";
+
     private static string Term(string id)
     {
-        var label = SemanticCatalog.Field(id)?.Label ?? InnerLists.Term(id)?.Term.Label;
-        if (label is null)
+        if (SemanticCatalog.Field(id) is not { Label: var label } field)
         {
             return id;
         }
 
         var colon = label.IndexOf(": ", StringComparison.Ordinal);
-        var name = colon > 0 && Owners.TryGetValue(label[..colon], out var owner) ? $"{label[(colon + 2)..]} {owner}" : label;
+        var owner = colon < 0 ? null : field.Group switch
+        {
+            SemanticCatalog.LineAllowances => "des Nachlasses der Position",
+            SemanticCatalog.LineCharges => "des Zuschlags der Position",
+            _ => Owners.GetValueOrDefault(label[..colon]),
+        };
+        var name = owner is null ? label : $"{label[(colon + 2)..]} {owner}";
 
         // "(Code)" says something only where the same value exists as a text too.
         return name.Contains(" (Code)", StringComparison.Ordinal) && !HasTextOfItsOwn(label) ? name.Replace(" (Code)", string.Empty, StringComparison.Ordinal) : name;
@@ -95,7 +105,7 @@ public static partial class SourceName
     private static bool HasTextOfItsOwn(string label)
     {
         var plain = label.Replace(" (Code)", string.Empty, StringComparison.Ordinal);
-        return SemanticCatalog.Fields.Any(f => f.Label == plain || f.Label == plain + " (Text)") || InnerLists.All.Any(l => l.Terms.Any(t => t.Label == plain));
+        return SemanticCatalog.Fields.Any(f => f.Label == plain || f.Label == plain + " (Text)");
     }
 
     // "/Invoice/cac:TaxRepresentativeParty/cac:PartyName/cbc:Name" reads "Tax Representative Party › Name": the last name, and the first above it that says more than "party".

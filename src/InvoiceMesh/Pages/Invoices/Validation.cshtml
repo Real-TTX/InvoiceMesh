@@ -19,7 +19,7 @@
 <div class="im-split">
     <div class="im-stack">
         <section class="mat-card" aria-labelledby="findings-title">
-            <div class="mat-card__head">@Ui.Icon("shield")<h2 class="mat-card__title" id="findings-title">Ergebnis</h2><span class="mat-card__sub">@Fmt.Moment(v.CreateDate)</span></div>
+            <div class="mat-card__head">@Ui.Icon("shield")<h2 class="mat-card__title" id="findings-title">Ergebnis</h2></div>
             @if (Model.Findings.Count == 0 && Model.UnsureCount == 0)
             {
                 <div class="mat-card__body">
@@ -82,8 +82,48 @@
             else
             {
                 <div class="mat-card__body"><p class="mat-muted">Alle Pflichtangaben sind da. Erstellen kannst du sie unter <a href="/Invoices/Files?id=@Model.Id">Ausgaben</a>.</p></div>
+                if (Model.Lost.Count > 0)
+                {
+                    <ul class="mat-itemlist">
+                        @foreach (var f in Model.Lost)
+                        {
+                            <li class="mat-item im-task im-task--@(f.Finding.Severity switch { Severity.Error => "error", Severity.Warning => "warn", _ => "info" })">
+                                @if (f.Href is null)
+                                {
+                                    <div class="mat-item__main"><partial name="_Finding" model="f" /></div>
+                                }
+                                else
+                                {
+                                    <a class="mat-item__main" href="@f.Href"><partial name="_Finding" model="f" /></a>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
             }
         </section>
+
+        @if (Model.Target.Count > 0)
+        {
+            <section class="mat-card" aria-labelledby="target-title">
+                <div class="mat-card__head">@Ui.Icon("columns")<h2 class="mat-card__title" id="target-title">Zieldaten</h2><span class="mat-card__sub">Zählt nicht für die Rechnung</span></div>
+                <ul class="mat-itemlist">
+                    @foreach (var f in Model.Target)
+                    {
+                        <li class="mat-item im-task im-task--@(f.Finding.Severity switch { Severity.Error => "error", Severity.Warning => "warn", _ => "info" })">
+                            @if (f.Href is null)
+                            {
+                                <div class="mat-item__main"><partial name="_Finding" model="f" /></div>
+                            }
+                            else
+                            {
+                                <a class="mat-item__main" href="@f.Href"><partial name="_Finding" model="f" /></a>
+                            }
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
     </div>
 
     <section class="mat-card" aria-labelledby="checks-title">
@@ -98,7 +138,22 @@
                 </div></li>
             }
         </ul>
-        <div class="mat-card__foot"><p class="mat-hint">Verbindlich prüft eine XRechnung nur der Validator der KoSIT.</p></div>
+        <div class="mat-card__foot">
+            @if (report.Checks.Any(c => c.Rules is { Count: > 0 }))
+            {
+                <details class="im-more">
+                    <summary>Alle Regeln</summary>
+                    <dl class="im-rules">
+                        @foreach (var c in report.Checks.Where(c => c.Performed && c.Rules is { Count: > 0 }))
+                        {
+                            <dt>@ValidationReport.ScopeLabel(c.Scope) (@Fmt.Integer(c.Rules!.Count))</dt>
+                            <dd>@RuleRanges.Text(c.Rules)</dd>
+                        }
+                    </dl>
+                </details>
+            }
+            <p class="mat-hint">Geprüft am @Fmt.Moment(v.CreateDate). Verbindlich ist nur der Validator der KoSIT.</p>
+        </div>
     </section>
 </div>
 

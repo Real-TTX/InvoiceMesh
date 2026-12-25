@@ -18,7 +18,7 @@ public static class FieldChoices
     {
         var known = id switch
         {
-            "BT-40" or "BT-55" or "BT-159" => Countries.Value,
+            "BT-40" or "BT-55" or "BT-69" or "BT-80" or "BT-159" => Countries.Value,
             "BT-5" or "BT-6" => Currencies.Value,
             _ => CodeNames.ChoicesOf(id)?.Select(c => new Choice(c.Code, $"{c.Name} ({c.Code})")).ToList(),
         };

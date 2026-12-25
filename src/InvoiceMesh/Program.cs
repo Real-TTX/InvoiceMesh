@@ -338,6 +338,10 @@ app.MapGet("/files/{id:long}/embedded", async (long id, HttpContext http, ImDbCo
     return doc?.EmbeddedXmlFile is null ? Results.NotFound() : await FileResults.SendAsync(http, files, doc.EmbeddedXmlFile, doc.EmbeddedXmlFile.FileName, forceDownload: true);
 });
 
+// A file that is inside of an electronic invoice (a time sheet, a drawing). It comes from a stranger, so it is only ever sent as a download.
+app.MapGet("/files/{id:long}/attachment/{number:int}", async (long id, int number, HttpContext http, InvoiceService invoices)
+    => await invoices.AttachmentAsync(id, number, http.RequestAborted) is { } file ? Results.File(file.Bytes, "application/octet-stream", file.Name) : Results.NotFound());
+
 // A file InvoiceMesh made (XRechnung, readable PDF).
 app.MapGet("/files/generated/{fileId:long}", async (long fileId, HttpContext http, ImDbContext db, FileStoreService files) =>
 {
@@ -399,6 +403,8 @@ app.MapGet("/s/{token:guid}/file/{what}", async (Guid token, string what, long? 
         case "original" when link.AllowOriginal:
             var doc = await db.Invoice.AsNoTracking().Include(i => i.OriginalFile).FirstAsync(i => i.Id == link.InvoiceId);
             return await FileResults.SendAsync(http, files, doc.OriginalFile!, doc.FileName, forceDownload: true);
+        case "attachment" when link.AllowOriginal && fileId is > 0 and <= int.MaxValue:
+            return await invoices.AttachmentAsync(link.InvoiceId, (int)fileId.Value, http.RequestAborted) is { } attached ? Results.File(attached.Bytes, "application/octet-stream", attached.Name) : Results.NotFound();
         case "generated" when link.AllowGenerated && fileId is { } gid:
             // Only a file made from the data the page shows: one of an earlier state would contradict them.
             var generated = await ShareService.Current(db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile), link.Invoice!).FirstOrDefaultAsync(f => f.Id == gid);

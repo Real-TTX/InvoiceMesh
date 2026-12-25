@@ -77,13 +77,20 @@ public sealed class FieldModel(DefinitionEditor editor, DefinitionPreview previe
         }
 
         // The group chosen in the form wins over the one in the address: a new field may be put somewhere else.
-        var known = FieldKey is null && GroupKey is null && Source is not null ? KnownFields.Find(Plain(Source)) : null;
+        var known = FieldKey is null && GroupKey is null && Source is not null && KnownFields.Find(Plain(Source)) is { } found && (SourceList is null || string.Equals(found.Group.List, SourceList, StringComparison.OrdinalIgnoreCase))
+            ? found : ((KnownGroup Group, KnownField Field)?)null;
         Group = Work.Definition.Group(GroupKey ?? "") ?? (known is { } k ? KnownFields.GroupIn(Work.Definition, Work.Mapping.Definition, k.Group) : null)
                 ?? (SourceList is null ? null : Work.Definition.Groups.FirstOrDefault(g => string.Equals(Work.Mapping.Definition.CollectionOf(g.Key), SourceList, StringComparison.OrdinalIgnoreCase)));
         if (Group is null && FieldKey is null && known is { Group.List: not null })
         {
             // Its list is not there yet either: the page for many fields adds both.
             return Redirect($"/Schemas/Add?id={Id}&quelle={Uri.EscapeDataString(Source!)}");
+        }
+
+        if (Group is null && FieldKey is null && SourceList is not null && string.IsNullOrEmpty(Input.Group) && !Work.IsVariant)
+        {
+            // A list nobody suggests (the second bank account): first the list, then its field.
+            return Redirect($"/Schemas/Group?id={Id}&liste={Uri.EscapeDataString(SourceList)}&quelle={Uri.EscapeDataString(Source ?? "")}");
         }
 
         if (FieldKey is null)
@@ -319,5 +326,6 @@ public sealed class FieldModel(DefinitionEditor editor, DefinitionPreview previe
 
     // A value of the document has another reference inside a list, where "bt:" means the item.
     private string InGroup(string source)
-        => Group!.Repeating && SourceName.Split(source) is { Kind: "bt" } term && SemanticCatalog.Field(term.Name) is { Group: null } ? "head:" + term.Name : source;
+        => Group!.Repeating && SourceName.Split(source) is { Kind: "bt" } term && SemanticCatalog.Field(term.Name) is { Group: null }
+           && !SemanticCatalog.FieldsOf(SourceName.Split(Work.Mapping.Definition.CollectionOf(Group.Key) ?? "").Name).Any(f => string.Equals(f.Id, term.Name, StringComparison.OrdinalIgnoreCase)) ? "head:" + term.Name : source;
 }

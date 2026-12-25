@@ -1,28 +1,28 @@
+using System.Globalization;
 using System.Xml.Linq;
 
 namespace InvoiceMesh.Core.Xml;
 
 /// <summary>
 /// The small path language of the bindings: steps <c>cac:Party/cbc:Name</c> with the prefixes of <see cref="XmlNames"/>, a last step <c>@unitCode</c> for an
-/// attribute, a condition per step (<c>cac:PartyTaxScheme[cac:TaxScheme/cbc:ID='VAT']</c>, <c>[@schemeID!='VA']</c>) and alternatives separated by <c>|</c>
-/// (the first that finds something wins). Enough for the bindings of EN 16931, and much easier to read than XPath with namespace managers.
+/// attribute, conditions per step (<c>cac:PartyTaxScheme[cac:TaxScheme/cbc:ID='VAT']</c>, <c>[@schemeID!='VA']</c>, <c>[cac:TaxSubtotal]</c> for "has one",
+/// <c>[1]</c> for the first of its parent that is left), <c>.</c> for the element itself, alternatives separated by <c>|</c> (the first that finds something wins) and paths
+/// added up with <c>+</c>. Enough for the bindings of EN 16931, and much easier to read than XPath with namespace managers.
 /// </summary>
 public static class XPathLite
 {
-    private sealed record Step(XName? Name, string? Attribute, string? ConditionPath, string? ConditionValue, bool Negated);
+    private sealed record Condition(string? Path, string? Value, bool IsNegated, int Position);
+
+    private sealed record Step(XName? Name, string? Attribute, IReadOnlyList<Condition> Conditions);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<Step>> Parsed = new();
 
     /// <summary>The elements a path finds below <paramref name="context"/> (the first alternative that finds any).</summary>
     public static IReadOnlyList<XElement> Elements(XElement context, string path)
     {
-        foreach (var alternative in Alternatives(path))
+        foreach (var alternative in path.Split('|'))
         {
-            var steps = Parse(alternative);
-            if (steps.Count == 0 || steps[^1].Attribute is not null)
-            {
-                continue;
-            }
-
-            var found = Walk(context, steps).ToList();
+            var found = alternative.Split('+').Select(Parse).Where(s => s.Count == 0 || s[^1].Attribute is null).SelectMany(s => Walk(context, s)).ToList();
             if (found.Count > 0)
             {
                 return found;
@@ -31,122 +31,122 @@ public static class XPathLite
 
         return [];
     }
+
+    /// <summary>The elements without children and the attributes a path finds that have a text (the first alternative that finds any).</summary>
+    public static IReadOnlyList<XObject> Leaves(XElement context, string path)
+    {
+        foreach (var alternative in path.Split('|'))
+        {
+            var found = new List<XObject>();
+            foreach (var steps in alternative.Split('+').Select(Parse))
+            {
+                found.AddRange(steps.Count > 0 && steps[^1].Attribute is { } attribute
+                    ? Walk(context, [.. steps.Take(steps.Count - 1)]).Select(e => e.Attribute(attribute)).OfType<XObject>().Where(a => TextOf(a).Length > 0)
+                    : Walk(context, steps).Where(e => !e.HasElements && TextOf(e).Length > 0));
+            }
+
+            if (found.Count > 0)
+            {
+                return found;
+            }
+        }
+
+        return [];
+    }
+
+    /// <summary>The trimmed text of a leaf.</summary>
+    public static string TextOf(XObject leaf) => (leaf is XAttribute a ? a.Value : ((XElement)leaf).Value).Trim();
 
     /// <summary>The trimmed, non-empty texts a path finds: of elements, or of an attribute when the last step is one.</summary>
-    public static IReadOnlyList<string> Values(XElement context, string path)
-    {
-        foreach (var alternative in Alternatives(path))
-        {
-            var steps = Parse(alternative);
-            if (steps.Count == 0)
-            {
-                continue;
-            }
+    public static IReadOnlyList<string> Values(XElement context, string path) => [.. Leaves(context, path).Select(TextOf)];
 
-            var found = new List<string>();
-            if (steps[^1].Attribute is { } attribute)
-            {
-                IEnumerable<XElement> owners = steps.Count == 1 ? [context] : Walk(context, steps.Take(steps.Count - 1).ToList());
-                found.AddRange(owners.Select(e => e.Attribute(attribute)?.Value.Trim()).Where(v => !string.IsNullOrEmpty(v))!);
-            }
-            else
-            {
-                found.AddRange(Walk(context, steps).Where(e => !e.HasElements).Select(e => e.Value.Trim()).Where(v => v.Length > 0));
-            }
-
-            if (found.Count > 0)
-            {
-                return found;
-            }
-        }
-
-        return [];
-    }
-
-    public static string? Value(XElement context, string path) => Values(context, path).FirstOrDefault();
-
-    private static IEnumerable<string> Alternatives(string path) => path.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    public static string? Value(XElement context, string path) => Leaves(context, path) is { Count: > 0 } found ? TextOf(found[0]) : null;
 
     private static IEnumerable<XElement> Walk(XElement context, IReadOnlyList<Step> steps)
     {
         IEnumerable<XElement> current = [context];
-        foreach (var step in steps)
+        foreach (var step in steps.Where(s => s.Name is not null))
         {
-            if (step.Name is null)
-            {
-                break;
-            }
-
-            current = current.SelectMany(e => e.Elements(step.Name)).Where(e => Matches(e, step)).ToList();
+            current = [.. current.SelectMany(e => Matching(e.Elements(step.Name), step.Conditions))];
         }
 
         return current;
     }
 
-    private static bool Matches(XElement element, Step step)
+    private static IEnumerable<XElement> Matching(IEnumerable<XElement> elements, IReadOnlyList<Condition> conditions)
     {
-        if (step.ConditionPath is null)
+        foreach (var condition in conditions)
         {
-            return true;
+            elements = condition.Position > 0 ? elements.Skip(condition.Position - 1).Take(1) : elements.Where(e => Matches(e, condition));
         }
 
-        // [cac:TaxSubtotal]: the condition is that the child is there.
-        if (step.ConditionValue is null)
-        {
-            return Elements(element, step.ConditionPath).Count > 0 || Values(element, step.ConditionPath).Count > 0;
-        }
-
-        var values = Values(element, step.ConditionPath);
-        var hit = values.Any(v => string.Equals(v, step.ConditionValue, StringComparison.OrdinalIgnoreCase));
-        return step.Negated ? !hit : hit;
+        return elements;
     }
 
-    private static List<Step> Parse(string path)
+    private static bool Matches(XElement element, Condition condition)
+    {
+        // [cac:TaxSubtotal]: the condition is that the child is there.
+        if (condition.Value is null)
+        {
+            return Elements(element, condition.Path!).Count > 0 || Leaves(element, condition.Path!).Count > 0;
+        }
+
+        var hit = Values(element, condition.Path!).Any(v => IsSame(v, condition.Value));
+        return condition.IsNegated ? !hit : hit;
+    }
+
+    /// <summary>A code in any case; a truth value also as "1" and "0", which is how XML Schema lets a program write it.</summary>
+    private static bool IsSame(string value, string expected)
+        => string.Equals(value, expected, StringComparison.OrdinalIgnoreCase) || expected == "true" && value == "1" || expected == "false" && value == "0";
+
+    private static IReadOnlyList<Step> Parse(string path) => Parsed.Count > 2000 ? Read(path) : Parsed.GetOrAdd(path, Read);
+
+    private static IReadOnlyList<Step> Read(string path)
     {
         var steps = new List<Step>();
         foreach (var raw in SplitSteps(path))
         {
             var text = raw.Trim();
-            if (text.Length == 0)
+            if (text.Length == 0 || text == ".")
             {
                 continue;
             }
 
             if (text.StartsWith('@'))
             {
-                steps.Add(new Step(null, text[1..], null, null, false));
+                steps.Add(new Step(null, text[1..], []));
                 continue;
             }
 
-            string? conditionPath = null, conditionValue = null;
-            var negated = false;
+            var conditions = new List<Condition>();
             var bracket = text.IndexOf('[', StringComparison.Ordinal);
-            if (bracket > 0 && text.EndsWith(']'))
+            if (bracket > 0)
             {
-                var condition = text[(bracket + 1)..^1];
+                conditions.AddRange(text[(bracket + 1)..].TrimEnd(']').Split("][").Select(ReadCondition));
                 text = text[..bracket];
-                var op = condition.IndexOf("!=", StringComparison.Ordinal);
-                negated = op > 0;
-                if (op < 0)
-                {
-                    op = condition.IndexOf('=', StringComparison.Ordinal);
-                }
-
-                if (op > 0)
-                {
-                    conditionPath = condition[..op].Trim();
-                    conditionValue = condition[(op + (negated ? 2 : 1))..].Trim().Trim('\'', '"');
-                }
-                else
-                {
-                    conditionPath = condition.Trim();
-                }
             }
 
-            steps.Add(new Step(Name(text), null, conditionPath, conditionValue, negated));
+            steps.Add(new Step(Name(text), null, conditions));
         }
 
         return steps;
+    }
+
+    private static Condition ReadCondition(string condition)
+    {
+        if (int.TryParse(condition, NumberStyles.None, CultureInfo.InvariantCulture, out var position))
+        {
+            return new Condition(null, null, false, position);
+        }
+
+        var op = condition.IndexOf('=', StringComparison.Ordinal);
+        if (op < 0)
+        {
+            return new Condition(condition.Trim(), null, false, 0);
+        }
+
+        var isNegated = op > 0 && condition[op - 1] == '!';
+        return new Condition(condition[..(isNegated ? op - 1 : op)].Trim(), condition[(op + 1)..].Trim().Trim('\'', '"'), isNegated, 0);
     }
 
     /// <summary>Splits at '/' outside of a condition.</summary>

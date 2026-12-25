@@ -1,10 +1,11 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using InvoiceMesh.Core.Semantics;
 
 namespace InvoiceMesh.Services.Documents;
 
 /// <summary>A value of the semantic model as a person reads it: "2026-10-01" is 01.10.2026, "1243.5" is 1.243,50 €, "HUR" is Std.</summary>
-public static class ValueText
+public static partial class ValueText
 {
     /// <summary>The label of a term without what the section around it says already ("Verkäufer: Name" → "Name") and without "(Code)".</summary>
     public static string ShortLabel(string id)
@@ -33,6 +34,8 @@ public static class ValueText
             SemanticType.Percent => number is { } percent ? Number(percent) + " %" : value,
             SemanticType.Code => CodeNames.Of(id, value) is { } name ? $"{name} ({value})" : value,
             _ when id is "BT-84" or "BT-91" => Iban(value),
+            _ when id is "BT-20" => PaymentTerms(value),
+            _ when id is "BT-22" => NoteSubject().Replace(value, ""),
             _ => value,
         };
     }
@@ -57,6 +60,25 @@ public static class ValueText
         var plain = value.Replace(" ", "", StringComparison.Ordinal);
         return plain.Length is >= 15 and <= 34 && char.IsAsciiLetterUpper(plain[0]) && char.IsAsciiLetterUpper(plain[1]) ? string.Join(' ', plain.Chunk(4).Select(c => new string(c))) : value;
     }
+
+    /// <summary>
+    /// The payment terms with the cash discounts in words. An XRechnung writes them for machines, one in a line:
+    /// "#SKONTO#TAGE=14#PROZENT=2.25#" is 2,25 % Skonto within 14 days, "#VERZUG#…" is the interest after that.
+    /// </summary>
+    private static string PaymentTerms(string value) => CashDiscount().Replace(value, m =>
+    {
+        var rate = Number(SemanticDocument.ParseDecimal(m.Groups["rate"].Value) ?? 0) + " %";
+        var days = m.Groups["days"].Value;
+        var of = SemanticDocument.ParseDecimal(m.Groups["base"].Value) is { } amount ? $" auf {Money(amount, null, 2, 2)}" : "";
+        return m.Groups["kind"].Value == "SKONTO" ? $"{rate} Skonto{of} bei Zahlung in {days} Tagen" : $"{rate} Verzugszinsen{of} nach {days} Tagen";
+    });
+
+    [GeneratedRegex(@"#(?<kind>SKONTO|VERZUG)#TAGE=(?<days>\d+)#PROZENT=(?<rate>\d+\.\d+)#(?:BASISBETRAG=(?<base>-?\d+\.\d+)#)?")]
+    private static partial Regex CashDiscount();
+
+    /// <summary>The code that says what a note is about ("#REG#" in front of what the law wants to be said).</summary>
+    [GeneratedRegex("^#[A-Z]{3}#", RegexOptions.Multiline)]
+    private static partial Regex NoteSubject();
 
     /// <summary>
     /// What a person typed into a field, in the form of the model: a date as "01.10.2026" or "2026-10-01", a number as "1.234,50", "1234,50" or "1234.50". Null with
@@ -91,7 +113,7 @@ public static class ValueText
                 problem = number is null ? "Das ist keine Zahl. Schreibe sie als 1.234,50." : null;
                 return number is { } n ? SemanticDocument.Format(n) : null;
             case SemanticType.Code:
-                return id is "BT-5" or "BT-6" or "BT-40" or "BT-55" or "BT-159" ? text.ToUpperInvariant() : text;
+                return id is "BT-5" or "BT-6" or "BT-40" or "BT-55" or "BT-69" or "BT-80" or "BT-159" ? text.ToUpperInvariant() : text;
             default:
                 return id is "BT-84" or "BT-86" or "BT-91" ? text.Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant() : text;
         }

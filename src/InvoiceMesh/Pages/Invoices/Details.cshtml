@@ -92,11 +92,15 @@
                     }
                     @if (s.Title is "Beträge")
                     {
-                        @foreach (var g in review.Groups.Skip(1).Where(g => g.Items.Count > 0))
+                        @foreach (var g in review.Groups.Skip(1).Where(g => g.IsCommon && g.Items.Count > 0))
                         {
                             <partial name="_Items" model="(Model.Id, g)" />
                         }
                     }
+                }
+                @foreach (var g in review.Groups.Where(g => !g.IsCommon && g.Items.Count > 0))
+                {
+                    <partial name="_Items" model="(Model.Id, g)" />
                 }
                 @if (review.Technical.Count > 0)
                 {
@@ -112,7 +116,7 @@
                 }
                 <div class="im-values__add">
                     <a class="mat-btn mat-btn--ghost" href="?id=@Model.Id&amp;wert=neu" data-swap>@Ui.Icon("plus")<span>Angabe ergänzen</span></a>
-                    @foreach (var g in review.Groups.Skip(1).Where(g => g.Items.Count == 0))
+                    @foreach (var g in review.Groups.Skip(1).Where(g => g.IsCommon && g.Items.Count == 0))
                     {
                         <a class="mat-btn mat-btn--ghost" href="/Invoices/Item?id=@Model.Id&amp;group=@g.Group">@Ui.Icon("plus")<span>@g.AddLabel</span></a>
                     }
@@ -135,7 +139,7 @@
             }
             else if (doc.XRechnungReady)
             {
-                <button type="submit" asp-page-handler="XRechnung" asp-route-id="@Model.Id" class="mat-btn @(Model.IsOpen ? "mat-btn--secondary" : "mat-btn--primary")">@Ui.Icon("file-code")<span>XRechnung erstellen</span></button>
+                <button type="submit" asp-page-handler="XRechnung" asp-route-id="@Model.Id" class="mat-btn @(Model.IsOpen ? "mat-btn--secondary" : "mat-btn--primary")" data-confirm="@Model.XRechnungWarning" data-confirm-ok="Erstellen">@Ui.Icon("file-code")<span>XRechnung erstellen</span></button>
             }
             <a class="mat-btn mat-btn--secondary im-short" href="/Invoices/Share?id=@Model.Id" aria-label="Freigeben">@Ui.Icon("share")<span>Freigeben</span></a>
             <span class="mat-btn-row__spacer"></span>

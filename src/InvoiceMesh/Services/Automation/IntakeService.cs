@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using InvoiceMesh.Configuration;
 using InvoiceMesh.Core.Extraction;
-using InvoiceMesh.Core.Output;
+using InvoiceMesh.Core.Xml;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.UiKit;

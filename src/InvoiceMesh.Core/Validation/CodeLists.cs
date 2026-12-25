@@ -23,8 +23,8 @@ public static class CodeLists
         "71 80 81 82 83 84 102 130 202 203 204 211 218 219 261 262 295 296 308 325 326 331 380 381 382 383 384 385 386 387 388 389 390 393 394 395 396 420 456 457 " +
         "471 472 473 500 501 502 503 527 532 553 575 623 633 751 780 817 870 875 876 877 935");
 
-    /// <summary>The invoice type codes XRechnung allows (BR-DE-17).</summary>
-    public static readonly IReadOnlySet<string> XRechnungInvoiceTypes = Set("326 380 384 389 381 875 876 877");
+    /// <summary>The type codes that are a credit note: UBL has a document of its own for them.</summary>
+    public static readonly IReadOnlySet<string> CreditNoteTypes = Set("81 83 261 262 296 308 381 396 420 458 502 503 532");
 
     /// <summary>The VAT categories (UNCL 5305, subset of EN 16931).</summary>
     public static readonly IReadOnlySet<string> VatCategories = Set("S Z E AE K G O L M");
@@ -46,5 +46,5 @@ public static class CodeLists
     public static bool HasCountryPrefix(string vatId)
         => vatId.Length > 2 && (Countries.Contains(vatId[..2].ToUpperInvariant()) || vatId.StartsWith("EL", StringComparison.OrdinalIgnoreCase));
 
-    private static HashSet<string> Set(string codes) => new(codes.Split(' ', StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
+    private static HashSet<string> Set(string codes) => new(codes.Split(' ', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
 }

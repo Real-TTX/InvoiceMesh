@@ -10,7 +10,7 @@
                 {
                     <li class="mat-item @(Model.Preview?.Key == f.Key ? "is-selected" : "")">
                         <div class="mat-item__row">
-                            <a class="mat-item__main" href="@Model.PreviewUrl(f.Key)" aria-current="@(Model.Preview?.Key == f.Key ? "true" : null)">
+                            <a class="mat-item__main" href="@(f.IsShown ? Model.PreviewUrl(f.Key) : f.Download)" aria-current="@(Model.Preview?.Key == f.Key ? "true" : null)">
                                 @Ui.Icon(f.Icon, "im-task__icon")
                                 <span class="mat-item__body"><span class="mat-item__title">@f.Title @if (!f.IsCurrent) { @Ui.Pill("ältere Daten", "warn") }</span><span class="mat-item__text">@f.Detail</span></span>
                             </a>
@@ -29,8 +29,8 @@
             <form method="post" class="im-values__foot">
                 @if (doc.XRechnungReady)
                 {
-                    <button type="submit" asp-page-handler="XRechnung" asp-route-id="@doc.Id" asp-route-syntax="ubl" class="mat-btn mat-btn--primary">@Ui.Icon("file-code")<span>XRechnung (UBL)</span></button>
-                    <button type="submit" asp-page-handler="XRechnung" asp-route-id="@doc.Id" asp-route-syntax="cii" class="mat-btn mat-btn--secondary">@Ui.Icon("file-code")<span>XRechnung (CII)</span></button>
+                    <button type="submit" asp-page-handler="XRechnung" asp-route-id="@doc.Id" asp-route-syntax="ubl" class="mat-btn mat-btn--primary" data-confirm="@Model.Warning(InvoiceMesh.Core.Formats.InvoiceSyntax.Ubl)" data-confirm-ok="Erstellen">@Ui.Icon("file-code")<span>XRechnung (UBL)</span></button>
+                    <button type="submit" asp-page-handler="XRechnung" asp-route-id="@doc.Id" asp-route-syntax="cii" class="mat-btn mat-btn--secondary" data-confirm="@Model.Warning(InvoiceMesh.Core.Formats.InvoiceSyntax.Cii)" data-confirm-ok="Erstellen">@Ui.Icon("file-code")<span>XRechnung (CII)</span></button>
                 }
                 <button type="submit" asp-page-handler="Pdf" asp-route-id="@doc.Id" class="mat-btn mat-btn--secondary">@Ui.Icon("file-text")<span>PDF-Ansicht</span></button>
             </form>
@@ -42,6 +42,10 @@
             <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm im-work__back" href="/Invoices/Files?id=@doc.Id" aria-label="Zurück zur Liste">@Ui.Icon("back")</a>
             <span class="im-paper__title">@(Model.Preview?.Title ?? "Vorschau")</span>
         </div>
+        @if (Model.PreviewLoss is { } loss)
+        {
+            <div class="mat-alert mat-alert--warning im-inset" role="note">@Ui.Icon("alert")<div class="mat-alert__body">@loss</div></div>
+        }
         <div class="im-paper__scroll" tabindex="0" role="region" aria-label="Inhalt">
             @if (Model.Preview is not { } p)
             {

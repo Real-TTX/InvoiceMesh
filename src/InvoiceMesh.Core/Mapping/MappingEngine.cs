@@ -99,7 +99,8 @@ public sealed record NormalizationResult(JsonObject Data, MappingReport Report);
 public static class MappingEngine
 {
     /// <summary>The context a source reference is resolved in: the document, or one item of a collection (which may lie in an item of another one).</summary>
-    private sealed record Context(SemanticItem? Item, string? RawPrefix, int? Index, Context? Outer = null);
+    /// <param name="List">The business group the item is from ("BG-25"); null for the document and for an item of a raw list.</param>
+    private sealed record Context(SemanticItem? Item, string? RawPrefix, int? Index, Context? Outer = null, string? List = null);
 
     /// <summary>What one run works with: the raw fields by their paths, the values set by hand, and the sources that were asked for.</summary>
     private sealed class Work(SchemaDefinition schema, MappingDefinition mapping, MappingInput input, IReadOnlyDictionary<string, string>? overrides)
@@ -116,7 +117,7 @@ public static class MappingEngine
 
         public HashSet<string> AppliedOverrides { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>The references of the rules, as "bt:BT-1", "item:BT-153", "text:Kundennummer" and "xml:/Invoice/cbc:ID" (without indexes).</summary>
+        /// <summary>The references of the rules, as "bt:BT-1", "BG-25:BT-153", "text:Kundennummer" and "xml:/Invoice/cbc:ID" (without indexes).</summary>
         public HashSet<string> Used { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public MappingReport Report { get; } = new();
@@ -194,12 +195,9 @@ public static class MappingEngine
         if (source.StartsWith("bg:", StringComparison.OrdinalIgnoreCase))
         {
             var id = source[3..];
-            if (InnerLists.List(id) is { } list)
-            {
-                return outer.RawPrefix is null ? [] : [.. InnerLists.Read(list, outer.RawPrefix, run.Raw).Select((x, i) => new Context(x.Item, x.Path, i + 1, outer))];
-            }
-
-            return inside ? [] : [.. run.Input.Semantic.Items(id).Select((item, i) => new Context(item, item.Origin, i + 1))];
+            return SemanticCatalog.Group(id)?.Parent is not null
+                ? [.. (outer.Item?.Items(id) ?? []).Select((item, i) => new Context(item, item.Origin, i + 1, outer, id))]
+                : inside ? [] : [.. run.Input.Semantic.Items(id).Select((item, i) => new Context(item, item.Origin, i + 1, List: id))];
         }
 
         if (source.StartsWith("xml:", StringComparison.OrdinalIgnoreCase))
@@ -428,16 +426,18 @@ public static class MappingEngine
                 // A term of the item, of the item it lies in, or of the document: the catalog knows where a term belongs.
                 for (var at = context; at?.Item is not null; at = at.Outer)
                 {
-                    if (at.Item.Get(key) is { } own)
+                    // What the item could say and does not is empty: the amount of the line around it, or the bank of the first account, would be the wrong one.
+                    var own = at.Item.Get(key);
+                    if (own is not null || (at.List is { } list && SemanticCatalog.FieldsOf(list).Any(f => string.Equals(f.Id, key, StringComparison.OrdinalIgnoreCase))))
                     {
-                        Use("item:" + key);
+                        Use($"{at.List}:{key}");
                         return (own, NotationOf(key));
                     }
                 }
 
-                var isTermOfList = InnerLists.Term(key) is not null || SemanticCatalog.Field(key)?.Group is not null;
-                Use((isTermOfList ? "item:" : "bt:") + key);
-                return (isTermOfList || (context.Item is not null && SemanticCatalog.Field(key) is null) ? null : run.Input.Semantic.Get(key), NotationOf(key));
+                var home = SemanticCatalog.Field(key)?.Group;
+                Use($"{home ?? "bt"}:{key}");
+                return (home is not null || (context.Item is not null && SemanticCatalog.Field(key) is null) ? null : run.Input.Semantic.Get(key), NotationOf(key));
 
             case "head":
                 Use("bt:" + key);
@@ -509,19 +509,26 @@ public static class MappingEngine
             run.Report.Unused.Add(new UnusedSource("bt:" + id, SourceName.Of("bt:" + id), value.Value));
         }
 
-        foreach (var (group, items) in semantic.Groups)
-        {
-            var ids = items.SelectMany(i => i.Fields.Keys).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal);
-            foreach (var id in ids.Where(id => !run.Used.Contains("item:" + id)))
-            {
-                var sample = items.Select(i => i.Get(id)).FirstOrDefault(v => v is not null) ?? string.Empty;
-                run.Report.Unused.Add(new UnusedSource("bt:" + id, SourceName.Of("bt:" + id), items.Count > 1 ? $"{sample} (von {items.Count})" : sample, group));
-            }
-        }
-
+        AddUnusedItems(run, semantic.Groups);
         foreach (var option in SourceCatalog.Raw(run.Input).Where(o => !run.Used.Contains(o.Reference)))
         {
             run.Report.Unused.Add(new UnusedSource(option.Reference, option.Label, option.Sample ?? string.Empty));
+        }
+    }
+
+    /// <summary>The groups and those inside of their items: the allowances of the lines are lost as easily as the lines.</summary>
+    private static void AddUnusedItems(Work run, IEnumerable<KeyValuePair<string, List<SemanticItem>>> groups)
+    {
+        foreach (var (group, items) in groups)
+        {
+            var ids = items.SelectMany(i => i.Fields.Keys).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal);
+            foreach (var id in ids.Where(id => !run.Used.Contains($"{group}:{id}")))
+            {
+                var sample = items.Select(i => i.Get(id)).FirstOrDefault(v => v is not null) ?? string.Empty;
+                run.Report.Unused.Add(new UnusedSource("bt:" + id, SourceName.InList(id, group), items.Count > 1 ? $"{sample} (von {items.Count})" : sample, group));
+            }
+
+            AddUnusedItems(run, items.SelectMany(i => i.Groups ?? []).GroupBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Select(g => KeyValuePair.Create(g.Key, g.SelectMany(x => x.Value).ToList())));
         }
     }
 }

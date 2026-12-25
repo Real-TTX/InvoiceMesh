@@ -25,7 +25,7 @@ public static class KnownFields
         ["BT-23"] = "businessProcess", ["BT-24"] = "specification", ["BT-25"] = "precedingInvoice", ["BT-26"] = "precedingInvoiceDate", ["BT-28"] = "tradingName", ["BT-29"] = "identifier",
         ["BT-30"] = "registrationNumber", ["BT-33"] = "legalInformation", ["BT-34"] = "electronicAddress", ["BT-34-scheme"] = "electronicAddressScheme", ["BT-36"] = "addressLine2", ["BT-39"] = "region",
         ["BT-45"] = "tradingName", ["BT-46"] = "identifier", ["BT-47"] = "registrationNumber", ["BT-49"] = "electronicAddress", ["BT-49-scheme"] = "electronicAddressScheme", ["BT-51"] = "addressLine2",
-        ["BT-54"] = "region", ["BT-56"] = "contact", ["BT-57"] = "phone", ["BT-58"] = "email", ["BT-70"] = "deliveryName", ["BT-81"] = "paymentMeansCode", ["BT-82"] = "paymentMeans",
+        ["BT-54"] = "region", ["BT-56"] = "contact", ["BT-57"] = "phone", ["BT-58"] = "email", ["BT-70"] = "name", ["BT-81"] = "paymentMeansCode", ["BT-82"] = "paymentMeans",
         ["BT-83"] = "paymentReference", ["BT-85"] = "accountHolder", ["BT-89"] = "mandateReference", ["BT-90"] = "creditorId", ["BT-91"] = "debitedAccount", ["BT-114"] = "rounding",
         ["BT-92"] = "amount", ["BT-93"] = "base", ["BT-94"] = "percent", ["BT-95"] = "taxCategory", ["BT-96"] = "taxRate", ["BT-97"] = "reason", ["BT-98"] = "reasonCode",
         ["BT-99"] = "amount", ["BT-100"] = "base", ["BT-101"] = "percent", ["BT-102"] = "taxCategory", ["BT-103"] = "taxRate", ["BT-104"] = "reason", ["BT-105"] = "reasonCode",
@@ -33,12 +33,29 @@ public static class KnownFields
         ["BT-147"] = "priceDiscount", ["BT-148"] = "grossPrice", ["BT-149"] = "priceBaseQuantity", ["BT-156"] = "buyerArticleNumber", ["BT-157"] = "gtin", ["BT-157-scheme"] = "gtinScheme",
         ["BT-159"] = "originCountry", ["BT-136"] = "amount", ["BT-137"] = "base", ["BT-138"] = "percent", ["BT-139"] = "reason", ["BT-140"] = "reasonCode", ["BT-141"] = "amount",
         ["BT-142"] = "base", ["BT-143"] = "percent", ["BT-144"] = "reason", ["BT-145"] = "reasonCode", ["BT-160"] = "name", ["BT-161"] = "value",
+        ["BT-8"] = "taxPointCode", ["BT-15"] = "receiptReference", ["BT-16"] = "despatchReference", ["BT-17"] = "tenderReference", ["BT-18"] = "invoicedObject", ["BT-18-scheme"] = "invoicedObjectScheme",
+        ["BT-29-scheme"] = "identifierScheme", ["BT-30-scheme"] = "registrationScheme", ["BT-46-scheme"] = "identifierScheme", ["BT-47-scheme"] = "registrationScheme", ["BT-87"] = "cardNumber",
+        ["BT-88"] = "cardHolder", ["BT-111"] = "taxTotalInTaxCurrency", ["BT-162"] = "addressLine3", ["BT-163"] = "addressLine3",
+        ["BT-59"] = "name", ["BT-60"] = "identifier", ["BT-60-scheme"] = "identifierScheme", ["BT-61"] = "registrationNumber", ["BT-61-scheme"] = "registrationScheme",
+        ["BT-62"] = "name", ["BT-63"] = "vatId", ["BT-64"] = "street", ["BT-65"] = "addressLine2", ["BT-164"] = "addressLine3", ["BT-66"] = "city", ["BT-67"] = "postcode", ["BT-68"] = "region", ["BT-69"] = "country",
+        ["BT-71"] = "identifier", ["BT-71-scheme"] = "identifierScheme", ["BT-75"] = "street", ["BT-76"] = "addressLine2", ["BT-165"] = "addressLine3", ["BT-77"] = "city", ["BT-78"] = "postcode",
+        ["BT-79"] = "region", ["BT-80"] = "country", ["BT-122"] = "identifier", ["BT-123"] = "description", ["BT-124"] = "url", ["BT-125"] = "fileName", ["BT-125-mime"] = "fileType", ["BT-125-size"] = "size",
+        ["BT-128"] = "invoicedObject", ["BT-128-scheme"] = "invoicedObjectScheme", ["BT-150"] = "priceBaseUnit", ["BT-158"] = "code", ["BT-158-scheme"] = "scheme", ["BT-158-version"] = "schemeVersion",
+        ["BT-DEX-001"] = "kind", ["BT-DEX-002"] = "amount", ["BT-DEX-003"] = "description",
     };
 
     private static readonly Dictionary<string, (string Key, string Label)> Lists = new(StringComparer.OrdinalIgnoreCase)
     {
         [SemanticCatalog.Allowances] = ("allowances", "Nachlässe"), [SemanticCatalog.Charges] = ("charges", "Zuschläge"),
-        ["BG-27"] = ("lineAllowances", "Nachlässe der Position"), ["BG-28"] = ("lineCharges", "Zuschläge der Position"), ["BG-32"] = ("itemProperties", "Eigenschaften des Artikels"),
+        [SemanticCatalog.LineAllowances] = ("lineAllowances", "Nachlässe der Position"), [SemanticCatalog.LineCharges] = ("lineCharges", "Zuschläge der Position"),
+        [SemanticCatalog.Attributes] = ("itemProperties", "Eigenschaften des Artikels"), [SemanticCatalog.Classifications] = ("classifications", "Klassifizierungen des Artikels"),
+        [SemanticCatalog.Attachments] = ("attachments", "Anhänge"), [SemanticCatalog.ThirdPartyPayments] = ("thirdPartyPayments", "Zahlungen für Dritte"),
+    };
+
+    // Who and what stands once in an invoice and the start schema has no group for.
+    private static readonly Dictionary<string, (string Key, string Label)> Parts = new(StringComparer.Ordinal)
+    {
+        ["Lieferung"] = ("delivery", "Lieferadresse"), ["Zahlungsempfänger"] = ("payee", "Zahlungsempfänger"), ["Steuervertreter"] = ("taxRepresentative", "Steuervertreter"),
     };
 
     private static readonly Lazy<IReadOnlyList<KnownGroup>> Groups = new(Build);
@@ -134,36 +151,45 @@ public static class KnownFields
             groups[at] = groups[at] with { Fields = [.. groups[at].Fields, .. fields] };
         }
 
+        // Further accounts and lines below lines have the terms of another group: those lists are made on the page of a group.
         var taken = groups.SelectMany(g => g.Fields).Select(f => f.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var section in SemanticCatalog.Fields.Where(f => !taken.Contains("bt:" + f.Id)).GroupBy(f => f.Group is null ? HeaderGroup(f.Section) : f.Group))
+        foreach (var section in SemanticCatalog.Fields.Where(f => !taken.Contains("bt:" + f.Id) && (f.Group is null || Lists.ContainsKey(f.Group) || groups.Any(g => g.List == "bg:" + f.Group)))
+                     .GroupBy(f => f.Group ?? f.Section))
         {
             var fields = section.Select(f => Of(f.Id, f.Label, f.Type)).ToList();
-            var known = groups.FirstOrDefault(g => g.List == "bg:" + section.Key)?.Group.Key ?? (Lists.ContainsKey(section.Key) ? null : section.Key);
-            if (known is not null)
+            if (section.First().Group is not { } list)
             {
-                Add(known, fields);
+                if (Parts.TryGetValue(section.Key, out var part))
+                {
+                    groups.Insert(groups.FindIndex(g => g.List is not null), new KnownGroup(new SchemaGroup { Key = part.Key, Label = part.Label }, null, null, fields));
+                }
+                else
+                {
+                    Add(section.Key switch { "Verkäufer" => "seller", "Käufer" => "buyer", "Summen" => "totals", _ => "invoice" }, fields);
+                }
+            }
+            else if (groups.FirstOrDefault(g => g.List == "bg:" + list) is { } known)
+            {
+                Add(known.Group.Key, fields);
             }
             else
             {
-                groups.Add(ListGroup(section.Key, null, fields));
+                var outer = SemanticCatalog.Group(list)!.Parent;
+                groups.Insert(outer is null ? groups.Count : groups.FindLastIndex(g => g.List == "bg:" + outer || g.OuterList == "bg:" + outer) + 1, ListGroup(list, outer is null ? null : "bg:" + outer, fields));
             }
         }
 
-        // The lists inside the lines stand right behind them.
-        groups.InsertRange(groups.FindIndex(g => g.List == "bg:" + SemanticCatalog.Lines) + 1, InnerLists.All.Select(l => ListGroup(l.Id, "bg:" + l.Parent, [.. l.Terms.Select(t => Of(t.Id, t.Label, t.Type))])));
         return groups;
     }
 
     private static KnownGroup ListGroup(string id, string? outer, IReadOnlyList<KnownField> fields)
         => new(new SchemaGroup { Key = Lists[id].Key, Label = Lists[id].Label, Repeating = true }, "bg:" + id, outer, fields);
 
-    private static string HeaderGroup(string section) => section switch { "Verkäufer" => "seller", "Käufer" => "buyer", "Summen" => "totals", _ => "invoice" };
-
     private static KnownField Of(string id, string label, SemanticType type)
     {
         var colon = label.IndexOf(": ", StringComparison.Ordinal);
         var name = colon > 0 ? label[(colon + 2)..] : label;
-        var field = new SchemaField { Key = Keys.GetValueOrDefault(id) ?? KeyNames.From(name, []), Label = id == "BT-70" ? "Lieferung an" : name, Type = TypeOf(type) };
+        var field = new SchemaField { Key = Keys.GetValueOrDefault(id) ?? KeyNames.From(name, []), Label = name, Type = TypeOf(type) };
         return new KnownField("bt:" + id, field, new MappingRule { Sources = ["bt:" + id] });
     }
 

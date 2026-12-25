@@ -10,10 +10,10 @@
             @foreach (var l in Model.Lines)
             {
                 <tr>
-                    <td data-label="Bezeichnung">@l.Get("BT-153")</td>
-                    <td data-label="Menge" class="mat-num">@(l.Decimal("BT-129") is { } quantity ? ValueText.Number(quantity) : l.Get("BT-129")) @CodeNames.Unit(l.Get("BT-130"))</td>
-                    <td data-label="Einzelpreis" class="mat-num">@Ui.Amount(l.Decimal("BT-146"), Model.Currency)</td>
-                    <td data-label="Netto" class="mat-num">@Ui.Amount(l.Decimal("BT-131"), Model.Currency)</td>
+                    <td data-label="Bezeichnung">@l.Get("BT-153")@if (string.Join('\n', InvoiceWords.LineDetails(l, Model.Currency)) is { Length: > 0 } more) {<span class="im-line__more">@more</span>}</td>
+                    <td data-label="Menge" class="mat-num">@InvoiceWords.Show("BT-129", l.Get("BT-129"), Model.Currency) @CodeNames.Unit(l.Get("BT-130"))</td>
+                    <td data-label="Einzelpreis" class="mat-num">@InvoiceWords.Show("BT-146", l.Get("BT-146"), Model.Currency)</td>
+                    <td data-label="Netto" class="mat-num">@InvoiceWords.Show("BT-131", l.Get("BT-131"), Model.Currency)</td>
                 </tr>
             }
         </tbody>

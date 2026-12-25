@@ -61,7 +61,7 @@ public sealed class PipelineTests : IClassFixture<AppFixture>
         var (doc, _) = await _app.CreateDocumentAsync("Korrektur");
         Assert.True(doc.XRechnungReady);
         var made = await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().GeneratedFile.AsNoTracking().Where(f => f.InvoiceId == doc.Id).ToListAsync());
-        Assert.Contains(made, f => f.Kind == GeneratedKind.XRechnungUbl && f.Check!.Contains("0 Fehler", StringComparison.Ordinal));
+        Assert.Contains(made, f => f.Kind == GeneratedKind.XRechnungUbl && f.Check!.Contains("das Original", StringComparison.Ordinal));
 
         // the Leitweg-ID is cleared: no XRechnung any more, the extraction keeps its value
         await _app.WithScopeAsync(async sp =>

@@ -367,7 +367,7 @@ public class TextReadingTests
     public void A_clean_invoice_has_no_doubts_and_one_hint_for_all_that_was_read()
     {
         var d = Read(Samples.Text("paper-de.txt"));
-        var findings = SemanticValidator.Validate(d, new ValidationOptions(RuleSets.None, false, new DateOnly(2026, 11, 1))).Findings;
+        var findings = SemanticValidator.Validate(d, new ValidationOptions(false, new DateOnly(2026, 11, 1))).Findings;
 
         Assert.Empty(d.Unsure());
         Assert.DoesNotContain(findings, f => f.RuleId == "PLAUS-UNSURE");
@@ -378,7 +378,7 @@ public class TextReadingTests
     public void A_guessed_value_has_a_warning_of_its_own_and_the_lines_one_for_all()
     {
         var d = Read(Head.Replace("Rechnungsdatum: ", "\n", StringComparison.Ordinal) + "Pos   Bezeichnung   Betrag\n1   Montage   100,00\n2   Material   50,00\n\nNettobetrag   175,00 €");
-        var findings = SemanticValidator.Validate(d, new ValidationOptions(RuleSets.None, false, new DateOnly(2026, 12, 4))).Findings.Where(f => f.RuleId == "PLAUS-UNSURE").ToList();
+        var findings = SemanticValidator.Validate(d, new ValidationOptions(false, new DateOnly(2026, 12, 4))).Findings.Where(f => f.RuleId == "PLAUS-UNSURE").ToList();
 
         Assert.Contains(findings, f => f.Location == "BT-2" && f.Severity == Severity.Warning);
         Assert.Contains("6 Werte", Assert.Single(findings, f => f.Location?.StartsWith("BG-25", StringComparison.Ordinal) == true).Message, StringComparison.Ordinal);

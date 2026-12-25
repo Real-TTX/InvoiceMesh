@@ -1,4 +1,5 @@
 using InvoiceMesh.Core.Schemas;
+using InvoiceMesh.Core.Semantics;
 
 namespace InvoiceMesh.Core.Mapping;
 
@@ -81,7 +82,7 @@ public sealed class MappingRule
 
 /// <summary>
 /// Which collection of the source fills a repeating group of the schema: <c>bg:BG-25</c> (the lines) or a raw path (<c>xml:/Invoice/cac:InvoiceLine</c>); for a list inside a list
-/// <c>bg:BG-27</c> (the allowances of the line, see <see cref="InnerLists"/>) or a path from the outer item (<c>xml:cac:AllowanceCharge</c>).
+/// <c>bg:BG-27</c> (the allowances of the line, see <see cref="SemanticCatalog.NestedGroups"/>) or a path from the outer item (<c>xml:cac:AllowanceCharge</c>).
 /// </summary>
 public sealed class CollectionBinding
 {

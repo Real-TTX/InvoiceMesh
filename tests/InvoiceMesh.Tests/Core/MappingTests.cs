@@ -98,6 +98,16 @@ public class MappingTests
     }
 
     [Fact]
+    public async Task What_is_inside_of_a_line_is_reported_when_no_rule_uses_it()
+    {
+        var result = MappingEngine.Run(SmallSchema(), new MappingDefinition { Rules = [new MappingRule { Target = "head.number", Sources = ["bt:BT-1"] }] }, await InputAsync("xrechnung/comprehensive-ubl.xml"));
+
+        var allowance = Assert.Single(result.Report.Unused, u => u is { Reference: "bt:BT-136", List: "BG-27" });
+        Assert.Equal("20 (von 2)", allowance.Value);
+        Assert.Contains(result.Report.Unused, u => u is { Reference: "bt:BT-161", List: "BG-32", Label: "Wert der Artikeleigenschaft" });
+    }
+
+    [Fact]
     public async Task A_manual_override_wins_and_is_marked()
     {
         var mapping = new MappingDefinition { Rules = [new MappingRule { Target = "head.number", Sources = ["bt:BT-1"] }] };

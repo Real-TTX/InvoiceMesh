@@ -77,12 +77,12 @@ public static class MappingCheck
         }
 
         var (kind, id) = SourceName.Split(source);
-        var inner = kind == "bg" ? InnerLists.List(id) : null;
-        if (kind is not ("bg" or "xml") || (kind == "bg" && SemanticCatalog.Group(id) is null && inner is null) || (kind == "xml" && !IsPath(id)))
+        var known = kind == "bg" ? SemanticCatalog.Group(id) : null;
+        if (kind is not ("bg" or "xml") || (kind == "bg" && known is null) || (kind == "xml" && !IsPath(id)))
         {
             Add($"Die Liste „{group.Label}“ bleibt leer: „{source}“ gibt es nicht.");
         }
-        else if (group.Parent is not { Length: > 0 } ? inner is not null || (kind == "xml" && !id.StartsWith('/')) : inner is not null ? !string.Equals("bg:" + inner.Parent, outer, StringComparison.OrdinalIgnoreCase) : kind == "bg")
+        else if (group.Parent is not { Length: > 0 } ? known?.Parent is not null || (kind == "xml" && !id.StartsWith('/')) : known?.Parent is { } around ? !string.Equals("bg:" + around, outer, StringComparison.OrdinalIgnoreCase) : kind == "bg")
         {
             Add($"Die Liste „{group.Label}“ bleibt leer: „{SourceName.List(source)}“ gibt es an dieser Stelle nicht.");
         }
@@ -131,16 +131,18 @@ public static class MappingCheck
         switch (kind)
         {
             case "bt":
-                var list = SemanticCatalog.Field(id)?.Group ?? InnerLists.Term(id)?.List.Id;
-                if (SemanticCatalog.Field(id) is null && list is null)
+                if (SemanticCatalog.Field(id) is not { } field)
                 {
                     return $"die Quelle „{id}“ gibt es nicht.";
                 }
 
+                var list = field.Group;
+
                 // A term of a list has a value only in a group filled from that list, or in a list inside it.
                 for (var at = group; list is not null && at is { Repeating: true }; at = at.Parent is { Length: > 0 } p ? schema.Group(p) : null)
                 {
-                    if (string.Equals(mapping.CollectionOf(at.Key), "bg:" + list, StringComparison.OrdinalIgnoreCase))
+                    var (from, name) = SourceName.Split(mapping.CollectionOf(at.Key) ?? "");
+                    if (from == "bg" && SemanticCatalog.FieldsOf(name).Contains(field))
                     {
                         return null;
                     }

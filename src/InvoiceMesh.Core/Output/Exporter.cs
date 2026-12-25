@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Xml;
 using System.Xml.Linq;
 using InvoiceMesh.Core.Schemas;
+using XmlText = InvoiceMesh.Core.Xml.XmlText;
 
 namespace InvoiceMesh.Core.Output;
 

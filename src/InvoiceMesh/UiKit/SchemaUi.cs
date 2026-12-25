@@ -38,7 +38,7 @@ public static class SchemaUi
 
     /// <summary>The page that makes a field of a value no field takes yet.</summary>
     public static string NewFieldUrl(long schemaId, Core.Mapping.UnusedSource source)
-        => $"/Schemas/Field?id={schemaId.ToString(System.Globalization.CultureInfo.InvariantCulture)}&quelle={Uri.EscapeDataString(source.Reference)}{(source.List is null ? "" : $"&liste={Uri.EscapeDataString(source.List)}")}";
+        => $"/Schemas/Field?id={schemaId.ToString(System.Globalization.CultureInfo.InvariantCulture)}&quelle={Uri.EscapeDataString(source.Reference)}{(source.List is null ? "" : $"&liste={Uri.EscapeDataString("bg:" + source.List)}")}";
 
     /// <summary>
     /// What a source has in the sample document, as a person reads it. Only the business terms say what kind of value they are; anything else is shown as it stands in the document.

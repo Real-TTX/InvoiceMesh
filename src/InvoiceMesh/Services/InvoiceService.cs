@@ -362,49 +362,79 @@ public sealed class InvoiceService(
 
     private static string? Cut(string? s, int max) => s is null ? null : s.Length > max ? s[..max] : s;
 
-    /// <summary>The check of the structure against the XML schema, as the reading did it (or why it did not).</summary>
-    private static CheckRun StructureCheck(DetectedFormat format, IReadOnlyList<ExtractionMessage> messages)
+    /// <summary>
+    /// The XML of an electronic invoice (the file itself or the one inside of the PDF) with the active corrections; null for a document that has none, or one in a syntax without a semantic model
+    /// (ZUGFeRD 1.0).
+    /// </summary>
+    private async Task<ElectronicInvoice?> ElectronicAsync(InvoiceDocument doc, DetectedFormat format, IEnumerable<InvoiceCorrection> corrections, CancellationToken ct)
     {
-        var schema = format.Syntax switch { InvoiceSyntax.Ubl => XmlSchemas.UblSchema, InvoiceSyntax.Cii => XmlSchemas.CiiSchema, _ => null };
-        if (schema is null)
+        if (format.Syntax is not (InvoiceSyntax.Ubl or InvoiceSyntax.Cii) || doc.Method is not (nameof(ExtractionMethod.Xml) or nameof(ExtractionMethod.EmbeddedXml)))
         {
-            return new CheckRun(CheckScope.Structure, "Gegen das offizielle XML-Schema", 0, false, format.Kind is FileKind.Xml || format.IsHybrid ? "Für dieses XML gibt es kein Schema in InvoiceMesh." : "Der Beleg enthält kein XML.");
+            return null;
         }
 
-        return messages.Any(m => m.Code is InvoiceReader.Xsd or InvoiceReader.XsdValid)
-            ? new CheckRun(CheckScope.Structure, $"Gegen das XML-Schema {schema}: Elemente, Reihenfolge, Anzahl, Datentypen", 1, true)
-            : new CheckRun(CheckScope.Structure, $"Gegen das XML-Schema {schema}: Elemente, Reihenfolge, Anzahl, Datentypen", 0, false, "Der Beleg wurde vor dieser Prüfung ausgelesen. „Neu auslesen“ holt sie nach.");
+        var isEmbedded = doc.Method == nameof(ExtractionMethod.EmbeddedXml);
+        if ((isEmbedded ? doc.EmbeddedXmlFile : doc.OriginalFile) is null)
+        {
+            await (isEmbedded ? db.Entry(doc).Reference(d => d.EmbeddedXmlFile) : db.Entry(doc).Reference(d => d.OriginalFile)).LoadAsync(ct);
+        }
+
+        return (isEmbedded ? doc.EmbeddedXmlFile : doc.OriginalFile) is { } file ? new ElectronicInvoice(await files.ReadAllAsync(file, ct), read => InvoiceContext.Apply(read, corrections)) : null;
     }
 
+    /// <summary>The syntax an XRechnung is made in when nobody says one: the one of the settings, else the one of the invoice.</summary>
+    public InvoiceSyntax DefaultSyntax(DetectedFormat? format) => config.Current.Processing.XRechnungSyntax switch
+    {
+        XRechnungSyntaxChoice.Ubl => InvoiceSyntax.Ubl,
+        XRechnungSyntaxChoice.Cii => InvoiceSyntax.Cii,
+        _ => format?.Syntax == InvoiceSyntax.Cii ? InvoiceSyntax.Cii : InvoiceSyntax.Ubl,
+    };
+
     /// <summary>
-    /// Validates a document: the format and the reading, the business rules of its standard on the corrected semantic model, the target schema (types,
-    /// required fields) and the mapping (conflicts); and whether an XRechnung can be made.
+    /// Validates a document: the format and the reading, the rules of its standard (the official ones on the XML of an electronic invoice, the rules about the content on what was read from paper),
+    /// the target schema (types, required fields) and the mapping (conflicts); and whether an XRechnung can be made, and what it could not carry.
     /// </summary>
     public async Task<InvoiceValidation> ValidateAsync(InvoiceDocument doc, InvoiceExtraction extraction, InvoiceRevision? revision, CancellationToken ct = default)
     {
         var parts = InvoiceContext.Parse(extraction);
         var corrections = await db.InvoiceCorrection.AsNoTracking().Where(c => c.InvoiceId == doc.Id).ToListAsync(ct);
-        var corrected = InvoiceContext.Apply(parts.Semantic, new InvoiceContext { Doc = doc, Corrections = corrections }.ActiveCorrections(CorrectionScope.Source)).WithoutEmptyItems(out var places);
+        var active = new InvoiceContext { Doc = doc, Corrections = corrections }.ActiveCorrections(CorrectionScope.Source).ToList();
+        var corrected = InvoiceContext.Apply(parts.Semantic, active).WithoutEmptyItems(out var places);
+        var electronic = await ElectronicAsync(doc, parts.Format, active, ct);
         var report = new ValidationReport();
 
         report.Checks.Add(new CheckRun(CheckScope.Format, "Dateityp, Syntax, Standard, Profil und Version erkennen", 1, true));
-        report.Checks.Add(StructureCheck(parts.Format, parts.Messages));
-        foreach (var m in parts.Messages.Where(m => m.Code != InvoiceReader.XsdValid))
+
+        // The reading checked the original against the XML schema as well; here the invoice is checked as it is now, with the corrections.
+        foreach (var m in parts.Messages.Where(m => m.Code != InvoiceReader.XsdValid && (electronic is null || m.Code != InvoiceReader.Xsd)))
         {
             var scope = m.Code == InvoiceReader.Xsd ? CheckScope.Structure
                 : m.Code.StartsWith("FORMAT", StringComparison.Ordinal) || m.Code.StartsWith("XML", StringComparison.Ordinal) || m.Code.StartsWith("PDF", StringComparison.Ordinal) ? CheckScope.Format
                 : CheckScope.Extraction;
-            report.Findings.Add(new Finding(m.Code, m.Severity switch { MessageSeverity.Error => Severity.Error, MessageSeverity.Warning => Severity.Warning, _ => Severity.Info }, scope, m.Text));
+            report.Findings.Add(new Finding(m.Code, StructuredValidator.SeverityOf(m.Severity), scope, m.Text));
         }
 
-        var structured = parts.Format.IsStructured && doc.Method is nameof(ExtractionMethod.Xml) or nameof(ExtractionMethod.EmbeddedXml);
         var readable = doc.Method is not (null or nameof(ExtractionMethod.None));
         if (readable)
         {
-            report.Checks.Add(new CheckRun(CheckScope.Extraction, structured ? "Strukturierte Daten auslesen" : $"Text auslesen ({MethodLabel(Enum.Parse<ExtractionMethod>(doc.Method!))})", 1, true));
-            var (findings, checks) = SemanticValidator.Validate(corrected, new ValidationOptions(parts.Format.Rules, structured, Today, config.Current.Processing.Tolerance));
-            report.Findings.AddRange(SemanticValidator.InPlace(findings, places));
+            report.Checks.Add(new CheckRun(CheckScope.Extraction, electronic is not null ? "Strukturierte Daten auslesen" : $"Text auslesen ({MethodLabel(Enum.Parse<ExtractionMethod>(doc.Method!))})", 1, true));
+        }
+
+        if (electronic is not null)
+        {
+            var (findings, checks) = electronic.Validate(parts.Format, specs.Registry, Today);
+            report.Findings.AddRange(findings);
             report.Checks.AddRange(checks);
+        }
+        else
+        {
+            report.Checks.Add(new CheckRun(CheckScope.Structure, "Gegen das offizielle XML-Schema", 0, false, parts.Format.Kind is FileKind.Xml || parts.Format.IsHybrid ? "Für dieses XML gibt es kein Schema in InvoiceMesh." : "Der Beleg enthält kein XML."));
+            if (readable)
+            {
+                var (findings, checks) = SemanticValidator.Validate(corrected, new ValidationOptions(false, Today, config.Current.Processing.Tolerance));
+                report.Findings.AddRange(SemanticValidator.InPlace(findings, places));
+                report.Checks.AddRange(checks);
+            }
         }
 
         if (revision is not null)
@@ -440,7 +470,8 @@ public sealed class InvoiceService(
             report.Checks.Add(new CheckRun(CheckScope.Mapping, $"Mapping „{mapping.MappingName}“ v{mapping.MappingVersion}: Konflikte und Definition", mapping.Fields.Count, true));
         }
 
-        List<Finding> missing = readable ? [.. SemanticValidator.InPlace(SemanticValidator.XRechnungReadiness(corrected, Today, config.Current.Processing.Tolerance), places)] : [];
+        var xrechnung = readable ? MakeXRechnung(electronic, corrected, places, DefaultSyntax(parts.Format)) : null;
+        List<Finding> missing = xrechnung is null ? [] : [.. xrechnung.Problems, .. LossesOf(electronic, corrected, places, xrechnung)];
         var validation = new InvoiceValidation
         {
             InvoiceId = doc.Id,
@@ -451,7 +482,7 @@ public sealed class InvoiceService(
             Warnings = report.Warnings,
             Infos = report.Infos,
             ReportJson = CoreJson.Serialize(report),
-            XRechnungReady = readable && missing.Count == 0,
+            XRechnungReady = xrechnung?.Xml is not null,
             XRechnungMissingJson = CoreJson.Serialize(missing),
         };
         db.InvoiceValidation.Add(validation);
@@ -469,27 +500,80 @@ public sealed class InvoiceService(
 
     private static string ItemText(FieldOutcome f) => f.Item is { } i ? $" (Eintrag {i})" : "";
 
+    private XRechnungResult MakeXRechnung(ElectronicInvoice? electronic, SemanticDocument corrected, IReadOnlyDictionary<string, IReadOnlyList<int>> places, InvoiceSyntax syntax)
+    {
+        if (electronic is not null)
+        {
+            return electronic.ToXRechnung(syntax, Today);
+        }
+
+        var made = XRechnungMaker.Make(new XRechnungSource(corrected), syntax, Today);
+        return made with { Problems = [.. SemanticValidator.InPlace(made.Problems, places)] };
+    }
+
+    /// <summary>What an XRechnung of this invoice could not carry, one note per syntax that is not complete, so that it is said before a file is made.</summary>
+    private IEnumerable<Finding> LossesOf(ElectronicInvoice? electronic, SemanticDocument corrected, IReadOnlyDictionary<string, IReadOnlyList<int>> places, XRechnungResult made)
+    {
+        if (made.Xml is null)
+        {
+            yield break; // No file, no loss.
+        }
+
+        var other = MakeXRechnung(electronic, corrected, places, made.Syntax == InvoiceSyntax.Ubl ? InvoiceSyntax.Cii : InvoiceSyntax.Ubl);
+        foreach (var result in new[] { made, other }.Where(r => r.Lost.Count > 0))
+        {
+            yield return new Finding(LostRule(result.Syntax), Severity.Info, CheckScope.XRechnung, $"In die XRechnung ({SyntaxLabel(result.Syntax)}) passt nicht: {string.Join(", ", XRechnungLosses.Names(result.Lost))}.");
+        }
+    }
+
+    /// <summary>The id of the note about what an XRechnung in this syntax cannot carry.</summary>
+    public static string LostRule(InvoiceSyntax syntax) => syntax == InvoiceSyntax.Cii ? "XRECHNUNG-LOST-CII" : "XRECHNUNG-LOST-UBL";
+
+    private static string SyntaxLabel(InvoiceSyntax syntax) => syntax == InvoiceSyntax.Cii ? "CII" : "UBL";
+
+    /// <summary>
+    /// The files the settings ask for. That one of them cannot be made is no failure of the processing: the document is read, and the history says what is missing. An XRechnung that would leave
+    /// something out is not made on its own, a person decides that.
+    /// </summary>
     private async Task MakeOutputsAsync(InvoiceDocument doc, CancellationToken ct)
     {
         var p = config.Current.Processing;
         if (p.AutoPdf && doc.FileKind != nameof(FileKind.Pdf))
         {
-            await GeneratePdfAsync(doc, ct);
+            await TryAsync("PDF nicht erzeugt", () => GeneratePdfAsync(doc, ct));
         }
 
         if (p.AutoXRechnung && doc.XRechnungReady)
         {
-            await GenerateXRechnungAsync(doc, null, ct);
+            await TryAsync("XRechnung nicht erzeugt", () => GenerateXRechnungAsync(doc, null, ct, onlyComplete: true));
+        }
+
+        async Task TryAsync(string title, Func<Task> make)
+        {
+            try
+            {
+                await make();
+            }
+            catch (InvoiceException ex)
+            {
+                await EventAsync(doc, title, ex.Message, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not DbUpdateException)
+            {
+                logger.LogError(ex, "A file for document {Id} could not be made.", doc.Id);
+                await EventAsync(doc, title, "Ein unerwarteter Fehler ist aufgetreten.", ct);
+            }
         }
     }
 
     // ------------------------------------------------------------------------------------------------------------ outputs
 
     /// <summary>
-    /// Makes an XRechnung of the corrected semantic model, independently of the user's schema. It refuses when the model lacks what XRechnung requires;
-    /// the file it makes is read back and validated at once, and the result is kept with it.
+    /// Makes an XRechnung of the invoice with its corrections, independently of the user's schema. The file is checked with the official rules before it is kept: one that is not valid does not
+    /// exist. An invoice that already is a valid XRechnung in this syntax is handed on as it came.
     /// </summary>
-    public async Task<GeneratedFile> GenerateXRechnungAsync(InvoiceDocument doc, InvoiceSyntax? syntax, CancellationToken ct = default)
+    /// <param name="onlyComplete">True to make no file when the invoice says something the format cannot carry.</param>
+    public async Task<GeneratedFile> GenerateXRechnungAsync(InvoiceDocument doc, InvoiceSyntax? syntax, CancellationToken ct = default, bool onlyComplete = false)
     {
         var context = await LoadAsync(doc.Id, ct) ?? throw new InvoiceException("Den Beleg gibt es nicht.");
         if (context.Extraction is null || context.Format is null)
@@ -497,34 +581,26 @@ public sealed class InvoiceService(
             throw new InvoiceException("Der Beleg wurde noch nicht ausgelesen.");
         }
 
-        var missing = SemanticValidator.XRechnungReadiness(context.Effective, Today, config.Current.Processing.Tolerance);
-        if (missing.Count > 0)
+        var corrected = context.Corrected.WithoutEmptyItems(out var places);
+        var electronic = await ElectronicAsync(context.Doc, context.Format, context.ActiveCorrections(CorrectionScope.Source).ToList(), ct);
+        var made = MakeXRechnung(electronic, corrected, places, syntax ?? DefaultSyntax(context.Format));
+        if (made.Xml is null)
         {
-            throw new InvoiceException($"Für eine XRechnung fehlen Angaben oder sie widersprechen sich ({missing.Count}): {string.Join(" ", missing.Take(3).Select(m => m.Message))}");
+            var problems = made.Problems.Select(FindingText.Plain).Distinct().ToList();
+            throw new InvoiceException($"Für eine XRechnung fehlt noch etwas: {string.Join(" ", problems.Take(3))}{(problems.Count > 3 ? $" Und {problems.Count - 3} weitere." : "")}");
         }
 
-        var chosen = syntax ?? config.Current.Processing.XRechnungSyntax switch
+        var lost = made.Lost.Count == 0 ? null : $"Nicht enthalten: {string.Join(", ", XRechnungLosses.Names(made.Lost))}.";
+        if (lost is not null && onlyComplete)
         {
-            XRechnungSyntaxChoice.Ubl => InvoiceSyntax.Ubl,
-            XRechnungSyntaxChoice.Cii => InvoiceSyntax.Cii,
-            _ => context.Format.Syntax == InvoiceSyntax.Cii ? InvoiceSyntax.Cii : InvoiceSyntax.Ubl,
-        };
-        var xml = XRechnungWriter.Write(context.Effective, chosen);
-
-        // The check after the writing: the file is read like any incoming invoice (with the check against the XML schema) and validated against EN 16931 and XRechnung.
-        var back = await new InvoiceReader(specs.Registry).ReadAsync(xml, "xrechnung.xml", ct);
-        var (findings, _) = SemanticValidator.Validate(back.Semantic, new ValidationOptions(RuleSets.En16931 | RuleSets.XRechnung, true, Today, config.Current.Processing.Tolerance));
-        var errors = findings.Count(f => f.Severity == Severity.Error) + back.Messages.Count(m => m.Severity == MessageSeverity.Error);
-        var warnings = findings.Count(f => f.Severity == Severity.Warning);
-        if (errors > 0)
-        {
-            throw new InvoiceException($"Die erzeugte XRechnung besteht die eigene Prüfung nicht ({errors} Fehler): {back.Messages.FirstOrDefault(m => m.Severity == MessageSeverity.Error)?.Text ?? findings.FirstOrDefault(f => f.Severity == Severity.Error)?.Message}");
+            throw new InvoiceException($"Sie wäre nicht vollständig. {lost}");
         }
 
-        var name = $"{SafeStem(doc)}.xrechnung-{(chosen == InvoiceSyntax.Cii ? "cii" : "ubl")}.xml";
-        var file = await AddFileAsync(doc, chosen == InvoiceSyntax.Cii ? GeneratedKind.XRechnungCii : GeneratedKind.XRechnungUbl, xml, name, "application/xml", context,
-            $"XRechnung 3.0 ({(chosen == InvoiceSyntax.Cii ? "CII" : "UBL")}), gegengeprüft (XML-Schema und Regeln): 0 Fehler, {warnings} Warnungen", ct);
-        await EventAsync(doc, "XRechnung erzeugt", $"{name} ({(chosen == InvoiceSyntax.Cii ? "CII" : "UBL")}).", ct);
+        var label = SyntaxLabel(made.Syntax);
+        var name = $"{SafeStem(doc)}.xrechnung-{label.ToLowerInvariant()}.xml";
+        var check = made.IsOriginal ? $"XRechnung 3.0 ({label}): das Original, unverändert" : $"XRechnung 3.0 ({label}), nach den offiziellen Regeln geprüft: 0 Fehler, {made.Warnings.Count} {(made.Warnings.Count == 1 ? "Warnung" : "Warnungen")}";
+        var file = await AddFileAsync(doc, made.Syntax == InvoiceSyntax.Cii ? GeneratedKind.XRechnungCii : GeneratedKind.XRechnungUbl, made.Xml, name, "application/xml", context, lost is null ? check : $"{check}. {lost}", ct);
+        await EventAsync(doc, "XRechnung erzeugt", $"{name} ({label}). {(made.IsOriginal ? "Der Beleg war schon eine gültige XRechnung." : "")}{lost}".TrimEnd(), ct);
         return file;
     }
 
@@ -542,6 +618,20 @@ public sealed class InvoiceService(
         var file = await AddFileAsync(doc, GeneratedKind.Pdf, bytes, name, "application/pdf", context, "Menschenlesbare Darstellung der ausgelesenen Daten", ct);
         await EventAsync(doc, "PDF erzeugt", name, ct);
         return file;
+    }
+
+    /// <summary>A file that is inside of an electronic invoice (BG-24), by its number on the page, from 1; null when there is none.</summary>
+    public async Task<(byte[] Bytes, string Name)?> AttachmentAsync(long id, int number, CancellationToken ct = default)
+    {
+        var context = await LoadAsync(id, ct);
+        var attachment = context?.Extracted.Items(SemanticCatalog.Attachments).ElementAtOrDefault(number - 1);
+        var file = context?.Doc.Method == nameof(ExtractionMethod.EmbeddedXml) ? context.Doc.EmbeddedXmlFile : context?.Doc.OriginalFile;
+        if (attachment?.Get(SemanticCatalog.AttachmentSize) is null || file is null || XmlInvoiceReader.AttachedFile(XmlNames.Load(await files.ReadAllAsync(file, ct)).Root!, attachment.Origin) is not { } bytes)
+        {
+            return null;
+        }
+
+        return (bytes, FileStoreService.SafeFileName(attachment.Get("BT-125") ?? attachment.Get("BT-122") ?? "Anhang"));
     }
 
     /// <summary>The validation report as a PDF (the page has it as HTML and JSON as well).</summary>
@@ -590,7 +680,8 @@ public sealed class InvoiceService(
         var count = 0;
         foreach (var (key, value) in changes)
         {
-            var clean = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            // Pasted text can hold characters that no XML allows (a vertical tab); one of them would break every export.
+            var clean = string.IsNullOrWhiteSpace(value) ? null : XmlText.Clean(value).Trim();
             var before = scope == CorrectionScope.Source ? context.Corrected.Lookup(key)?.Value : context.Schema is null ? null : Core.Schemas.SchemaData.Text(context.Schema, context.Data, key);
             if (string.Equals(before ?? "", clean ?? "", StringComparison.Ordinal))
             {
@@ -718,31 +809,19 @@ public sealed class InvoiceService(
     {
         var revision = await NormalizeAsync(doc, extraction, reason, schemaId, ct);
         await ValidateAsync(doc, extraction, revision, ct);
-        if (doc.ProcessingStatus == ProcessingStatus.Failed)
-        {
-            // It was read, but there was nothing to put its values into. Now it is as if it had been processed just now, for the lists and for the planned exports.
-            (doc.ProcessingStatus, doc.ProcessingError, doc.ProcessedDate) = (ProcessingStatus.Processed, null, clock.GetUtcNow().UtcDateTime);
-            await db.SaveChangesAsync(ct);
-            await MakeOutputsAsync(doc, ct);
-            return;
-        }
-
-        if (withOutputs && config.Current.Processing.AutoPdf && doc.FileKind != nameof(FileKind.Pdf))
+        if (withOutputs)
         {
             // The readable view shows the values of the invoice, so it is made again with them: a link never offers the one of an earlier state.
-            await GeneratePdfAsync(doc, ct);
+            await MakeOutputsAsync(doc, ct);
         }
 
-        if (withOutputs && config.Current.Processing.AutoXRechnung && doc.XRechnungReady)
+        // A document whose processing had stopped after the reading is processed now. One that could not be read at all stays what it is, whatever a person typed.
+        if (doc.ProcessingStatus == ProcessingStatus.Failed && extraction.Method != nameof(ExtractionMethod.None))
         {
-            try
-            {
-                await GenerateXRechnungAsync(doc, null, ct);
-            }
-            catch (InvoiceException ex)
-            {
-                await EventAsync(doc, "XRechnung nicht erzeugt", ex.Message, ct);
-            }
+            doc.ProcessingStatus = ProcessingStatus.Processed;
+            doc.ProcessingError = null;
+            doc.ProcessedDate = clock.GetUtcNow().UtcDateTime;
+            await db.SaveChangesAsync(ct);
         }
     }
 

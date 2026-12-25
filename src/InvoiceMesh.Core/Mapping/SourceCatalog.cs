@@ -58,8 +58,8 @@ public static class SourceCatalog
         var raw = new RawFields(sample?.Raw ?? []);
         if (outer is not null)
         {
-            var origins = OriginsOf(sample, raw, outer);
-            return [.. InnerLists.All.Where(l => string.Equals("bg:" + l.Parent, outer, StringComparison.OrdinalIgnoreCase)).Select(l => new ListOption("bg:" + l.Id, l.Label, origins.Sum(o => InnerLists.Read(l, o, raw).Count)))];
+            var id = SourceName.Split(outer).Name;
+            return [.. SemanticCatalog.GroupsIn(id).Select(g => new ListOption("bg:" + g.Id, SourceName.List(g.Id), ItemsOf(sample, g.Id).Count))];
         }
 
         var options = SemanticCatalog.Groups.Select(g => new ListOption("bg:" + g.Id, SourceName.List(g.Id), sample?.Semantic.Items(g.Id).Count ?? 0)).ToList();
@@ -80,7 +80,7 @@ public static class SourceCatalog
     /// </summary>
     public static IEnumerable<SourceOption> Raw(MappingInput input)
     {
-        var taken = input.Semantic.Fields.Values.Concat(input.Semantic.Groups.Values.SelectMany(g => g).SelectMany(i => i.Fields.Values)).SelectMany(v => Forms(v.Value, Notation.Plain)).ToHashSet(StringComparer.Ordinal);
+        var taken = input.Semantic.All().SelectMany(v => Forms(v.Value.Value, Notation.Plain)).ToHashSet(StringComparer.Ordinal);
         foreach (var line in input.Raw.Where(f => f.Path.StartsWith("text:", StringComparison.OrdinalIgnoreCase)).DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
         {
             if (!Forms(line.Value, Notation.Unknown).Any(taken.Contains))
@@ -115,31 +115,16 @@ public static class SourceCatalog
         var (kind, id) = SourceName.Split(collection);
         var section = SourceName.List(collection);
         var raw = new RawFields(sample?.Raw ?? []);
-        List<string> origins;
         if (kind == "bg")
         {
-            if (InnerLists.List(id) is { } inner)
-            {
-                var items = OriginsOf(sample, raw, outer ?? "bg:" + inner.Parent).SelectMany(o => InnerLists.Read(inner, o, raw)).ToList();
-                foreach (var term in inner.Terms)
-                {
-                    yield return new SourceOption("bt:" + term.Id, SourceName.Of("bt:" + term.Id), section, Short(items.Select(i => i.Item.Get(term.Id)).FirstOrDefault(v => v is not null)));
-                }
-
-                yield break;
-            }
-
+            var items = ItemsOf(sample, id);
             foreach (var field in SemanticCatalog.FieldsOf(id))
             {
-                yield return new SourceOption("bt:" + field.Id, SourceName.Of("bt:" + field.Id), section, Short(sample?.Semantic.Items(id).Select(i => i.Get(field.Id)).FirstOrDefault(v => v is not null)));
+                yield return new SourceOption("bt:" + field.Id, SourceName.Of("bt:" + field.Id), section, Short(items.Select(i => i.Get(field.Id)).FirstOrDefault(v => v is not null)));
             }
+        }
 
-            origins = OriginsOf(sample, raw, collection);
-        }
-        else
-        {
-            origins = [.. OriginsOf(sample, raw, collection)];
-        }
+        var origins = OriginsOf(sample, raw, collection);
 
         // What the element of the item has besides the terms; in a raw list that is everything.
         if (origins.Count == 0 || sample is null)
@@ -149,7 +134,8 @@ public static class SourceCatalog
 
         var known = KnownByRoot.GetOrAdd(origins[0].Split('/')[1], Known);
         var prefix = SourceField.StripIndexes(origins[0]);
-        foreach (var element in sample.Raw.Where(f => f.Path.StartsWith(prefix, StringComparison.Ordinal) && f.Pattern.StartsWith(prefix, StringComparison.Ordinal)).GroupBy(f => f.Pattern, StringComparer.Ordinal))
+        var start = origins[0].Split('[')[0];
+        foreach (var element in sample.Raw.Where(f => f.Path.StartsWith(start, StringComparison.Ordinal) && f.Pattern.StartsWith(prefix, StringComparison.Ordinal)).GroupBy(f => f.Pattern, StringComparer.Ordinal))
         {
             if (element.Key.Length == prefix.Length)
             {
@@ -163,16 +149,20 @@ public static class SourceCatalog
         }
     }
 
+    /// <summary>The items of a business group in the sample, for one inside another those of all its items.</summary>
+    private static IReadOnlyList<SemanticItem> ItemsOf(MappingInput? sample, string id)
+        => sample is null ? [] : SemanticCatalog.Group(id)?.Parent is { } parent ? [.. sample.Semantic.Items(parent).SelectMany(i => i.Items(id))] : sample.Semantic.Items(id);
+
     private static List<string> OriginsOf(MappingInput? sample, RawFields raw, string collection)
     {
         var (kind, id) = SourceName.Split(collection);
-        return kind == "bg" ? [.. (sample?.Semantic.Items(id) ?? []).Where(i => i.Origin?.StartsWith('/') == true).Select(i => i.Origin!)] : [.. raw.Elements(id)];
+        return kind == "bg" ? [.. ItemsOf(sample, id).Where(i => i.Origin?.StartsWith('/') == true).Select(i => i.Origin!)] : [.. raw.Elements(id)];
     }
 
     private static bool IsInList(string reference)
     {
         var (kind, path) = SourceName.Split(reference);
-        return kind == "xml" && SemanticCatalog.Groups.SelectMany(g => new[] { g.Ubl, g.Cii }).Where(p => p is not null).SelectMany(p => p!.Split('|')).Select(SourceField.StripIndexes)
+        return kind == "xml" && SemanticCatalog.Groups.Where(g => !g.IsFurther).SelectMany(g => new[] { g.Ubl, g.Cii }).Where(p => p is not null).SelectMany(p => Alternatives(p!))
             .Any(p => path.Contains($"/{p}/", StringComparison.Ordinal));
     }
 
@@ -183,8 +173,8 @@ public static class SourceCatalog
         return root is null || path is null ? [] : Alternatives(path).Select(p => $"/{root}/{p}");
     }
 
-    // A predicate may hold a slash and its own alternatives never do, so the predicates go first.
-    private static IEnumerable<string> Alternatives(string path) => SourceField.StripIndexes(path).Split('|');
+    // A predicate may hold a slash, so the predicates go first.
+    private static IEnumerable<string> Alternatives(string path) => SourceField.StripIndexes(path).Split('|', '+');
 
     /// <summary>The paths of a syntax the business terms stand for.</summary>
     private static HashSet<string> Known(string root)
@@ -196,23 +186,21 @@ public static class SourceCatalog
             return known;
         }
 
-        foreach (var field in SemanticCatalog.Fields)
+        void Add(string? group, List<string> bases, int depth)
         {
-            var bases = field.Group is null ? [""] : Alternatives((cii ? SemanticCatalog.Group(field.Group)!.Cii : SemanticCatalog.Group(field.Group)!.Ubl) ?? "").Select(p => p + "/");
-            foreach (var path in Alternatives((cii ? field.Cii : field.Ubl) ?? ""))
+            foreach (var path in SemanticCatalog.FieldsOf(group).SelectMany(f => Alternatives((cii ? f.Cii : f.Ubl) ?? "")).Where(p => p.Length > 0))
             {
-                known.UnionWith(bases.Select(b => $"/{root}/{b}{path}"));
+                known.UnionWith(bases.Select(b => path == "." ? b : $"{b}/{path}"));
+            }
+
+            // A line may lie in a line, so this ends by itself only here.
+            foreach (var inner in (group is null ? SemanticCatalog.Groups : SemanticCatalog.GroupsIn(group)).Where(g => depth < 3 && (cii ? g.Cii : g.Ubl) is not null))
+            {
+                Add(inner.Id, [.. bases.SelectMany(b => Alternatives((cii ? inner.Cii : inner.Ubl)!).Select(p => $"{b}/{p}"))], depth + 1);
             }
         }
 
-        foreach (var list in InnerLists.All)
-        {
-            foreach (var line in Alternatives((cii ? SemanticCatalog.Group(list.Parent)!.Cii : SemanticCatalog.Group(list.Parent)!.Ubl) ?? ""))
-            {
-                known.UnionWith(list.Terms.Select(t => $"/{root}/{line}/{(cii ? list.Cii : list.Ubl)}/{(cii ? t.Cii : t.Ubl)}"));
-            }
-        }
-
+        Add(null, [$"/{root}"], 0);
         return known;
     }
 

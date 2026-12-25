@@ -175,11 +175,47 @@ public class MappingRuleTests
 
         Assert.Empty(schema.Problems());
         Assert.Empty(result.Report.DefinitionProblems);
-        Assert.Equal("""[{"name":"Beratung","discounts":[{"line":"1","reason":"Rabatt","amount":1.00},{"line":"1","reason":"Treue","amount":2.00}]},{"name":"Fachbuch","discounts":[{"line":"2","reason":"von Hand","amount":3.00}]}]""",
+        Assert.Equal("""[{"name":"Beratung","discounts":[{"line":"1","reason":"Rabatt","amount":1},{"line":"1","reason":"Treue","amount":2}]},{"name":"Fachbuch","discounts":[{"line":"2","reason":"von Hand","amount":3}]}]""",
             result.Data["lines"]!.ToJsonString(InvoiceMesh.Core.CoreJson.Options));
-        Assert.Equal("3.00", SchemaData.Text(schema, result.Data, "discounts[3].amount"));
+        Assert.Equal("3", SchemaData.Text(schema, result.Data, "discounts[3].amount"));
         Assert.Contains(result.Report.Fields, f => f is { Address: "discounts[3].amount", OuterItem: 2, GroupLabel: "Nachlässe (Positionen 2)" });
         Assert.DoesNotContain("discounts", SchemaData.Ordered(schema, result.Data).Select(p => p.Key));
+    }
+
+    [Fact]
+    public async Task A_correction_inside_a_line_reaches_the_field_that_shows_it()
+    {
+        var (schema, mapping) = Nested();
+        var input = await WithAllowancesAsync();
+        input.Semantic.Put("BG-25[2]/BG-27[1]/BT-139", "Bruch", Confidence.High, "Korrektur");
+        input.Semantic.Put("BG-25[2]/BG-27[2]/BT-139", "Neu", Confidence.High, "Korrektur");
+
+        var data = MappingEngine.Run(schema, mapping, input).Data["lines"]!;
+
+        Assert.Equal(["Bruch", "Neu"], data[1]!["discounts"]!.AsArray().Select(d => (string)d!["reason"]!));
+        Assert.Null(data[1]!["discounts"]![1]!["amount"]);
+    }
+
+    [Fact]
+    public void A_further_account_has_only_what_it_says_itself()
+    {
+        var input = new MappingInput { Semantic = new SemanticDocument() };
+        input.Semantic.Set("BT-84", "DE1");
+        input.Semantic.Set("BT-86", "BIC1");
+        input.Semantic.Put($"{SemanticCatalog.FurtherAccounts}[1]/BT-84", "DE2", Confidence.High, null);
+        var schema = new SchemaDefinition { Groups = [new SchemaGroup { Key = "accounts", Label = "Konten", Repeating = true, Fields = [new SchemaField { Key = "iban", Label = "IBAN" }, new SchemaField { Key = "bic", Label = "BIC" }, new SchemaField { Key = "main", Label = "Hauptkonto" }] }] };
+        var mapping = new MappingDefinition
+        {
+            Collections = [new CollectionBinding { Group = "accounts", Source = "bg:" + SemanticCatalog.FurtherAccounts }],
+            Rules = [new MappingRule { Target = "accounts.iban", Sources = ["bt:BT-84"] }, new MappingRule { Target = "accounts.bic", Sources = ["bt:BT-86"] }, new MappingRule { Target = "accounts.main", Sources = ["head:BT-84"] }],
+        };
+
+        var used = MappingEngine.Run(schema, mapping, input);
+        var unused = MappingEngine.Run(One(), Rules(new MappingRule { Target = "g.f", Sources = ["bt:BT-84"] }), input).Report.Unused;
+
+        Assert.Empty(used.Report.DefinitionProblems);
+        Assert.Equal("""[{"iban":"DE2","bic":null,"main":"DE1"}]""", used.Data["accounts"]!.ToJsonString());
+        Assert.Contains(unused, u => u is { Reference: "bt:BT-84", List: SemanticCatalog.FurtherAccounts, Label: "IBAN / Kontokennung (Weitere Bankverbindungen)", Value: "DE2" });
     }
 
     [Fact]
@@ -206,7 +242,7 @@ public class MappingRuleTests
         Assert.Equal("Treue", (string)json["lines"]![0]!["discounts"]![1]!["reason"]!);
         Assert.Null(json["discounts"]);
         Assert.Contains("<discounts>\n          <Item>\n            <line>1</line>", Write(new ExportOptions { Format = ExportFormat.Xml }));
-        Assert.Equal("id;lines.name;discounts.line;discounts.reason;discounts.amount\n7;Beratung;1;Rabatt;1,00\n7;Beratung;1;Treue;2,00\n7;Fachbuch;2;Mängel;3,00\n",
+        Assert.Equal("id;lines.name;discounts.line;discounts.reason;discounts.amount\n7;Beratung;1;Rabatt;1\n7;Beratung;1;Treue;2\n7;Fachbuch;2;Mängel;3\n",
             Write(new ExportOptions { Format = ExportFormat.Csv, CsvLayout = CsvLayout.ItemPerRow, RowGroup = "discounts" }));
 
         // Without the lines in the export the allowances stand by themselves instead of getting lost.
@@ -222,7 +258,7 @@ public class MappingRuleTests
         List<string> columns = ["discounts.amount", "lines.name", "discounts.reason"];
         var csv = new ExportOptions { Format = ExportFormat.Csv, CsvLayout = CsvLayout.ItemPerRow, RowGroup = "discounts", Columns = columns };
 
-        Assert.Equal("id;discounts.amount;lines.name;discounts.reason\n7;1,00;Beratung;Rabatt\n7;2,00;Beratung;Treue\n7;3,00;Fachbuch;Mängel\n", Write(csv));
+        Assert.Equal("id;discounts.amount;lines.name;discounts.reason\n7;1;Beratung;Rabatt\n7;2;Beratung;Treue\n7;3;Fachbuch;Mängel\n", Write(csv));
         Assert.Equal(3, Exporter.Table([new ExportRecord(7, "RE-1", data)], schema, csv, 2).RowCount);
         Assert.Equal("Treue", (string)JsonNode.Parse(Write(new ExportOptions { Columns = columns }))![0]!["lines"]![0]!["discounts"]![1]!["reason"]!);
 
@@ -395,7 +431,7 @@ public class MappingRuleTests
         Assert.Contains(line, o => o is { Reference: "head:BT-5", Sample: "EUR" });
 
         var inner = SourceCatalog.Item(input, "bg:BG-27", "bg:BG-25");
-        Assert.Contains(inner, o => o is { Reference: "bt:BT-136", Sample: "1.00" });
+        Assert.Contains(inner, o => o is { Reference: "bt:BT-136", Sample: "1" });
         Assert.Contains(inner, o => o is { Reference: "bt:BT-126", Sample: "1" });
         Assert.Contains(SourceCatalog.Lists(input), l => l is { Source: "bg:BG-25", Count: 2 });
         Assert.Contains(SourceCatalog.Lists(input, "bg:BG-25"), l => l is { Source: "bg:BG-27", Count: 3 });

@@ -30,15 +30,30 @@
                     <partial name="_ValueField" model="(f.Id, f.Id, f.Value, false)" />
                 }
             </div>
-            <details class="im-more" open="@Model.More.Any(f => !string.IsNullOrEmpty(f.Value))">
-                <summary>Weitere Angaben</summary>
-                <div class="mat-form__grid im-item-fields">
-                    @foreach (var f in Model.More)
-                    {
-                        <partial name="_ValueField" model="(f.Id, f.Id, f.Value, false)" />
-                    }
-                </div>
-            </details>
+            @foreach (var n in Model.Nested)
+            {
+                <details class="im-more" open="@(!n.IsNew)">
+                    <summary>@n.Title</summary>
+                    <div class="mat-form__grid im-item-fields">
+                        @foreach (var f in n.Fields)
+                        {
+                            <partial name="_ValueField" model='(f.Id, n.Path + "/" + f.Id, f.Value, false)' />
+                        }
+                    </div>
+                </details>
+            }
+            @if (Model.More.Count > 0)
+            {
+                <details class="im-more" open="@Model.More.Any(f => !string.IsNullOrEmpty(f.Value))">
+                    <summary>Weitere Angaben</summary>
+                    <div class="mat-form__grid im-item-fields">
+                        @foreach (var f in Model.More)
+                        {
+                            <partial name="_ValueField" model="(f.Id, f.Id, f.Value, false)" />
+                        }
+                    </div>
+                </details>
+            }
         </div>
         <div class="im-values__foot">
             <button type="submit" asp-page-handler="" asp-route-id="@Model.Id" asp-route-group="@Model.Group" asp-route-n="@Model.Number" class="mat-btn mat-btn--primary">@Ui.Icon("save")<span>Speichern</span></button>

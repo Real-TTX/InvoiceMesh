@@ -123,4 +123,67 @@ public class ReaderTests
         Assert.Equal("Mein Standard", result.Format.Standard);
         Assert.Contains(result.Format.Evidence, e => e.Contains("eigener Eintrag", StringComparison.Ordinal));
     }
+
+    /// <summary>The official sample that has every group of the standard, in both syntaxes.</summary>
+    [Theory]
+    [InlineData("xrechnung/comprehensive-ubl.xml")]
+    [InlineData("xrechnung/comprehensive-cii.xml")]
+    public async Task Every_group_of_the_standard_is_read(string sample)
+    {
+        var result = await Reader.ReadAsync(Samples.Bytes(sample), "x.xml");
+        var d = result.Semantic;
+
+        // Payee, tax representative, place of delivery.
+        Assert.Equal(("[Payee name]", "74"), (d.Get("BT-59"), d.Get("BT-60")));
+        Assert.Equal(("[Seller tax representative name]", "DE124567"), (d.Get("BT-62"), d.Get("BT-63")));
+        Assert.Equal(("[Deliver to party name]", "[Deliver to city]"), (d.Get("BT-70"), d.Get("BT-77")));
+
+        // The accounting currency has a total of its own, whichever of the two stands first.
+        Assert.Equal(("GBP", "2048.44", "2048.44"), (d.Get("BT-6"), d.Get("BT-110"), d.Get("BT-111")));
+
+        // The second bank account.
+        Assert.Equal("DE79000000001234567890", d.Get("BT-84"));
+        var account = Assert.Single(d.Items(SemanticCatalog.FurtherAccounts));
+        Assert.Equal(("DE16000000002345678901", "[Payment account name 2]"), (account.Get("BT-84"), account.Get("BT-85")));
+
+        // The attachments, with the size of the file but without its content.
+        Assert.Equal(2, d.Items(SemanticCatalog.Attachments).Count);
+        var attachment = d.Items(SemanticCatalog.Attachments)[0];
+        Assert.Equal(("01_15_Anhang_01.pdf", "application/pdf", "39"), (attachment.Get("BT-125"), attachment.Get("BT-125-mime"), attachment.Get(SemanticCatalog.AttachmentSize)));
+
+        // Allowances and charges of the document and of a line, the properties and classes of the article.
+        Assert.Equal(["Fixed long term", "Fixed long term 2"], d.Items(SemanticCatalog.Allowances).Select(a => a.Get("BT-97")));
+        var line = d.Items(SemanticCatalog.Lines)[0];
+        Assert.Equal(["20", "20"], line.Items(SemanticCatalog.LineAllowances).Select(a => a.Get("BT-136")));
+        Assert.Equal(["Testing", "Testing 2"], line.Items(SemanticCatalog.LineCharges).Select(a => a.Get("BT-144")));
+        Assert.Equal(["[Value]", "[Value 2]"], line.Items(SemanticCatalog.Attributes).Select(a => a.Get("BT-161")));
+        Assert.Equal(["0721-880X", "0721-880XYZ"], line.Items(SemanticCatalog.Classifications).Select(a => a.Get("BT-158")));
+        Assert.Equal("ABZ", line.Get("BT-128-scheme"));
+
+        // Two notes are one text with both of them.
+        Assert.Contains("Invoice Note Description 2", d.Get("BT-22"));
+        Assert.DoesNotContain(result.Messages, m => m.Severity == MessageSeverity.Error);
+    }
+
+    [Fact]
+    public async Task The_lines_below_a_line_are_read()
+    {
+        var d = (await Reader.ReadAsync(Samples.Bytes("xrechnung/sub-lines-ubl.xml"), "x.xml")).Semantic;
+        var below = d.Items(SemanticCatalog.Lines)[0].Items(SemanticCatalog.SubLines);
+        Assert.Equal(2, below.Count);
+        Assert.Equal("1 1", below[0].Get("BT-126"));
+        Assert.Equal("28", d.Lookup("BG-25[1]/BG-DEX-01[1]/BT-129")?.Value);
+    }
+
+    [Fact]
+    public async Task What_the_model_has_no_place_for_is_said()
+    {
+        var text = Samples.Text("xrechnung/simple-ubl.xml").Replace("<cac:PaymentTerms>", "<cac:PaymentTerms><cbc:ID>30T</cbc:ID>", StringComparison.Ordinal);
+        var result = await Reader.ReadAsync(System.Text.Encoding.UTF8.GetBytes(text), "x.xml");
+        var left = Assert.Single(result.Messages, m => m.Code == XmlInvoiceReader.LeftCode);
+        Assert.Contains("PaymentTerms/ID „30T“", left.Text);
+
+        // The official samples have nothing that is not read.
+        Assert.DoesNotContain((await Reader.ReadAsync(Samples.Bytes("xrechnung/comprehensive-ubl.xml"), "x.xml")).Messages, m => m.Code == XmlInvoiceReader.LeftCode);
+    }
 }

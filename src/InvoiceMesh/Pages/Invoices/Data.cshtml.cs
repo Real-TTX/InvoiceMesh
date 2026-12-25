@@ -89,11 +89,13 @@ public sealed class DataModel(InvoiceService invoices, DefinitionService definit
                 continue;
             }
 
-            var ids = SemanticCatalog.FieldsOf(group.Id).Select(f => f.Id).ToList();
             var items = new List<List<TermRow>>();
             for (var i = 0; i < count; i++)
             {
-                items.Add([.. ids.Select(id => Row(SemanticDocument.ItemKey(group.Id, i, id), SemanticCatalog.LabelOf(id))).Where(r => r.Extracted is not null || r.Current is not null)]);
+                // With what is inside of the item: the allowances of a line, the properties of its article, the lines below it.
+                var item = $"{group.Id}[{i + 1}]";
+                IEnumerable<string> KeysOf(IReadOnlyList<SemanticItem> list) => i < list.Count ? list[i].All(item).Select(v => v.Key) : [];
+                items.Add([.. KeysOf(Ctx.Extracted.Items(group.Id)).Union(KeysOf(Ctx.Corrected.Items(group.Id)), StringComparer.OrdinalIgnoreCase).Select(key => Row(key, LabelIn(item, key)))]);
             }
 
             Groups.Add((group.Id, group.Label, items));
@@ -110,6 +112,13 @@ public sealed class DataModel(InvoiceService invoices, DefinitionService definit
         Raw = [.. all.Take(MaxRaw)];
         await LoadPartsAsync();
         return Page();
+    }
+
+    /// <summary>The label of a value without the item its table is about: "Nachlass 1: Betrag" in the table of a line.</summary>
+    private static string LabelIn(string item, string key)
+    {
+        var inner = key[(item.Length + 1)..];
+        return inner.Contains('/', StringComparison.Ordinal) ? SemanticCatalog.LabelOfKey(inner) : SemanticCatalog.LabelOf(inner);
     }
 
     private async Task LoadPartsAsync()

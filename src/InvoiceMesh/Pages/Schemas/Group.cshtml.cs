@@ -31,6 +31,13 @@ public sealed class GroupModel(DefinitionEditor editor, DefinitionPreview previe
     [BindProperty(SupportsGet = true, Name = "group")]
     public string? GroupKey { get; set; }
 
+    /// <summary>The list and the value another page sent somebody here for: the new group is filled from it and gets the value as its first field.</summary>
+    [BindProperty(SupportsGet = true, Name = "liste")]
+    public string? SourceList { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "quelle")]
+    public string? Source { get; set; }
+
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
@@ -90,6 +97,10 @@ public sealed class GroupModel(DefinitionEditor editor, DefinitionPreview previe
         {
             Input = new InputModel { Label = Group.Label, Repeating = Group.Repeating, List = Work.Mapping.Definition.CollectionOf(Group.Key), Key = Group.Key, Description = Group.Description };
         }
+        else if (SourceList is { Length: > 0 })
+        {
+            Input = new InputModel { Label = SourceName.List(SourceList), Repeating = true, List = SourceList };
+        }
 
         return Page();
     }
@@ -135,7 +146,7 @@ public sealed class GroupModel(DefinitionEditor editor, DefinitionPreview previe
 
         counts.Invalidate();
         Flash($"„{(Work.IsVariant ? Group!.Label : Input.Label)}“ ist gespeichert.");
-        return Redirect(IsNew ? $"/Schemas/Field?id={Id}&group={key}" : $"{EditUrl}#g-{key}");
+        return Redirect(IsNew ? $"/Schemas/Field?id={Id}&group={key}{(string.IsNullOrEmpty(Source) ? "" : $"&quelle={Uri.EscapeDataString(Source)}")}" : $"{EditUrl}#g-{key}");
     }
 
     private string Write(SchemaEdit edit, bool repeating)
@@ -176,7 +187,7 @@ public sealed class GroupModel(DefinitionEditor editor, DefinitionPreview previe
     private void Place(SchemaEdit edit, SchemaGroup group)
     {
         group.Parent = null;
-        if (InnerLists.List(SourceName.Split(Input.List!).Name) is not { } inner || SourceName.Split(Input.List!).Kind != "bg")
+        if (SourceName.Split(Input.List!) is not { Kind: "bg", Name: var list } || Core.Semantics.SemanticCatalog.Group(list)?.Parent is not { } around)
         {
             return;
         }
@@ -186,7 +197,7 @@ public sealed class GroupModel(DefinitionEditor editor, DefinitionPreview previe
             throw new DefinitionException($"„{group.Label}“ enthält selbst eine Liste und kann nicht in einer anderen liegen.");
         }
 
-        var outer = KnownFields.All.First(g => g.List == "bg:" + inner.Parent);
+        var outer = KnownFields.All.First(g => g.List == "bg:" + around);
         var parent = KnownFields.GroupIn(edit.Schema, edit.Mapping, outer);
         if (parent is null)
         {
