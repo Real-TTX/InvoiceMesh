@@ -13,6 +13,7 @@ using InvoiceMesh.Core.Validation;
 using InvoiceMesh.Core.Xml;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
+using InvoiceMesh.Services.Documents;
 using InvoiceMesh.Services.Processing;
 using InvoiceMesh.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -32,8 +33,9 @@ public sealed class InvoiceService(
     FileStoreService files,
     DefinitionService definitions,
     SpecificationProvider specs,
-    IOcrEngine ocr,
+    DocumentReader reader,
     ProcessingQueue queue,
+    PreviewCache previews,
     ConfigStore config,
     InvoicePdf pdf,
     ICurrentUser user,
@@ -83,7 +85,7 @@ public sealed class InvoiceService(
         await EventAsync(doc, "Eingang", duplicate is null
             ? $"„{safeName}“ ({Fmt.FileSize(bytes.LongLength)}) aufgenommen. SHA-256 {sha[..16]}…"
             : $"„{safeName}“ aufgenommen. Dieselbe Datei gibt es schon (Beleg #{duplicate.Id}).", ct);
-        queue.Enqueue(doc.Id);
+        queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind));
         return new AddResult(doc, duplicate);
     }
 
@@ -92,46 +94,109 @@ public sealed class InvoiceService(
     {
         doc.ProcessingStatus = ProcessingStatus.Queued;
         doc.ProcessingError = null;
+        doc.ProcessingAttempts = 0;
         await db.SaveChangesAsync(ct);
         await EventAsync(doc, "Neu verarbeiten", "Die Originaldatei wird neu ausgelesen.", ct);
-        queue.Enqueue(doc.Id);
+        queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind));
     }
 
     // ------------------------------------------------------------------------------------------------------------ processing
 
-    /// <summary>The whole processing of one document. A failure is written to the document, never thrown at the worker.</summary>
-    public async Task ProcessAsync(long id, CancellationToken ct = default)
+    /// <summary>How often a document is tried when its processing is cut off: when even the whole application ended over it, a third time would end it again.</summary>
+    public const int MaxAttempts = 2;
+
+    /// <summary>
+    /// The whole processing of one document. A failure is written to the document, never thrown at the worker. False when nothing was done because the document needs the text recognition
+    /// and <paramref name="recognize"/> says that it has to wait for that: it is back in the queue.
+    /// </summary>
+    public async Task<bool> ProcessAsync(long id, CancellationToken ct = default, bool recognize = true)
     {
-        // The document is claimed in one statement: of two workers (or a worker and a test) only one processes it.
+        // The document is claimed in one statement: of two workers (or a worker and a test) only one processes it. The attempt is counted before anything is read.
         var claimed = await db.Invoice.Where(i => i.Id == id && i.ProcessingStatus == ProcessingStatus.Queued)
-            .ExecuteUpdateAsync(s => s.SetProperty(i => i.ProcessingStatus, ProcessingStatus.Processing), ct);
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.ProcessingStatus, ProcessingStatus.Processing).SetProperty(i => i.ProcessingAttempts, i => i.ProcessingAttempts + 1), ct);
         if (claimed == 0)
         {
-            return;
+            return true;
         }
 
+        try
+        {
+            if (await ReadAndProcessAsync(id, recognize, ct))
+            {
+                return true;
+            }
+
+            await ReleaseAsync(id);
+            return false;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // The application is stopping: that is no failure of the document, it is taken up again at the next start.
+            await ReleaseAsync(id);
+            throw;
+        }
+    }
+
+    /// <summary>Puts a claimed document back as if it had not been touched.</summary>
+    private Task ReleaseAsync(long id) => db.Invoice.Where(i => i.Id == id && i.ProcessingStatus == ProcessingStatus.Processing)
+        .ExecuteUpdateAsync(s => s.SetProperty(i => i.ProcessingStatus, ProcessingStatus.Queued).SetProperty(i => i.ProcessingAttempts, i => i.ProcessingAttempts - 1), CancellationToken.None);
+
+    /// <summary>
+    /// A document that is marked as being processed, but nobody does: the application was ended in the middle of it. It goes back into the queue (true), or, when that has happened before,
+    /// is given up with the reason in words.
+    /// </summary>
+    public async Task<bool> RecoverAsync(long id, CancellationToken ct = default)
+    {
+        const string reason = "Das Lesen dieser Datei wurde zweimal abgebrochen. Speichere sie neu und lade sie noch einmal hoch, oder versuche „Neu auslesen“.";
+        var again = await db.Invoice.Where(i => i.Id == id && i.ProcessingStatus == ProcessingStatus.Processing && i.ProcessingAttempts < MaxAttempts)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.ProcessingStatus, ProcessingStatus.Queued), ct);
+        if (again > 0)
+        {
+            return true;
+        }
+
+        var given = await db.Invoice.Where(i => i.Id == id && i.ProcessingStatus == ProcessingStatus.Processing)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.ProcessingStatus, ProcessingStatus.Failed).SetProperty(i => i.ProcessingError, reason).SetProperty(i => i.ProcessingAttempts, 0), ct);
+        if (given > 0 && await db.Invoice.FirstOrDefaultAsync(i => i.Id == id, ct) is { } doc)
+        {
+            await EventAsync(doc, "Verarbeitung fehlgeschlagen", reason, ct);
+        }
+
+        return false;
+    }
+
+    private async Task<bool> ReadAndProcessAsync(long id, bool recognize, CancellationToken ct)
+    {
         var doc = await db.Invoice.Include(i => i.OriginalFile).FirstOrDefaultAsync(i => i.Id == id, ct);
         if (doc is null)
         {
-            return;
+            return true;
         }
 
         var watch = Stopwatch.StartNew();
         try
         {
             var bytes = await files.ReadAllAsync(doc.OriginalFile!, ct);
-            var result = await new InvoiceReader(specs.Registry, ocr).ReadAsync(bytes, doc.FileName, ct);
+            var result = await reader.ReadAsync(bytes, doc.FileName, recognize, ct);
+            if (result.NeedsRecognition)
+            {
+                return false;
+            }
+
             var extraction = await SaveExtractionAsync(doc, result, (int)watch.ElapsedMilliseconds, ct);
 
             if (result.Method == ExtractionMethod.None)
             {
                 // Nothing could be read: the document stays, with the reason in words, and is validated only as far as its format goes.
                 doc.ProcessingStatus = ProcessingStatus.Failed;
-                doc.ProcessingError = result.Messages.FirstOrDefault(m => m.Severity == MessageSeverity.Error)?.Text ?? "Die Datei konnte nicht ausgelesen werden.";
+                var problem = result.Messages.FirstOrDefault(m => m.Severity == MessageSeverity.Error);
+                doc.ProcessingError = problem?.Text ?? "Die Datei konnte nicht ausgelesen werden.";
+                doc.ProcessingAttempts = 0;
                 await ValidateAsync(doc, extraction, null, ct);
                 await db.SaveChangesAsync(ct);
                 await EventAsync(doc, "Verarbeitung fehlgeschlagen", doc.ProcessingError, ct);
-                return;
+                logger.LogWarning("Document {Id} could not be read: {Code} {Detail}", id, problem?.Code, problem?.Detail);
+                return true;
             }
 
             var revision = await NormalizeAsync(doc, extraction, "Verarbeitung", null, ct);
@@ -140,22 +205,33 @@ public sealed class InvoiceService(
 
             doc.ProcessingStatus = ProcessingStatus.Processed;
             doc.ProcessingError = null;
+            doc.ProcessingAttempts = 0;
             doc.ProcessedDate = clock.GetUtcNow().UtcDateTime;
             doc.ReviewedDate = null;
             doc.ReviewedUserId = null;
             await db.SaveChangesAsync(ct);
             await EventAsync(doc, "Verarbeitet", $"{result.Format.Summary}, gelesen per {MethodLabel(result.Method)} in {watch.ElapsedMilliseconds} ms. Validierung: {ValidationLabel(doc.ValidationStatus)}.", ct);
+            foreach (var remark in result.Messages.Where(m => m.Detail is not null).Take(3))
+            {
+                logger.LogInformation("Document {Id} was read with a remark: {Code} {Detail}", id, remark.Code, remark.Detail);
+            }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogError(ex, "Document {Id} could not be processed.", id);
             db.ChangeTracker.Clear();
             var fresh = await db.Invoice.FirstAsync(i => i.Id == id, ct);
             fresh.ProcessingStatus = ProcessingStatus.Failed;
-            fresh.ProcessingError = ex is InvoiceException or DefinitionException or StorageException ? ex.Message : "Ein unerwarteter Fehler ist aufgetreten: " + ex.Message;
+            var known = ex is InvoiceException or DefinitionException or StorageException;
+            fresh.ProcessingError = known ? ex.Message
+                : ex is OutOfMemoryException ? "Für diese Datei reicht der Speicher nicht. Teile sie in kleinere Dateien, oder versuche es später mit „Neu auslesen“ noch einmal."
+                : "Beim Verarbeiten ist etwas schiefgegangen. Versuche es mit „Neu auslesen“ noch einmal.";
+            fresh.ProcessingAttempts = 0;
             await db.SaveChangesAsync(ct);
             await EventAsync(fresh, "Verarbeitung fehlgeschlagen", fresh.ProcessingError, ct);
         }
+
+        return true;
     }
 
     private async Task<InvoiceExtraction> SaveExtractionAsync(InvoiceDocument doc, ExtractionResult result, int duration, CancellationToken ct)
@@ -287,7 +363,7 @@ public sealed class InvoiceService(
 
         return messages.Any(m => m.Code is InvoiceReader.Xsd or InvoiceReader.XsdValid)
             ? new CheckRun(CheckScope.Structure, $"Gegen das XML-Schema {schema}: Elemente, Reihenfolge, Anzahl, Datentypen", 1, true)
-            : new CheckRun(CheckScope.Structure, $"Gegen das XML-Schema {schema}: Elemente, Reihenfolge, Anzahl, Datentypen", 0, false, "Der Beleg wurde vor dieser Prüfung ausgelesen. „Neu verarbeiten“ holt sie nach.");
+            : new CheckRun(CheckScope.Structure, $"Gegen das XML-Schema {schema}: Elemente, Reihenfolge, Anzahl, Datentypen", 0, false, "Der Beleg wurde vor dieser Prüfung ausgelesen. „Neu auslesen“ holt sie nach.");
     }
 
     /// <summary>
@@ -606,6 +682,7 @@ public sealed class InvoiceService(
     {
         db.Invoice.Remove(doc);
         await db.SaveChangesAsync(ct);
+        previews.Remove(doc.Id);
         await EventAsync(doc, "Gelöscht", "Der Beleg wurde aus den Listen entfernt; Original und Verlauf bleiben gespeichert.", ct);
     }
 

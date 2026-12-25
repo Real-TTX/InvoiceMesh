@@ -1,4 +1,6 @@
 using InvoiceMesh.Data;
+using InvoiceMesh.Services.Documents;
+using InvoiceMesh.Services.Processing;
 using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Services;
@@ -11,7 +13,7 @@ public sealed record MaintenanceResult(int Sessions, int ActivityEntries, int Ba
 
 /// <summary>
 /// Keeps the tables that only grow small: sessions that ended long ago, share links that ran out long ago, and the logs after a year. Runs once a day (and on request
-/// on the system page). It deletes with single statements and never touches documents, their history or the definitions.
+/// on the system page). It deletes with single statements and never touches documents, their history or the definitions. Once a day the drawn pages nobody needs any more go as well.
 /// </summary>
 public sealed class MaintenanceService(IServiceScopeFactory scopes, ILogger<MaintenanceService> logger) : BackgroundService
 {
@@ -32,6 +34,9 @@ public sealed class MaintenanceService(IServiceScopeFactory scopes, ILogger<Main
                     {
                         logger.LogInformation("Maintenance removed {Total} old rows.", result.Total);
                     }
+
+                    await scope.ServiceProvider.GetRequiredService<PreviewCache>().CleanAsync(scope.ServiceProvider.GetRequiredService<ImDbContext>(), ct: stoppingToken);
+                    TempFolder.RemoveForgotten();
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

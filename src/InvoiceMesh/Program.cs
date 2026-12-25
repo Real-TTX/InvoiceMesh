@@ -30,6 +30,12 @@ if (args.Contains("--healthcheck"))
     return await HealthCheck.RunAsync();
 }
 
+// The process that takes PDFs and pictures apart for the application, so that no file can end the application itself.
+if (args.Contains(ReaderHost.Argument))
+{
+    return await ReaderHost.RunAsync();
+}
+
 // QuestPDF draws the readable views and the reports; its community licence covers companies below 1 million USD of annual revenue.
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 
@@ -48,8 +54,9 @@ if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
     builder.WebHost.UseUrls($"http://+:{Environment.GetEnvironmentVariable("INVOICEMESH_PORT") ?? "2308"}");
 }
 
-builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 210L * 1024 * 1024);
-builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = 210L * 1024 * 1024);
+// A form is small. Only where files come in (upload, API, restore) a request may be large, and it says so there (UploadLimits).
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = UploadLimits.Form);
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = UploadLimits.Form);
 
 builder.Services.AddSingleton(config);
 builder.Services.AddSingleton(TimeProvider.System);
@@ -75,9 +82,10 @@ builder.Services.AddSingleton<TwoFactorTicket>();
 builder.Services.AddSingleton<ActivityLogger>();
 builder.Services.AddSingleton<SetupState>();
 builder.Services.AddSingleton<ProcessingQueue>();
-builder.Services.AddSingleton<TesseractOcr>();
-builder.Services.AddSingleton<IOcrEngine>(sp => sp.GetRequiredService<TesseractOcr>());
+builder.Services.AddSingleton(new TesseractOcr(() => config.Current.Processing.OcrLanguages));
 builder.Services.AddSingleton<SpecificationProvider>();
+builder.Services.AddSingleton<DocumentReader>();
+builder.Services.AddSingleton<PreviewCache>();
 builder.Services.AddSingleton<InvoicePdf>();
 builder.Services.AddScoped<SessionCookieEvents>();
 builder.Services.AddScoped<SignInService>();

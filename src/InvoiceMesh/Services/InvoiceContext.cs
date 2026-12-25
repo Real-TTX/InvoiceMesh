@@ -14,7 +14,10 @@ namespace InvoiceMesh.Services;
 /// <summary>The specification table of this installation: the built-in identifiers plus those the administrator added.</summary>
 public sealed class SpecificationProvider(ConfigStore config)
 {
-    public SpecificationRegistry Registry => new(config.Current.Formats.Custom.Where(c => !string.IsNullOrWhiteSpace(c.Identifier)).Select(c => c.ToSpecification()));
+    /// <summary>The entries the administrator added.</summary>
+    public IReadOnlyList<Specification> Custom => [.. config.Current.Formats.Custom.Where(c => !string.IsNullOrWhiteSpace(c.Identifier)).Select(c => c.ToSpecification())];
+
+    public SpecificationRegistry Registry => new(Custom);
 }
 
 /// <summary>What the mapping wrote down, stored with a revision (with the names and numbers of the schema and the mapping it used).</summary>

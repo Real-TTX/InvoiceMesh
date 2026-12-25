@@ -191,7 +191,7 @@ public sealed class PipelineTests : IClassFixture<AppFixture>
         var id = await _app.WithScopeAsync(async sp => (await sp.GetRequiredService<InvoiceService>().AddAsync("<Invoice><cbc:ID>"u8.ToArray(), "kaputt.xml")).Document.Id);
         var (doc, _) = await _app.ProcessedAsync(id);
         Assert.Equal(ProcessingStatus.Failed, doc.ProcessingStatus);
-        Assert.Contains("nicht wohlgeformt", doc.ProcessingError);
+        Assert.Contains("beschädigt oder unvollständig", doc.ProcessingError);
         Assert.Equal(ValidationStatus.Invalid, doc.ValidationStatus);
     }
 }
