@@ -106,4 +106,8 @@ public class OfficialRulesTests
         Assert.Contains(findings, f => f.RuleId == "BR-CO-10");
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"{watch.Elapsed.TotalSeconds:0.0} s");
     }
+
+    [Fact]
+    public void Ids_in_a_row_are_one_range()
+        => Assert.Equal("BR-02, BR-03, BR-10 bis BR-12, BR-AE-01, BR-DE-23-a, BR-DE-23-b", RuleRanges.Text(["BR-12", "BR-02", "BR-DE-23-b", "BR-10", "BR-03", "BR-AE-01", "BR-11", "BR-DE-23-a", "BR-02"]));
 }
