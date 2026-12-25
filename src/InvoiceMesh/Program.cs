@@ -91,6 +91,11 @@ builder.Services.AddScoped<OverviewService>();
 builder.Services.AddScoped<FileStoreService>();
 builder.Services.AddScoped<ShareService>();
 builder.Services.AddScoped<DefinitionService>();
+builder.Services.AddScoped<DefinitionEditor>();
+builder.Services.AddScoped<DefinitionPreview>();
+builder.Services.AddScoped<OutdatedDocuments>();
+builder.Services.AddScoped<DefinitionLists>();
+builder.Services.AddSingleton<DefinitionUpdates>();
 builder.Services.AddScoped<InvoiceService>();
 builder.Services.AddScoped<PreviewService>();
 builder.Services.AddScoped<ExportService>();
@@ -108,6 +113,7 @@ builder.Services.AddHostedService<AutomationScheduler>();
 builder.Services.AddHttpClient(ExportPlanService.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddHostedService<ProcessingWorker>();
+builder.Services.AddHostedService<DefinitionUpdateWorker>();
 builder.Services.AddHostedService<MaintenanceService>();
 builder.Services.AddScoped<SystemService>();
 builder.Services.AddScoped<DemoData>();
@@ -330,10 +336,10 @@ app.MapGet("/files/generated/{fileId:long}", async (long fileId, HttpContext htt
     return generated?.StoredFile is null ? Results.NotFound() : await FileResults.SendAsync(http, files, generated.StoredFile, generated.StoredFile.FileName);
 });
 
-// The normalized data of the current revision as JSON, in the user's schema.
-app.MapGet("/files/{id:long}/normalized.json", async (long id, InvoiceService invoices) =>
+// The normalized data as JSON, in the user's schema: those that count now, or those of an earlier revision.
+app.MapGet("/files/{id:long}/normalized.json", async (long id, int? revision, InvoiceService invoices) =>
 {
-    var ctx = await invoices.LoadAsync(id);
+    var ctx = await invoices.LoadAsync(id, revisionNumber: revision);
     return ctx?.NormalizedJson() is { } json ? Results.File(Encoding.UTF8.GetBytes(json), "application/json", $"{InvoiceService.SafeStem(ctx.Doc)}.normalisiert.json") : Results.NotFound();
 });
 
@@ -395,6 +401,7 @@ app.MapGet("/s/{token:guid}/file/{what}", async (Guid token, string what, long? 
 
 app.MapInvoiceApi();
 app.MapMatPlatform();
+InvoiceMesh.Pages.Mappings.OldAddresses.MapOldMappingAddresses(app);
 app.MapRazorPages();
 
 await app.RunAsync();

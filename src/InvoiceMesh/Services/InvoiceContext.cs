@@ -38,6 +38,9 @@ public sealed class RevisionReport
 
     public List<string> DefinitionProblems { get; set; } = [];
 
+    /// <summary>The addresses of values set by hand whose field or item is not there any more: they are kept, but nothing uses them.</summary>
+    public List<string> UnusedCorrections { get; set; } = [];
+
     public static RevisionReport Of(MappingReport report, TargetSchema schema, TargetSchemaVersion schemaVersion, MappingSet set, MappingSetVersion mappingVersion) => new()
     {
         SchemaName = schema.Name,
@@ -49,8 +52,12 @@ public sealed class RevisionReport
         Fields = report.Fields,
         Unused = report.Unused,
         DefinitionProblems = report.DefinitionProblems,
+        UnusedCorrections = report.UnusedOverrides,
     };
 }
+
+/// <summary>A state the data of a document had before: its number, when it was made and why.</summary>
+public sealed record EarlierState(int Number, DateTime Date, string Reason);
 
 /// <summary>
 /// Everything about a document, read and deserialized once for a page: the document, its current extraction (the raw fields, the semantic model as it was
@@ -100,8 +107,11 @@ public sealed class InvoiceContext
             .Select(g => g.OrderByDescending(c => c.Id).First())
             .Where(c => !c.Reverted);
 
-    /// <summary>The normalized data of the current revision, in the user's schema (null before the first normalization).</summary>
-    public string? NormalizedJson() => Data?.ToJsonString(CoreJson.Indented);
+    /// <summary>The normalized data of the loaded revision, in the order of the user's schema (null before the first normalization).</summary>
+    public string? NormalizedJson() => Data is null ? null : (Schema is null ? Data : SchemaData.Ordered(Schema, Data)).ToJsonString(CoreJson.Indented);
+
+    /// <summary>Whether <see cref="Revision"/> is one from before and not what counts now.</summary>
+    public bool IsOldRevision => Revision is not null && Revision.Id != Doc.CurrentRevisionId;
 
     /// <summary>The extracted data: format, the semantic model as read and as corrected, the corrections, the messages and the raw fields (null before the reading).</summary>
     public string? ExtractedJson() => Extraction is null ? null : CoreJson.Serialize(new

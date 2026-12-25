@@ -40,7 +40,22 @@ public sealed class InvoiceService(
     TimeProvider clock,
     ILogger<InvoiceService> logger)
 {
+    // The data of one document are made by one after the other: a person who corrects a value and the background that brings documents up to date would otherwise overwrite each other.
+    private static readonly SemaphoreSlim[] Locks = [.. Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1))];
+
     private DateOnly Today => Fmt.Today(clock);
+
+    private static async Task<IDisposable> LockAsync(long invoiceId, CancellationToken ct)
+    {
+        var gate = Locks[invoiceId % Locks.Length];
+        await gate.WaitAsync(ct);
+        return new Release(gate);
+    }
+
+    private sealed class Release(SemaphoreSlim gate) : IDisposable
+    {
+        public void Dispose() => gate.Release();
+    }
 
     // ------------------------------------------------------------------------------------------------------------ coming in
 
@@ -134,9 +149,13 @@ public sealed class InvoiceService(
                 return;
             }
 
-            var revision = await NormalizeAsync(doc, extraction, "Verarbeitung", null, ct);
-            await ValidateAsync(doc, extraction, revision, ct);
-            await MakeOutputsAsync(doc, ct);
+            // The reading may take a while and disturbs nobody; only the making of the data has to wait for its turn.
+            using (await LockAsync(id, ct))
+            {
+                var revision = await NormalizeAsync(doc, extraction, "Verarbeitung", null, ct);
+                await ValidateAsync(doc, extraction, revision, ct);
+                await MakeOutputsAsync(doc, ct);
+            }
 
             doc.ProcessingStatus = ProcessingStatus.Processed;
             doc.ProcessingError = null;
@@ -237,12 +256,14 @@ public sealed class InvoiceService(
         }
 
         var schema = schemaId is { } sid ? await db.TargetSchema.FirstOrDefaultAsync(s => s.Id == sid, ct) ?? await definitions.DefaultSchemaAsync(ct) : await definitions.DefaultSchemaAsync(ct);
-        var schemaVersion = await definitions.ActiveSchemaVersionAsync(schema.Id, ct) ?? throw new DefinitionException($"Das Zielschema „{schema.Name}“ hat keine aktive Version.");
+        var schemaVersion = await definitions.ActiveSchemaVersionAsync(schema.Id, ct) ?? throw new DefinitionException($"Die Felder „{schema.Name}“ sind noch nicht aktiv. Öffne sie und aktiviere sie.");
         var selected = await definitions.SelectMappingAsync(schema.Id, parts.Format, ct)
-                       ?? throw new DefinitionException($"Für das Zielschema „{schema.Name}“ passt kein aktives Mapping zum Format {parts.Format.Summary}. Lege ein Mapping für alle Formate an.");
+                       ?? throw new DefinitionException($"Für „{schema.Name}“ ist nicht festgelegt, woher die Werte kommen ({parts.Format.Summary}). Öffne die Felder und aktiviere sie.");
         var overrides = context.ActiveCorrections(CorrectionScope.Target, schema.Id).ToDictionary(c => c.Key, c => c.Value ?? string.Empty, StringComparer.OrdinalIgnoreCase);
 
         var result = MappingEngine.Run(DefinitionService.Definition(schemaVersion), DefinitionService.Definition(selected.Version), BuildInput(doc, parts, corrected), overrides);
+        // What a person set by hand counts as a correction only where it still changes something.
+        var applied = context.ActiveCorrections(CorrectionScope.Source).Count() + overrides.Count - result.Report.UnusedOverrides.Count;
         var number = await db.InvoiceRevision.Where(r => r.InvoiceId == doc.Id).MaxAsync(r => (int?)r.Number, ct) ?? 0;
         var revision = new InvoiceRevision
         {
@@ -254,7 +275,7 @@ public sealed class InvoiceService(
             Reason = reason,
             DataJson = result.Data.ToJsonString(CoreJson.Options),
             ReportJson = CoreJson.Serialize(RevisionReport.Of(result.Report, schema, schemaVersion, selected.Set, selected.Version)),
-            CorrectionCount = corrections.Count(c => !c.Reverted),
+            CorrectionCount = applied,
         };
         db.InvoiceRevision.Add(revision);
         await db.SaveChangesAsync(ct);
@@ -343,6 +364,11 @@ public sealed class InvoiceService(
             foreach (var p in mapping.DefinitionProblems)
             {
                 report.Findings.Add(new Finding("MAP-DEFINITION", Severity.Warning, CheckScope.Mapping, p));
+            }
+
+            foreach (var address in mapping.UnusedCorrections)
+            {
+                report.Findings.Add(new Finding("MAP-CORRECTION", Severity.Info, CheckScope.Mapping, $"Der von Hand gesetzte Wert für „{address}“ wird nicht verwendet: das Feld gibt es nicht mehr."));
             }
 
             report.Checks.Add(new CheckRun(CheckScope.Schema, $"Zielschema „{mapping.SchemaName}“ v{mapping.SchemaVersion}: Datentypen, Pflichtfelder, erlaubte Werte", mapping.Fields.Count, true));
@@ -499,7 +525,7 @@ public sealed class InvoiceService(
         foreach (var (key, value) in changes)
         {
             var clean = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-            var before = scope == CorrectionScope.Source ? context.Corrected.Lookup(key)?.Value : FieldText(context.Data, key);
+            var before = scope == CorrectionScope.Source ? context.Corrected.Lookup(key)?.Value : context.Schema is null ? null : Core.Schemas.SchemaData.Text(context.Schema, context.Data, key);
             if (string.Equals(before ?? "", clean ?? "", StringComparison.Ordinal))
             {
                 continue;
@@ -565,19 +591,59 @@ public sealed class InvoiceService(
         await RefreshAsync(doc, extraction, "Korrektur zurückgenommen", null, ct);
     }
 
-    /// <summary>Normalizes the document again with the active versions (after a change of the schema or the mapping, or into another schema).</summary>
+    /// <summary>Makes the data of the document again with the fields and sources in force (or in those of another schema).</summary>
     public async Task RenormalizeAsync(InvoiceDocument doc, long? schemaId, CancellationToken ct = default)
     {
         var extraction = await db.InvoiceExtraction.FirstOrDefaultAsync(e => e.Id == doc.CurrentExtractionId, ct) ?? throw new InvoiceException("Der Beleg wurde noch nicht ausgelesen.");
         await RefreshAsync(doc, extraction, "Neu normalisiert", schemaId, ct);
-        await EventAsync(doc, "Neu normalisiert", "Die Daten wurden mit den aktiven Versionen von Schema und Mapping neu erzeugt.", ct);
+        await EventAsync(doc, "Neu normalisiert", "Die Daten wurden mit den aktuellen Feldern neu erzeugt.", ct);
     }
 
-    private async Task RefreshAsync(InvoiceDocument doc, InvoiceExtraction extraction, string reason, long? schemaId, CancellationToken ct)
+    /// <summary>
+    /// Brings a document up to date after the fields or their sources changed. What was made of the invoice itself (the XRechnung) does not depend on them and stays as it is.
+    /// </summary>
+    public async Task UpdateAsync(long id, CancellationToken ct = default)
     {
+        if (await db.Invoice.FirstOrDefaultAsync(i => i.Id == id, ct) is not { CurrentExtractionId: { } extractionId } doc
+            || doc.ProcessingStatus is ProcessingStatus.Queued or ProcessingStatus.Processing)
+        {
+            return;
+        }
+
+        var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == extractionId, ct);
+        var errors = doc.ErrorCount;
+        await RefreshAsync(doc, extraction, "Felder geändert", null, ct, withOutputs: false);
+        if (doc.ErrorCount > errors && doc.ReviewedDate is not null)
+        {
+            // Someone checked it, but not what is missing now.
+            (doc.ReviewedDate, doc.ReviewedUserId) = (null, null);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await EventAsync(doc, "Felder geändert", "Die Daten wurden an die geänderten Felder angepasst.", ct);
+    }
+
+    private async Task RefreshAsync(InvoiceDocument doc, InvoiceExtraction extraction, string reason, long? schemaId, CancellationToken ct, bool withOutputs = true)
+    {
+        using var gate = await LockAsync(doc.Id, ct);
+        if (db.Entry(doc).State == EntityState.Unchanged)
+        {
+            await db.Entry(doc).ReloadAsync(ct);
+            extraction = doc.CurrentExtractionId == extraction.Id ? extraction : await db.InvoiceExtraction.FirstAsync(e => e.Id == doc.CurrentExtractionId, ct);
+        }
+
         var revision = await NormalizeAsync(doc, extraction, reason, schemaId, ct);
         await ValidateAsync(doc, extraction, revision, ct);
-        if (config.Current.Processing.AutoXRechnung && doc.XRechnungReady)
+        if (doc.ProcessingStatus == ProcessingStatus.Failed)
+        {
+            // It was read, but there was nothing to put its values into. Now it is as if it had been processed just now, for the lists and for the planned exports.
+            (doc.ProcessingStatus, doc.ProcessingError, doc.ProcessedDate) = (ProcessingStatus.Processed, null, clock.GetUtcNow().UtcDateTime);
+            await db.SaveChangesAsync(ct);
+            await MakeOutputsAsync(doc, ct);
+            return;
+        }
+
+        if (withOutputs && config.Current.Processing.AutoXRechnung && doc.XRechnungReady)
         {
             try
             {
@@ -611,7 +677,8 @@ public sealed class InvoiceService(
 
     // ------------------------------------------------------------------------------------------------------------ reading
 
-    public async Task<InvoiceContext?> LoadAsync(long id, CancellationToken ct = default)
+    /// <summary>The document with everything about it; with <paramref name="revisionNumber"/> the data are those of an earlier revision instead of the current ones.</summary>
+    public async Task<InvoiceContext?> LoadAsync(long id, CancellationToken ct = default, int? revisionNumber = null)
     {
         var doc = await db.Invoice.Include(i => i.OriginalFile).Include(i => i.EmbeddedXmlFile).FirstOrDefaultAsync(i => i.Id == id, ct);
         if (doc is null)
@@ -620,7 +687,8 @@ public sealed class InvoiceService(
         }
 
         var extraction = doc.CurrentExtractionId is { } e ? await db.InvoiceExtraction.AsNoTracking().FirstOrDefaultAsync(x => x.Id == e, ct) : null;
-        var revision = doc.CurrentRevisionId is { } r ? await db.InvoiceRevision.AsNoTracking().FirstOrDefaultAsync(x => x.Id == r, ct) : null;
+        var revision = revisionNumber is { } number ? await db.InvoiceRevision.AsNoTracking().FirstOrDefaultAsync(x => x.InvoiceId == id && x.Number == number, ct)
+            : doc.CurrentRevisionId is { } r ? await db.InvoiceRevision.AsNoTracking().FirstOrDefaultAsync(x => x.Id == r, ct) : null;
         var validation = doc.CurrentValidationId is { } v ? await db.InvoiceValidation.AsNoTracking().FirstOrDefaultAsync(x => x.Id == v, ct) : null;
         var corrections = await db.InvoiceCorrection.AsNoTracking().Where(c => c.InvoiceId == id).OrderBy(c => c.Id).ToListAsync(ct);
         var generated = await db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile).Where(f => f.InvoiceId == id).OrderByDescending(f => f.Id).ToListAsync(ct);
@@ -649,14 +717,18 @@ public sealed class InvoiceService(
         };
     }
 
+    /// <summary>The states the data of a document had before, the newest first: each can still be opened (<see cref="LoadAsync"/> with its number).</summary>
+    public Task<List<EarlierState>> EarlierStatesAsync(InvoiceDocument doc, CancellationToken ct = default)
+        => db.InvoiceRevision.AsNoTracking().Where(r => r.InvoiceId == doc.Id && r.Id != doc.CurrentRevisionId).OrderByDescending(r => r.Number).Select(r => new EarlierState(r.Number, r.CreateDate, r.Reason)).ToListAsync(ct);
+
     /// <summary>
     /// The normalized data of a document in a schema and mapping that are not (yet) its own, without storing anything: for the preview of a draft and for
     /// exports into another schema.
     /// </summary>
-    public static NormalizationResult NormalizeInMemory(InvoiceContext ctx, Core.Schemas.SchemaDefinition schema, MappingDefinition mapping, long schemaId)
+    public static NormalizationResult NormalizeInMemory(InvoiceContext ctx, Core.Schemas.SchemaDefinition schema, MappingDefinition mapping, long schemaId, IReadOnlyList<Core.Schemas.KeyRename>? renames = null)
     {
         var parts = new ExtractionResultParts(ctx.Format ?? new DetectedFormat(), ctx.Raw, ctx.Extracted, ctx.Messages);
-        var overrides = ctx.ActiveCorrections(CorrectionScope.Target, schemaId).ToDictionary(c => c.Key, c => c.Value ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+        var overrides = ctx.ActiveCorrections(CorrectionScope.Target, schemaId).ToDictionary(c => Core.Schemas.KeyRenames.Follow(renames ?? [], c.Key), c => c.Value ?? string.Empty, StringComparer.OrdinalIgnoreCase);
         return MappingEngine.Run(schema, mapping, BuildInput(ctx.Doc, parts, ctx.Effective), overrides);
     }
 

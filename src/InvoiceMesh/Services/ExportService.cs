@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace InvoiceMesh.Services;
 
 /// <summary>
-/// Runs a configured export over documents: the normalized data in the export's schema (the stored revision when it is in the active version of that schema,
+/// Runs a configured export over documents: the normalized data in the export's schema (the stored revision when it was made with the versions in force,
 /// otherwise normalized for the export without storing anything), written as JSON, CSV or XML by the options of the export.
 /// </summary>
 public sealed class ExportService(ImDbContext db, DefinitionService definitions, InvoiceService invoices, TimeProvider clock)
@@ -19,7 +19,7 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
 
     public async Task<ExportResult> RunAsync(ExportProfile profile, IReadOnlyList<long> invoiceIds, CancellationToken ct = default)
     {
-        var schemaVersion = await definitions.ActiveSchemaVersionAsync(profile.TargetSchemaId, ct) ?? throw new DefinitionException("Das Schema des Exports hat keine aktive Version.");
+        var schemaVersion = await definitions.ActiveSchemaVersionAsync(profile.TargetSchemaId, ct) ?? throw new DefinitionException("Die Felder dieses Exports sind nicht aktiv. Öffne sie und aktiviere sie.");
         var schema = DefinitionService.Definition(schemaVersion);
         var records = new List<ExportRecord>();
         var skipped = 0;
@@ -33,18 +33,19 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
             }
 
             JsonObject? data;
-            if (ctx.Revision?.SchemaVersionId == schemaVersion.Id && ctx.Data is not null)
-            {
-                data = ctx.Data;
-            }
-            else if (await definitions.SelectMappingAsync(profile.TargetSchemaId, ctx.Format, ct) is { } mapping)
-            {
-                data = InvoiceService.NormalizeInMemory(ctx, schema, DefinitionService.Definition(mapping.Version), profile.TargetSchemaId).Data;
-            }
-            else
+            if (await definitions.SelectMappingAsync(profile.TargetSchemaId, ctx.Format, ct) is not { } mapping)
             {
                 skipped++;
                 continue;
+            }
+
+            if (ctx.Data is not null && ctx.Revision?.SchemaVersionId == schemaVersion.Id && ctx.Revision.MappingVersionId == mapping.Version.Id)
+            {
+                data = ctx.Data;
+            }
+            else
+            {
+                data = InvoiceService.NormalizeInMemory(ctx, schema, DefinitionService.Definition(mapping.Version), profile.TargetSchemaId).Data;
             }
 
             records.Add(new ExportRecord(ctx.Doc.Id, ctx.Doc.InvoiceNumber, data));
