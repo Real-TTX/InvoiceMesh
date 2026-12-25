@@ -13,6 +13,7 @@ using InvoiceMesh.Core.Validation;
 using InvoiceMesh.Core.Xml;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
+using InvoiceMesh.Services.Documents;
 using InvoiceMesh.Services.Processing;
 using InvoiceMesh.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -121,6 +122,7 @@ public sealed class InvoiceService(
         {
             var bytes = await files.ReadAllAsync(doc.OriginalFile!, ct);
             var result = await new InvoiceReader(specs.Registry, ocr).ReadAsync(bytes, doc.FileName, ct);
+            using var turn = await TurnAsync(doc, ct);
             var extraction = await SaveExtractionAsync(doc, result, (int)watch.ElapsedMilliseconds, ct);
 
             if (result.Method == ExtractionMethod.None)
@@ -489,6 +491,7 @@ public sealed class InvoiceService(
     /// </summary>
     public async Task CorrectAsync(InvoiceDocument doc, CorrectionScope scope, IReadOnlyDictionary<string, string?> changes, string? reason, long? schemaId, CancellationToken ct = default)
     {
+        using var turn = await TurnAsync(doc, ct);
         var context = await LoadAsync(doc.Id, ct) ?? throw new InvoiceException("Den Beleg gibt es nicht.");
         if (context.Extraction is null)
         {
@@ -534,6 +537,7 @@ public sealed class InvoiceService(
     /// </summary>
     public async Task ConfirmAsync(InvoiceDocument doc, IReadOnlyCollection<string> keys, CancellationToken ct = default)
     {
+        using var turn = await TurnAsync(doc, ct);
         var context = await LoadAsync(doc.Id, ct) ?? throw new InvoiceException("Den Beleg gibt es nicht.");
         var values = keys.Distinct(StringComparer.OrdinalIgnoreCase).Select(k => (Key: k, Value: context.Corrected.Lookup(k))).Where(v => v.Value is not null && v.Value.Confidence != Confidence.High).ToList();
         if (context.Extraction is null || values.Count == 0)
@@ -553,6 +557,7 @@ public sealed class InvoiceService(
     /// <summary>Takes a correction back: the value of the extraction counts again.</summary>
     public async Task RevertCorrectionAsync(InvoiceDocument doc, long correctionId, CancellationToken ct = default)
     {
+        using var turn = await TurnAsync(doc, ct);
         var correction = await db.InvoiceCorrection.FirstOrDefaultAsync(c => c.Id == correctionId && c.InvoiceId == doc.Id, ct) ?? throw new InvoiceException("Die Korrektur gibt es nicht.");
         db.InvoiceCorrection.Add(new InvoiceCorrection
         {
@@ -568,9 +573,26 @@ public sealed class InvoiceService(
     /// <summary>Normalizes the document again with the active versions (after a change of the schema or the mapping, or into another schema).</summary>
     public async Task RenormalizeAsync(InvoiceDocument doc, long? schemaId, CancellationToken ct = default)
     {
+        using var turn = await TurnAsync(doc, ct);
         var extraction = await db.InvoiceExtraction.FirstOrDefaultAsync(e => e.Id == doc.CurrentExtractionId, ct) ?? throw new InvoiceException("Der Beleg wurde noch nicht ausgelesen.");
         await RefreshAsync(doc, extraction, "Neu normalisiert", schemaId, ct);
         await EventAsync(doc, "Zieldaten neu erzeugt", "Mit den aktiven Versionen von Schema und Mapping.", ct);
+    }
+
+    /// <summary>Waits until nobody else changes this document (<see cref="DocumentTurns"/>) and takes over what was written meanwhile.</summary>
+    private async Task<IDisposable> TurnAsync(InvoiceDocument doc, CancellationToken ct)
+    {
+        var turn = await DocumentTurns.TakeAsync(doc.Id, ct);
+        try
+        {
+            await db.Entry(doc).ReloadAsync(ct);
+            return turn;
+        }
+        catch
+        {
+            turn.Dispose();
+            throw;
+        }
     }
 
     private async Task RefreshAsync(InvoiceDocument doc, InvoiceExtraction extraction, string reason, long? schemaId, CancellationToken ct)

@@ -1,16 +1,17 @@
-// The way through InvoiceMesh in a real browser (Playwright's headless shell) against a running stack:
-// setup or sign-in, sample data, waiting for the processing, then every main page and every tab of every document, desktop or phone.
-// Fails on a page that does not answer 200, on a script error in the console and when the sample documents are not what they should be.
-//   cd tests/e2e && npm install && node flow.js http://localhost:2308            (SHOTS=<folder> keeps screenshots, MOBILE=1 for 390 px)
-// The administrator is admin@example.com / Start-12345-Mesh (created on a fresh stack).
+// The way through InvoiceMesh in a real browser (Playwright's headless shell) against a running stack: setup or sign-in, the sample documents, a value changed, a line opened,
+// a file uploaded, and then every page that can be reached by a link, each once.
+// Fails on a page that does not answer 200, on a script error, on a page that scrolls sideways and when the sample documents are not what they should be.
+//   cd tests/e2e && npm install && node flow.js http://localhost:2308            (SHOTS=<folder> keeps screenshots, MOBILE=1 for 390 px, TABLET=1 for 820 px)
+// The administrator is admin@example.com / Start12345 (created on a fresh stack). The stack must be one for tests: the flow changes and adds documents.
 const { chromium } = require('playwright-core');
 const fs = require('fs');
 
-const base = process.argv[2] || 'http://localhost:2308';
+const base = (process.argv[2] || 'http://localhost:2308').replace(/\/$/, '');
 const shots = process.env.SHOTS;
-const mobile = process.env.MOBILE === '1';
+const width = process.env.MOBILE === '1' ? 390 : process.env.TABLET === '1' ? 820 : 1440;
 const email = 'admin@example.com';
-const password = 'Start-12345-Mesh';
+const password = 'Start12345';
+const samples = ['RE-2026-0815', 'FA-2026-117', 'CN-9001', '2026-10477', 'BD-3391', 'Notizen.docx', 'RE-2026-0816'];
 
 function fail(message) {
   console.error('FAIL ' + message);
@@ -19,82 +20,109 @@ function fail(message) {
 
 (async () => {
   if (shots) fs.mkdirSync(shots, { recursive: true });
-  const browser = await chromium.launch({ ...__launchTarget(process.env.BROWSER || 'msedge'), headless: true });
-  const context = await browser.newContext(mobile
-    ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
-    : { viewport: { width: 1440, height: 1000 } });
+  const browser = await chromium.launch({ ...__launchTarget(process.env.BROWSER), headless: true });
+  const context = await browser.newContext({
+    viewport: { width, height: width < 600 ? 844 : 1000 }, isMobile: width < 600, hasTouch: width < 1000, locale: 'de-DE', serviceWorkers: 'block',
+  });
   const page = await context.newPage();
-  const errors = [];
-  page.on('pageerror', e => errors.push(`${page.url()}: ${e.message}`));
-  page.on('console', m => { if (m.type() === 'error') errors.push(`${page.url()}: ${m.text()}`); });
+  page.setDefaultTimeout(15000);
+  page.on('pageerror', e => fail(`script error on ${page.url()}: ${e.message}`));
+  page.on('console', m => { if (m.type() === 'error') fail(`console on ${page.url()}: ${m.text()}`); });
+  const open = async url => {
+    const response = await page.goto(base + url, { waitUntil: 'load' });
+    if (!response || response.status() !== 200) fail(`${url} answered ${response && response.status()}`);
+  };
+  const submit = async selector => { await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click(selector)]); };
 
-  // first start: the setup assistant; afterwards the sign-in
-  await page.goto(base + '/', { waitUntil: 'networkidle' });
+  // first start: the setup page; afterwards the sign-in
+  await page.goto(base + '/', { waitUntil: 'load' });
   if (page.url().includes('/Account/Setup')) {
     await page.fill('#Input_DisplayName', 'Anna Müller');
     await page.fill('#Input_Email', email);
     await page.fill('#Input_Password', password);
     await page.fill('#Input_PasswordRepeat', password);
-    await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
+    await submit('button[type=submit]');
   }
   if (page.url().includes('/Account/Login')) {
     await page.fill('#Input_Email', email);
     await page.fill('#Input_Password', password);
-    await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
+    await submit('button[type=submit]');
   }
 
-  // the sample documents, once (through the real button and its confirmation)
-  await page.goto(base + '/Admin/System', { waitUntil: 'networkidle' });
-  const demo = await page.$('form button:has-text("Beispieldaten anlegen")');
-  if (demo) {
-    await demo.click();
-    const ok = await page.waitForSelector('dialog[open] button:has-text("Anlegen")', { timeout: 5000 }).catch(() => null);
-    if (ok) await Promise.all([page.waitForNavigation(), ok.click()]);
-  }
+  // the sample documents, once, from the start page of an empty installation
+  await open('/');
+  const demo = 'button:has-text("Beispielbelege anlegen")';
+  if (await page.$(demo)) await submit(demo);
 
-  // the processing runs in the background: wait until nothing waits any more
-  await page.goto(base + '/Invoices', { waitUntil: 'networkidle' });
-  let ids = await page.$$eval('a[href^="/Invoices/Details?id="]', as => [...new Set(as.map(a => a.getAttribute('href').split('=')[1]))]);
-  for (let i = 0; i < 90; i++) {
-    const r = await page.request.get(`${base}/api/invoices/status?ids=${ids.join(',')}`);
-    if ((await r.json()).pending === 0) break;
-    await page.waitForTimeout(2000);
-  }
+  // the processing runs in the background: wait until nothing waits any more (a scan takes some seconds)
+  const waiting = async () => {
+    await open('/Invoices?view=waiting');
+    return (await page.$$('#invoice-table a')).length;
+  };
+  for (let i = 0; i < 60 && await waiting() > 0; i++) await page.waitForTimeout(1500);
 
-  // what the samples must have become
-  await page.goto(base + '/Invoices', { waitUntil: 'networkidle' });
+  await open('/Invoices');
   const list = await page.textContent('main');
-  for (const expected of ['RE-2026-0815', 'FA-2026-117', 'CN-9001', '2026-10477', 'BD-3391', 'Notizen.docx', 'Fehlgeschlagen', 'Ungültig']) {
-    if (!list.includes(expected)) fail(`the list of documents lacks "${expected}"`);
+  for (const expected of [...samples, 'Nicht lesbar', 'Ungültig']) if (!list.includes(expected)) fail(`the list of documents lacks "${expected}"`);
+  const idOf = async text => {
+    await open('/Invoices?q=' + encodeURIComponent(text));
+    return page.$eval('#invoice-table a', a => new URL(a.href).searchParams.get('id'));
+  };
+
+  // a value is changed on the page of the document and shown the German way
+  const paper = await idOf('2026-10477');
+  await open(`/Invoices/Details?id=${paper}&wert=BT-9`);
+  await page.fill('main form [name="value"]', '31.12.2026');
+  await submit('main form:has([name="value"]) button[type=submit]');
+  if (!(await page.textContent('main')).includes('31.12.2026')) fail('the changed due date is not shown');
+
+  // a line has a page of its own
+  await open(`/Invoices/Item?id=${paper}&group=BG-25&n=1`);
+  if (!(await page.content()).includes('Kopierpapier')) fail('the page of the first line lacks its name');
+
+  // a file goes in without a click on a button
+  await open('/');
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: 'load' }),
+    page.setInputFiles('input[type=file]', { name: 'keine-rechnung.xml', mimeType: 'text/xml', buffer: Buffer.from('<Notiz>Milch kaufen</Notiz>') }),
+  ]);
+  if (!page.url().includes('/Invoices')) fail('an uploaded file does not lead to the documents: ' + page.url());
+
+  // every page that can be reached by a link, one of each kind; the documents one by one
+  const seen = new Map();
+  const queue = ['/', '/Invoices', '/Invoices/Upload', '/Schemas', '/Mappings', '/Exports', '/Formats', '/About', '/Account/Profile', '/Admin/System'];
+  for (const sample of samples) {
+    const id = await idOf(sample);
+    for (const tab of ['Details', 'Validation', 'Data', 'Files', 'History', 'Original', 'Share']) queue.push(`/Invoices/${tab}?id=${id}`);
   }
 
-  const pages = [
-    ['dashboard', '/'], ['invoices', '/Invoices'], ['upload', '/Invoices/Upload'], ['schemas', '/Schemas'], ['schema', '/Schemas/Edit?id=1'],
-    ['mappings', '/Mappings'], ['mapping', '/Mappings/Edit?id=1'], ['rule', '/Mappings/Rule?id=1&target=seller.name'], ['preview', '/Mappings/Test?id=1'],
-    ['exports', '/Exports'], ['export', '/Exports/Edit?id=3'], ['formats', '/Formats'], ['processing', '/Admin/Processing'], ['backup', '/Admin/Backup'],
-    ['intake', '/Admin/Intake'], ['intake-new', '/Admin/Intake/Edit'], ['exportplans', '/Admin/ExportPlans'], ['exportplan-new', '/Admin/ExportPlans/Edit'],
-    ['apikeys', '/Admin/ApiKeys'], ['apikey-new', '/Admin/ApiKeys/Edit'],
-  ];
-  for (const id of ids) {
-    for (const tab of ['Details', 'Original', 'Data', 'Validation', 'Files', 'History', 'Correct', 'Share']) pages.push([`doc${id}-${tab.toLowerCase()}`, `/Invoices/${tab}?id=${id}`]);
-  }
-
-  for (const [name, url] of pages) {
-    const response = await page.goto(base + url, { waitUntil: 'networkidle' });
-    if (!response || response.status() !== 200) fail(`${url} answered ${response && response.status()}`);
+  // the names of the parameters, not their values: /Schemas/Edit?id=1 and ?id=2 are the same page
+  const ofDocument = /^\/Invoices\/(Details|Validation|Data|Files|History|Original|Share|Item)$/;
+  const kind = url => url.pathname + '?' + [...new Set(url.searchParams.keys())].sort().join('&') + (ofDocument.test(url.pathname) ? '#' + url.searchParams.get('id') : '');
+  while (queue.length > 0) {
+    const path = queue.shift();
+    const url = new URL(path, base);
+    if (seen.has(kind(url)) || /^\/(files|api|s|lib|css|js|img)\//i.test(url.pathname) || /Logout|handler=|external/i.test(path)) continue;
+    seen.set(kind(url), path);
+    await open(path);
+    const wide = await page.evaluate(() => { const m = document.querySelector('.mat-main') || document.scrollingElement; return m.scrollWidth - m.clientWidth; });
+    if (wide > 1) fail(`${path} scrolls sideways by ${wide} px at ${width} px`);
     if (shots) {
       // the shell scrolls inside .mat-main: the viewport is made as tall as the content for a picture of the whole page
       const size = page.viewportSize();
       const height = await page.evaluate(() => Math.max(document.querySelector('.mat-main')?.scrollHeight || 0, document.documentElement.scrollHeight));
       await page.setViewportSize({ width: size.width, height: Math.min(Math.max(height, size.height), 7000) });
-      await page.screenshot({ path: `${shots}/${name}.png` });
+      await page.screenshot({ path: `${shots}/${String(seen.size).padStart(3, '0')}${path.replace(/[^A-Za-z0-9]+/g, '-').slice(0, 80)}.png` });
       await page.setViewportSize(size);
+    }
+    const links = await page.$$eval('a[href]', as => as.filter(a => !a.hasAttribute('download') && a.target !== '_blank').map(a => a.href));
+    for (const href of links) {
+      const link = new URL(href);
+      if (link.origin === base && !ofDocument.test(link.pathname)) queue.push(link.pathname + link.search);
     }
   }
 
-
-  for (const e of errors) fail('console: ' + e);
-  console.log(process.exitCode ? 'flow failed' : `flow passed: ${pages.length} pages, ${ids.length} documents`);
+  console.log(process.exitCode ? 'flow failed' : `flow passed: ${seen.size} pages at ${width} px`);
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });
 

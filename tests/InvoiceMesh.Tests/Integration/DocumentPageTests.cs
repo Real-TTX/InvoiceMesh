@@ -58,6 +58,23 @@ public sealed class DocumentPageTests(AppFixture app) : IClassFixture<AppFixture
     }
 
     [DatabaseFact]
+    public async Task Changes_at_the_same_moment_wait_for_each_other_and_none_is_lost()
+    {
+        var (client, id) = await PaperAsync();
+        using var _ = client;
+        var fields = new Dictionary<string, string> { ["BT-9"] = "31.12.2026", ["BT-10"] = "Leitweg-1", ["BT-13"] = "B-1", ["BT-19"] = "4711" };
+        var answers = await Task.WhenAll(fields.Select(f => PostAsync(client, id, "Value", new() { ["key"] = f.Key, ["value"] = f.Value })));
+        Assert.All(answers, a => Assert.Equal(HttpStatusCode.Redirect, a.StatusCode));
+
+        var after = await LoadAsync(id);
+        Assert.Equal("2026-12-31", after.Corrected.Get("BT-9"));
+        Assert.Equal(["Leitweg-1", "B-1", "4711"], new[] { "BT-10", "BT-13", "BT-19" }.Select(k => after.Corrected.Get(k)));
+        Assert.Equal(new DateOnly(2026, 12, 31), after.Doc.DueDate);
+        var numbers = await app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().InvoiceRevision.Where(r => r.InvoiceId == id).OrderBy(r => r.Number).Select(r => r.Number).ToListAsync());
+        Assert.Equal(Enumerable.Range(1, 5), numbers);
+    }
+
+    [DatabaseFact]
     public async Task Confirming_a_value_makes_it_certain_and_changes_nothing()
     {
         var (client, id) = await PaperAsync();
