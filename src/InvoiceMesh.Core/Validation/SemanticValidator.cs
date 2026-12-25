@@ -665,10 +665,33 @@ public static partial class SemanticValidator
                 }
             }
 
-            foreach (var (key, value) in d.Uncertain())
+            Unsure();
+        }
+
+        /// <summary>
+        /// Every guessed value of the document gets a warning of its own; those of the lines and the VAT one for each group, since a table is compared as a whole. What was read
+        /// from a text with its label is no doubt: one hint for all of it, so that the real doubts are seen.
+        /// </summary>
+        private void Unsure()
+        {
+            var unsure = d.Unsure().ToList();
+            foreach (var (key, value) in unsure.Where(v => !IsOfItem(v.Key)))
             {
                 Add("PLAUS-UNSURE", Severity.Warning, $"{SemanticCatalog.LabelOfKey(key)}: unsicher erkannt („{value.Value}“, {value.Source}). Bitte prüfen.", key, value.Value);
             }
+
+            foreach (var group in unsure.Where(v => IsOfItem(v.Key)).GroupBy(v => v.Key[..v.Key.IndexOf('[', StringComparison.Ordinal)]))
+            {
+                var name = group.Key switch { SemanticCatalog.Lines => "Positionen", SemanticCatalog.VatBreakdown => "Umsatzsteuer", SemanticCatalog.Allowances => "Nachlässe", _ => "Zuschläge" };
+                Add("PLAUS-UNSURE", Severity.Warning, group.Count() == 1 ? $"{name}: 1 Wert unsicher erkannt. Bitte prüfen." : $"{name}: {group.Count()} Werte unsicher erkannt. Bitte prüfen.", group.First().Key);
+            }
+
+            if (d.Uncertain().Count(v => v.Value.Confidence == Confidence.Medium) is var read and > 0)
+            {
+                Add("PLAUS-READ", Severity.Info, read == 1 ? "1 Wert wurde aus Text gelesen. Vergleiche ihn mit dem Original." : $"{read} Werte wurden aus Text gelesen. Vergleiche sie mit dem Original.");
+            }
         }
+
+        private static bool IsOfItem(string key) => SemanticDocument.TryParseItemKey(key, out _, out _, out _);
     }
 }

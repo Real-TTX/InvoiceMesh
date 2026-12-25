@@ -64,7 +64,7 @@ public class InvoiceDocument : AuditedEntity, ISoftDeletable
 
     public int WarningCount { get; set; }
 
-    /// <summary>Values were read from text or a scan, or the validation found errors: a person should look.</summary>
+    /// <summary>Values were guessed (not only read from a text), or the validation found errors: a person should look.</summary>
     public bool NeedsReview { get; set; }
 
     /// <summary>A person looked at it and confirmed the data (cleared by a new processing).</summary>

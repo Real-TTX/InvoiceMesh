@@ -166,7 +166,7 @@ public sealed class InvoicePdf
                     col.Item().PaddingTop(8).Text(note).FontColor(Muted);
                 }
 
-                var uncertain = d.Uncertain().Count();
+                var uncertain = d.Unsure().Count();
                 col.Item().PaddingTop(12).Text(text =>
                 {
                     text.Span("Hinweis: ").SemiBold();

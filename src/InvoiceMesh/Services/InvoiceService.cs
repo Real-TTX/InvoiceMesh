@@ -371,7 +371,7 @@ public sealed class InvoiceService(
         doc.ErrorCount = validation.Errors;
         doc.WarningCount = validation.Warnings;
         doc.XRechnungReady = validation.XRechnungReady;
-        doc.NeedsReview = validation.Errors > 0 || corrected.Uncertain().Any();
+        doc.NeedsReview = validation.Errors > 0 || corrected.Unsure().Any();
         await db.SaveChangesAsync(ct);
         return validation;
     }
