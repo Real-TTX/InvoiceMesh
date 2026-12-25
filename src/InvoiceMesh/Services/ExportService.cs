@@ -47,7 +47,7 @@ public sealed record CollectedRecords(SchemaDefinition Schema, IReadOnlyList<Col
 public sealed record ExportPreview(int Documents, int Shown, ExportTable? Table, string? Text, IReadOnlyList<SkippedDocument> Skipped);
 
 /// <summary>
-/// Runs a configured export over documents: the normalized data in the export's schema (the stored revision when it is in the active version of that schema,
+/// Runs a configured export over documents: the normalized data in the export's schema (the stored revision when it was made with the versions in force,
 /// otherwise normalized for the export without storing anything), written as JSON, CSV or XML by the options of the export.
 /// </summary>
 public sealed class ExportService(ImDbContext db, DefinitionService definitions, InvoiceService invoices, ActivityLogger log, TimeProvider clock)
@@ -167,8 +167,9 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
     /// <summary>The data of documents in the active version of a schema, in the order of the ids.</summary>
     public async Task<CollectedRecords> CollectAsync(long schemaId, IReadOnlyList<long> ids, CancellationToken ct = default)
     {
-        var version = await definitions.ActiveSchemaVersionAsync(schemaId, ct) ?? throw new DefinitionException("Das Zielschema des Exports hat keine aktive Version.");
+        var version = await definitions.ActiveSchemaVersionAsync(schemaId, ct) ?? throw new DefinitionException("Die Felder dieses Exports sind nicht aktiv. Öffne sie und aktiviere sie.");
         var schema = DefinitionService.Definition(version);
+        var outdated = (await new OutdatedDocuments(db).IdsAsync(schemaId, ct: ct)).ToHashSet();
         var records = new List<CollectedRecord>(ids.Count);
         var skipped = new List<SkippedDocument>();
         foreach (var chunk in ids.Chunk(200))
@@ -183,13 +184,13 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
                     continue;
                 }
 
-                if (ready.TryGetValue(id, out var json) && JsonNode.Parse(json) is JsonObject data)
+                if (!outdated.Contains(id) && ready.TryGetValue(id, out var json) && JsonNode.Parse(json) is JsonObject data)
                 {
                     records.Add(new CollectedRecord(new ExportRecord(id, doc.InvoiceNumber, data), doc.CurrentRevisionId));
                     continue;
                 }
 
-                // Another schema, or an older version of it: made for this export, nothing is stored.
+                // Another schema, or fields or sources that changed a moment ago (DefinitionUpdateWorker is still at it): made for this export, nothing is stored.
                 var name = doc.InvoiceNumber ?? doc.FileName;
                 var ctx = await invoices.LoadAsync(id, ct);
                 if (ctx?.Extraction is null || ctx.Format is null)
@@ -198,7 +199,7 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
                 }
                 else if (await definitions.SelectMappingAsync(schemaId, ctx.Format, ct) is not { } mapping)
                 {
-                    skipped.Add(new SkippedDocument(id, name, "kein passendes Mapping"));
+                    skipped.Add(new SkippedDocument(id, name, "für sein Format ist nicht festgelegt, woher die Werte kommen"));
                 }
                 else
                 {

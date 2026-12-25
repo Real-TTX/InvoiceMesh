@@ -1,0 +1,30 @@
+@page
+@model InvoiceMesh.Pages.Mappings.VariantModel
+@{ ViewData["Width"] = "narrow"; }
+<form class="mat-form" method="post" data-validate novalidate>
+    <im-summary />
+    <im-card>
+        <div class="im-stack">
+            <mat-field name="Input.Name" label="Name" value="@Model.Input.Name" required maxlength="200" autocomplete="off" placeholder="Zum Beispiel ZUGFeRD von Muster GmbH" msg-required="Bitte gib einen Namen ein." />
+            <mat-field name="Input.Standard" label="Für Rechnungen im Format" kind="picker" options="@Model.Standards" value="@Model.Input.Standard" clearable placeholder="Alle" />
+            <mat-field name="Input.IsEnabled" label="Eingeschaltet" kind="switch" value="@Model.Input.IsEnabled" />
+            <details class="im-more" open="@(Model.Input.Profile is not null || Model.Input.FormatVersion is not null || Model.Input.Priority != 0)">
+                <summary>Technische Angaben</summary>
+                <div class="mat-form__grid im-more__body">
+                    <mat-field name="Input.Syntax" label="Aufbau der Datei" kind="picker" options="@Pages.Mappings.VariantModel.Syntaxes" value="@Model.Input.Syntax" clearable placeholder="Alle" />
+                    <mat-field name="Input.Profile" label="Profil" value="@Model.Input.Profile" maxlength="100" autocomplete="off" placeholder="Alle" />
+                    <mat-field name="Input.FormatVersion" label="Version" value="@Model.Input.FormatVersion" maxlength="50" autocomplete="off" placeholder="Alle" />
+                    <mat-field name="Input.Priority" label="Vorrang" kind="number" value="@Model.Input.Priority" min="-1000" max="1000" hint="Passen mehrere gleich gut, gilt die höhere Zahl." />
+                </div>
+            </details>
+        </div>
+    </im-card>
+    @if (Model.Set is null)
+    {
+        <im-buttons save-text="Anlegen" save-icon="plus" back-href="@Model.BackUrl" />
+    }
+    else
+    {
+        <im-buttons back-href="@Model.BackUrl" delete-url="@($"/Mappings/Variant?id={Model.Id}&handler=Delete")" delete-confirm="@($"„{Model.Set.Name}“ löschen? Diese Rechnungen nehmen dann die Quellen für alle Formate.")" />
+    }
+</form>

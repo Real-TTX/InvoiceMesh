@@ -1,0 +1,41 @@
+@page
+@model InvoiceMesh.Pages.Schemas.VersionModel
+@using InvoiceMesh.Core.Mapping
+@using InvoiceMesh.Core.Schemas
+
+<div class="im-stack">
+    @if (Model.State.Changes.Count > 0)
+    {
+        <section class="mat-card" aria-labelledby="changes-title">
+            <div class="mat-card__head"><h2 class="mat-card__title" id="changes-title">Änderungen</h2></div>
+            <partial name="_Changes" model="Model.State.Changes" />
+        </section>
+    }
+    @foreach (var g in Model.Definitions.Schema.Groups)
+    {
+        <section class="mat-card" aria-label="@g.Label">
+            <div class="mat-card__head"><h2 class="mat-card__title">@g.Label</h2>@if (g.Repeating) { <span class="mat-card__sub">Liste</span> }</div>
+            <ul class="mat-itemlist mat-itemlist--compact" aria-label="@g.Label">
+                @foreach (var f in g.Fields)
+                {
+                    var sources = RuleText.Of(Model.Definitions.Mapping.RulesFor(SchemaDefinition.Target(g.Key, f.Key)));
+                    <li class="mat-item"><span class="mat-item__main"><span class="mat-item__lead" title="@FieldValues.TypeLabel(f.Type)">@Ui.Icon(SchemaUi.TypeIcon(f.Type))</span><span class="mat-item__body"><span class="mat-item__title">@f.Label</span><span class="mat-item__text im-break">@(sources.Length > 0 ? sources : f.DefaultValue is { Length: > 0 } d ? $"Fester Wert „{d}“" : "Ohne Quelle")</span></span></span></li>
+                }
+            </ul>
+        </section>
+    }
+    <form method="post" asp-route-id="@Model.Id" asp-route-stand="@Model.Stand" class="mat-btn-row">
+        @if (!Model.State.IsCurrent)
+        {
+            @if (Model.Work.HasDraft)
+            {
+                <button type="submit" class="mat-btn mat-btn--primary" data-confirm="Der Entwurf, den es gerade gibt, wird ersetzt." data-confirm-ok="Übernehmen">@Ui.Icon("restore")<span>Als Entwurf übernehmen</span></button>
+            }
+            else
+            {
+                <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("restore")<span>Als Entwurf übernehmen</span></button>
+            }
+        }
+        <a class="mat-btn mat-btn--secondary" href="/Schemas/Versions?id=@Model.Id">@Ui.Icon("back")<span>Zurück</span></a>
+    </form>
+</div>

@@ -54,7 +54,7 @@ public sealed class NavCounts(IMemoryCache cache, ImDbContext db)
                 await db.Invoice.CountAsync(DocumentViews.Failed),
                 await db.Invoice.CountAsync(DocumentViews.Waiting),
                 await db.TargetSchemaVersion.CountAsync(v => v.State == VersionState.Draft && v.TargetSchema!.UpdateState != UpdateState.Deleted),
-                await db.MappingSetVersion.CountAsync(v => v.State == VersionState.Draft && v.MappingSet!.UpdateState != UpdateState.Deleted));
+                await db.MappingSetVersion.CountAsync(v => v.State == VersionState.Draft && v.MappingSet!.UpdateState != UpdateState.Deleted && v.MappingSet.TargetSchema!.UpdateState != UpdateState.Deleted));
         }))!;
 
     public void Invalidate() => cache.Remove("nav-counts");
@@ -113,8 +113,7 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
             ]),
             new("Regeln",
             [
-                new("Zielschemas", "/Schemas", "layers", c.SchemaDrafts > 0 ? NavBadge.Dot("info", "Schema-Entwürfe") : null),
-                new("Mappings", "/Mappings", "shuffle", c.MappingDrafts > 0 ? NavBadge.Dot("info", "Mapping-Entwürfe") : null),
+                new("Meine Felder", "/Schemas", "columns", c.SchemaDrafts + c.MappingDrafts > 0 ? NavBadge.Dot("info", "Entwurf noch nicht aktiv") : null),
                 new("Formate", "/Formats", "file-code"),
             ]),
         ]);

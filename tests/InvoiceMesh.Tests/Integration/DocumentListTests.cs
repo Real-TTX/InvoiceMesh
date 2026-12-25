@@ -65,7 +65,7 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
         }
 
         Assert.Contains("Nichts gefunden", await AppFixture.TextAsync(client, "/Invoices?q=gibt-es-nicht"));
-        foreach (var query in new[] { "sort=betrag&dir=asc", "sort=lieferant", "sort=datum&dir=desc", "sort=nummer", "eingang=1", "validierung=ungueltig", "format=UBL", "herkunft=Demo", "xrechnung=ja", "xrechnung=bereit", "xrechnung=nein", "schema=veraltet", "herkunft=nonsense" })
+        foreach (var query in new[] { "sort=betrag&dir=asc", "sort=lieferant", "sort=datum&dir=desc", "sort=nummer", "eingang=1", "validierung=ungueltig", "format=UBL", "herkunft=Demo", "xrechnung=ja", "xrechnung=bereit", "xrechnung=nein", "herkunft=nonsense" })
         {
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/Invoices?" + query)).StatusCode);
         }

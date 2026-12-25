@@ -101,6 +101,14 @@ public sealed class ExportOptions
     /// <summary>Every document says whether it is new or changed (<see cref="ExportRecord.Change"/>): the planned exports of what is new and changed switch it on.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool MarkChanges { get; set; }
+
+    /// <summary>The groups this export names that are in force and that the next version no longer has: their columns, or all its rows, would be gone without a word.</summary>
+    public IEnumerable<SchemaGroup> Losing(SchemaDefinition now, SchemaDefinition next, IReadOnlyList<KeyRename> renames)
+    {
+        var named = Columns.Count > 0 ? [.. Columns.Select(c => c.Split('.')[0])] : Groups;
+        var rows = Format == ExportFormat.Csv && CsvLayout == CsvLayout.ItemPerRow ? RowGroup : null;
+        return now.Groups.Where(g => (named.Contains(g.Key, StringComparer.OrdinalIgnoreCase) || string.Equals(g.Key, rows, StringComparison.OrdinalIgnoreCase)) && next.Group(KeyRenames.Follow(renames, g.Key)) is null);
+    }
 }
 
 /// <summary>One invoice to export: its id in InvoiceMesh and its data in the schema.</summary>
@@ -123,17 +131,17 @@ public static class Exporter
         var columns = Columns(schema, options);
         return options.Format switch
         {
-            ExportFormat.Csv => (Csv(records, columns, options), $"text/csv; charset={(options.CsvEncoding == CsvEncoding.Windows1252 ? "windows-1252" : "utf-8")}", "csv"),
-            ExportFormat.Xml => (Xml(records, columns, options), "application/xml", "xml"),
-            _ => (Json(records, columns, options), "application/json", "json"),
+            ExportFormat.Csv => (Csv(records, schema, columns, options), $"text/csv; charset={(options.CsvEncoding == CsvEncoding.Windows1252 ? "windows-1252" : "utf-8")}", "csv"),
+            ExportFormat.Xml => (Xml(records, schema, columns, options), "application/xml", "xml"),
+            _ => (Json(records, schema, columns, options), "application/json", "json"),
         };
     }
 
     /// <summary>The first rows of the CSV file these records make, as cells.</summary>
     public static ExportTable Table(IReadOnlyList<ExportRecord> records, SchemaDefinition schema, ExportOptions options, int rows)
     {
-        var columns = CsvColumns(Columns(schema, options), options, out var rowGroup);
-        return new ExportTable(Head(columns, options), [.. Rows(records, columns, rowGroup, options).Take(rows)], RowCount(records, rowGroup));
+        var columns = CsvColumns(schema, Columns(schema, options), options, out var rowGroup);
+        return new ExportTable(Head(columns, options), [.. Rows(records, schema, columns, rowGroup, options).Take(rows)], RowCount(records, schema, rowGroup));
     }
 
     /// <summary>The fields an export holds, in its order.</summary>
@@ -149,18 +157,32 @@ public static class Exporter
         var sb = new StringBuilder();
         foreach (var c in Columns(schema, options).OrderBy(c => c.Group.Key, StringComparer.Ordinal).ThenBy(c => c.Field.Key, StringComparer.Ordinal))
         {
-            var items = c.Group.Repeating ? (data[c.Group.Key] as JsonArray ?? []).OfType<JsonObject>().ToList() : data[c.Group.Key] is JsonObject one ? [one] : [];
-            for (var i = 0; i < items.Count; i++)
+            foreach (var (place, item) in Places(schema, c.Group, data))
             {
-                if (items[i][c.Field.Key] is { } value)
+                if (item[c.Field.Key] is { } value)
                 {
-                    sb.Append(c.Group.Key).Append('[').Append(i).Append("].").Append(c.Field.Key).Append('=').Append(value.ToJsonString(Compact)).Append('\n');
+                    sb.Append(c.Group.Key).Append(place).Append('.').Append(c.Field.Key).Append('=').Append(value.ToJsonString(Compact)).Append('\n');
                 }
             }
         }
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()))).ToLowerInvariant();
     }
+
+    /// <summary>The items of a group with their places: "[2]" for the third line, "[2][0]" for the first allowance of that line.</summary>
+    private static IEnumerable<(string Place, JsonObject Item)> Places(SchemaDefinition schema, SchemaGroup group, JsonObject data)
+    {
+        if (!group.Repeating)
+        {
+            return data[group.Key] is JsonObject one ? [("[0]", one)] : [];
+        }
+
+        var holders = Outer(schema, group) is { } outer ? Places(schema, outer, data) : [(string.Empty, data)];
+        return holders.SelectMany(h => (h.Item[group.Key] as JsonArray ?? []).OfType<JsonObject>().Select((item, i) => ($"{h.Place}[{i}]", item)));
+    }
+
+    /// <summary>The list this list lies in, when it is a list inside a list.</summary>
+    private static SchemaGroup? Outer(SchemaDefinition schema, SchemaGroup group) => group.Parent is { Length: > 0 } key ? schema.Group(key) : null;
 
     private static List<Column> Columns(SchemaDefinition schema, ExportOptions o)
     {
@@ -179,9 +201,25 @@ public static class Exporter
         ];
     }
 
-    /// <summary>The columns by group, the groups in the order in which they first appear.</summary>
-    private static List<(SchemaGroup Group, List<SchemaField> Fields)> Groups(List<Column> columns)
-        => [.. columns.GroupBy(c => c.Group.Key, StringComparer.OrdinalIgnoreCase).Select(g => (g.First().Group, g.Select(c => c.Field).ToList()))];
+    /// <summary>A group with the fields the export holds of it, and the lists inside its items.</summary>
+    private sealed record Part(SchemaGroup Group, List<SchemaField> Fields, List<Part> Inner);
+
+    /// <summary>
+    /// The columns by group, the groups in the order in which they first appear. A list inside a list is written inside its items; when the outer list is not part of the export, the
+    /// inner one stands by itself.
+    /// </summary>
+    private static List<Part> Parts(SchemaDefinition schema, List<Column> columns)
+    {
+        var parts = columns.GroupBy(c => c.Group.Key, StringComparer.OrdinalIgnoreCase).Select(g => new Part(g.First().Group, [.. g.Select(c => c.Field)], [])).ToList();
+        var top = new List<Part>();
+        foreach (var part in parts)
+        {
+            var outer = Outer(schema, part.Group) is { } o ? parts.Find(p => p.Group == o) : null;
+            (outer?.Inner ?? top).Add(part);
+        }
+
+        return top;
+    }
 
     private static string Word(ExportChange change, bool german) => (change, german) switch
     {
@@ -193,9 +231,9 @@ public static class Exporter
 
     // ------------------------------------------------------------------------------------------------ JSON
 
-    private static byte[] Json(IReadOnlyList<ExportRecord> records, List<Column> columns, ExportOptions o)
+    private static byte[] Json(IReadOnlyList<ExportRecord> records, SchemaDefinition schema, List<Column> columns, ExportOptions o)
     {
-        var groups = Groups(columns);
+        var parts = Parts(schema, columns);
         var array = new JsonArray();
         foreach (var r in records)
         {
@@ -205,22 +243,9 @@ public static class Exporter
                 obj["change"] = Word(r.Change, german: false);
             }
 
-            foreach (var (g, fields) in groups)
+            foreach (var part in parts)
             {
-                if (g.Repeating)
-                {
-                    var items = new JsonArray();
-                    foreach (var item in r.Data[g.Key] as JsonArray ?? [])
-                    {
-                        items.Add(Pick(item as JsonObject, fields));
-                    }
-
-                    obj[g.Key] = items;
-                }
-                else
-                {
-                    obj[g.Key] = Pick(r.Data[g.Key] as JsonObject, fields);
-                }
+                obj[part.Group.Key] = part.Group.Repeating ? List(SchemaData.Items(schema, part.Group, r.Data), part) : Pick(r.Data[part.Group.Key] as JsonObject, part);
             }
 
             array.Add(obj);
@@ -229,12 +254,19 @@ public static class Exporter
         return Encoding.UTF8.GetBytes(array.ToJsonString(o.JsonIndented ? Indented : Compact));
     }
 
-    private static JsonObject Pick(JsonObject? source, List<SchemaField> fields)
+    private static JsonArray List(IEnumerable<JsonObject> items, Part part) => new([.. items.Select(i => Pick(i, part))]);
+
+    private static JsonObject Pick(JsonObject? source, Part part)
     {
         var obj = new JsonObject();
-        foreach (var f in fields)
+        foreach (var f in part.Fields)
         {
             obj[f.Key] = source?[f.Key]?.DeepClone();
+        }
+
+        foreach (var inner in part.Inner)
+        {
+            obj[inner.Group.Key] = List((source?[inner.Group.Key] as JsonArray ?? []).OfType<JsonObject>(), inner);
         }
 
         return obj;
@@ -242,13 +274,17 @@ public static class Exporter
 
     // ------------------------------------------------------------------------------------------------ CSV
 
-    /// <summary>The columns of the CSV file: a repeating group is only in it when its items make the rows.</summary>
-    private static List<Column> CsvColumns(List<Column> columns, ExportOptions o, out SchemaGroup? rowGroup)
+    /// <summary>
+    /// The columns of the CSV file: a repeating group is only in it when its items make the rows. A row for an item of a list inside a list also carries the item it lies in: an
+    /// allowance without its line says nothing.
+    /// </summary>
+    private static List<Column> CsvColumns(SchemaDefinition schema, List<Column> columns, ExportOptions o, out SchemaGroup? rowGroup)
     {
         var rows = o.CsvLayout == CsvLayout.ItemPerRow ? columns.FirstOrDefault(c => c.Group.Repeating && string.Equals(c.Group.Key, o.RowGroup, StringComparison.OrdinalIgnoreCase))?.Group : null;
+        var outer = rows is null ? null : Outer(schema, rows);
         rowGroup = rows;
-        var used = columns.Where(c => !c.Group.Repeating || c.Group == rows);
-        return o.Columns.Count > 0 ? [.. used] : [.. used.OrderBy(c => c.Group.Repeating)];
+        var used = columns.Where(c => !c.Group.Repeating || c.Group == rows || c.Group == outer);
+        return o.Columns.Count > 0 ? [.. used] : [.. used.OrderBy(c => c.Group == rows ? 2 : c.Group == outer ? 1 : 0)];
     }
 
     private static List<string> Head(List<Column> columns, ExportOptions o)
@@ -264,19 +300,21 @@ public static class Exporter
         return head;
     }
 
-    private static int RowCount(IReadOnlyList<ExportRecord> records, SchemaGroup? rowGroup)
-        => rowGroup is null ? records.Count : records.Sum(r => Math.Max(1, (r.Data[rowGroup.Key] as JsonArray)?.OfType<JsonObject>().Count() ?? 0));
+    private static int RowCount(IReadOnlyList<ExportRecord> records, SchemaDefinition schema, SchemaGroup? rowGroup)
+        => rowGroup is null ? records.Count : records.Sum(r => Math.Max(1, SchemaData.Items(schema, rowGroup, r.Data).Count));
 
-    private static IEnumerable<List<string>> Rows(IReadOnlyList<ExportRecord> records, List<Column> columns, SchemaGroup? rowGroup, ExportOptions o)
+    private static IEnumerable<List<string>> Rows(IReadOnlyList<ExportRecord> records, SchemaDefinition schema, List<Column> columns, SchemaGroup? rowGroup, ExportOptions o)
     {
+        var outerGroup = rowGroup is null ? null : Outer(schema, rowGroup);
         foreach (var r in records)
         {
-            var items = rowGroup is null ? [] : (r.Data[rowGroup.Key] as JsonArray ?? []).OfType<JsonObject>().ToList();
-            for (var i = 0; i < Math.Max(1, items.Count); i++)
+            List<(JsonObject? Outer, JsonObject? Item)> items = rowGroup is null ? []
+                : outerGroup is null ? [.. SchemaData.Items(schema, rowGroup, r.Data).Select(i => ((JsonObject?)null, (JsonObject?)i))]
+                : [.. SchemaData.Items(schema, outerGroup, r.Data).SelectMany(x => (x[rowGroup.Key] as JsonArray ?? []).OfType<JsonObject>().Select(i => ((JsonObject?)x, (JsonObject?)i)))];
+            foreach (var (outer, item) in items.Count > 0 ? items : [(null, null)])
             {
-                var item = i < items.Count ? items[i] : null;
                 var row = new List<string> { r.Id.ToString(CultureInfo.InvariantCulture) };
-                row.AddRange(columns.Select(c => Value(FieldValues.AsText((c.Group.Repeating ? item : r.Data[c.Group.Key] as JsonObject)?[c.Field.Key]), c.Field, o)));
+                row.AddRange(columns.Select(c => Value(FieldValues.AsText((c.Group == rowGroup ? item : c.Group == outerGroup ? outer : r.Data[c.Group.Key] as JsonObject)?[c.Field.Key]), c.Field, o)));
                 if (o.MarkChanges)
                 {
                     row.Add(Word(r.Change, o.CsvLabels));
@@ -287,11 +325,11 @@ public static class Exporter
         }
     }
 
-    private static byte[] Csv(IReadOnlyList<ExportRecord> records, List<Column> all, ExportOptions o)
+    private static byte[] Csv(IReadOnlyList<ExportRecord> records, SchemaDefinition schema, List<Column> all, ExportOptions o)
     {
-        var columns = CsvColumns(all, o, out var rowGroup);
+        var columns = CsvColumns(schema, all, o, out var rowGroup);
         var sb = new StringBuilder();
-        foreach (var row in Rows(records, columns, rowGroup, o).Prepend(Head(columns, o)))
+        foreach (var row in Rows(records, schema, columns, rowGroup, o).Prepend(Head(columns, o)))
         {
             // The line ends of RFC 4180, on every system.
             sb.AppendJoin(o.CsvDelimiter, row.Select(cell => Quoted(cell, o))).Append("\r\n");
@@ -338,9 +376,9 @@ public static class Exporter
 
     // ------------------------------------------------------------------------------------------------ XML
 
-    private static byte[] Xml(IReadOnlyList<ExportRecord> records, List<Column> columns, ExportOptions o)
+    private static byte[] Xml(IReadOnlyList<ExportRecord> records, SchemaDefinition schema, List<Column> columns, ExportOptions o)
     {
-        var groups = Groups(columns);
+        var parts = Parts(schema, columns);
         var root = new XElement(Name(o.XmlRoot, "Invoices"));
         foreach (var r in records)
         {
@@ -350,16 +388,11 @@ public static class Exporter
                 invoice.Add(new XAttribute("change", Word(r.Change, german: false)));
             }
 
-            foreach (var (g, fields) in groups)
+            foreach (var part in parts)
             {
-                if (g.Repeating)
-                {
-                    invoice.Add(new XElement(Name(g.Key, "group"), (r.Data[g.Key] as JsonArray ?? []).OfType<JsonObject>().Select(it => new XElement(Name(o.XmlItem, "Item"), Elements(it, fields)))));
-                }
-                else
-                {
-                    invoice.Add(new XElement(Name(g.Key, "group"), Elements(r.Data[g.Key] as JsonObject, fields)));
-                }
+                invoice.Add(part.Group.Repeating
+                    ? List(SchemaData.Items(schema, part.Group, r.Data), part, o)
+                    : new XElement(Name(part.Group.Key, "group"), Elements(r.Data[part.Group.Key] as JsonObject, part.Fields)));
             }
 
             root.Add(invoice);
@@ -373,6 +406,10 @@ public static class Exporter
 
         return stream.ToArray();
     }
+
+    private static XElement List(IEnumerable<JsonObject> items, Part part, ExportOptions o)
+        => new(Name(part.Group.Key, "group"), items.Select(it => new XElement(Name(o.XmlItem, "Item"), Elements(it, part.Fields),
+            part.Inner.Select(inner => List((it[inner.Group.Key] as JsonArray ?? []).OfType<JsonObject>(), inner, o)))));
 
     private static IEnumerable<XElement> Elements(JsonObject? source, List<SchemaField> fields)
         => fields.Select(f => FieldValues.AsText(source?[f.Key]) is { } v ? new XElement(Name(f.Key, "field"), XmlText.Clean(v)) : new XElement(Name(f.Key, "field")));

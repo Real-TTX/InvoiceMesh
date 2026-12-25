@@ -44,13 +44,6 @@ public sealed class DocumentListService(ImDbContext db, InvoiceService invoices)
         return written ? query.Where(i => files.Any(f => f.InvoiceId == i.Id)) : query.Where(i => i.XRechnungReady && !files.Any(f => f.InvoiceId == i.Id));
     }
 
-    /// <summary>The documents whose data are in an older version of the target schema than the active one.</summary>
-    public IQueryable<InvoiceDocument> OnOlderSchema(IQueryable<InvoiceDocument> query)
-    {
-        var active = db.TargetSchemaVersion.Where(v => v.State == VersionState.Active).Select(v => v.Id);
-        return query.Where(i => i.SchemaVersionId != null && !active.Contains(i.SchemaVersionId.Value));
-    }
-
     public async Task<IReadOnlyList<string>> FormatsAsync(CancellationToken ct = default)
         => await db.Invoice.Where(i => i.FormatCode != "").Select(i => i.FormatCode).Distinct().OrderBy(c => c).ToListAsync(ct);
 

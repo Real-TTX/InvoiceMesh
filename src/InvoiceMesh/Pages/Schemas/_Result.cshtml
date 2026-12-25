@@ -1,0 +1,43 @@
+@model InvoiceMesh.Pages.Schemas.ResultView
+@using InvoiceMesh.Core.Mapping
+@* What the rule makes of a real document; drawn again with every change of the form. *@
+<section class="mat-card im-result" aria-labelledby="result-title">
+    <div class="mat-card__head">@Ui.Icon("eye")<h2 class="mat-card__title" id="result-title">Ergebnis</h2></div>
+    <div class="mat-card__body im-stack">
+        <div id="live-result" data-live-area="result" aria-live="polite" class="im-stack">
+            @if (Model.Document is null)
+            {
+                <p class="mat-muted">Sobald ein Beleg da ist, siehst du hier seinen Wert.</p>
+            }
+            else if (Model.Rows.Count == 0)
+            {
+                <p class="im-value-missing">Kein Eintrag in diesem Beleg</p>
+            }
+            else if (Model.Rows is [{ Item: null } only])
+            {
+                <p class="im-result__value @(only.Text is null ? "im-value-missing" : "")">@(only.Text ?? "leer")</p>
+            }
+            else
+            {
+                <dl class="mat-kv im-result__items">
+                    @foreach (var row in Model.Rows)
+                    {
+                        <dt>@row.Item</dt><dd class="im-break @(row.Text is null ? "im-value-missing" : "")">@(row.Text ?? "leer")</dd>
+                    }
+                </dl>
+                @if (Model.More > 0) { <p class="mat-muted">und @Model.More weitere</p> }
+            }
+            @foreach (var problem in Model.Rows.Where(r => r.Message is not null).DistinctBy(r => r.Message).Take(2))
+            {
+                var bad = problem.Status == FieldStatus.Invalid;
+                <div class="mat-alert mat-alert--@(bad ? "danger" : "warning")">@Ui.Icon(bad ? "x-circle" : "alert")<div class="mat-alert__body">@problem.Message</div></div>
+            }
+        </div>
+        @if (Model.Samples.Count > 0)
+        {
+            <div data-live-step="beispiel">
+                <mat-field name="beispiel" label="Beispiel" kind="picker" options="@Model.Samples" value="@Model.SampleId" />
+            </div>
+        }
+    </div>
+</section>

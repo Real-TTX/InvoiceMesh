@@ -1,12 +1,14 @@
 @page
 @model InvoiceMesh.Pages.Mappings.IndexModel
-
 <div class="mat-list">
     <partial name="_MatToolbar" model="Model.Toolbar" />
     <partial name="_Table" model="Model.Table" />
     <partial name="_MatPager" model="Model.Pager" />
     <div class="mat-actions">
-        <a class="mat-btn mat-btn--primary" href="/Mappings/Edit">@Ui.Icon("plus")<span>Neues Mapping</span></a>
+        @if (Model.SchemaId is { } schema)
+        {
+            <a class="mat-btn mat-btn--primary" href="/Mappings/Variant?schema=@schema">@Ui.Icon("plus")<span>Eigene Quellen anlegen</span></a>
+        }
+        <a class="mat-btn mat-btn--secondary" href="/Schemas">@Ui.Icon("back")<span>Zurück</span></a>
     </div>
 </div>
-<p class="mat-hint">Passen mehrere Mappings zu einem Beleg, gilt das genaueste (Syntax, Standard, Profil, Version), dann die höhere Priorität. Ein Mapping ohne Einschränkung gilt für alle Formate.</p>

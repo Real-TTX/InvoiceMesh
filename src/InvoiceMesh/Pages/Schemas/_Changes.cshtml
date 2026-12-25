@@ -1,0 +1,12 @@
+@model IReadOnlyList<InvoiceMesh.Core.Mapping.DefinitionChange>
+@using InvoiceMesh.Core.Mapping
+@* What changed, one sentence each; more than a few fold away. *@
+@functions {
+    private static string Icon(ChangeKind kind) => kind switch { ChangeKind.Added => "plus", ChangeKind.Removed => "trash", ChangeKind.Moved => "list", _ => "edit" };
+}
+<ul class="mat-itemlist mat-itemlist--compact im-changes">
+    @foreach (var c in Model)
+    {
+        <li class="mat-item"><span class="mat-item__main"><span class="mat-item__lead @(c.Kind == ChangeKind.Removed ? "im-danger" : "")">@Ui.Icon(Icon(c.Kind))</span><span class="mat-item__body im-break">@c.Text</span></span></li>
+    }
+</ul>

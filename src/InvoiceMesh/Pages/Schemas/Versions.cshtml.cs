@@ -1,44 +1,35 @@
-using InvoiceMesh.Data;
-using InvoiceMesh.Data.Entities;
+using System.Globalization;
 using InvoiceMesh.Services;
+using InvoiceMesh.UiKit;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Schemas;
 
-/// <summary>The versions of a schema, newest first: state, who put it in force and when, the note, what changed against the version before, and how many documents use it.</summary>
-public sealed class VersionsModel(ImDbContext db) : PageModelBase
+/// <summary>Every state of the fields that was in force, the newest first. Each can be opened and brought back.</summary>
+public sealed class VersionsModel(DefinitionEditor editor, DefinitionPreview preview) : SchemaPage(editor, preview)
 {
-    public sealed record Row(TargetSchemaVersion Version, List<string> Changes, int Documents);
+    public TableModel Table { get; private set; } = null!;
 
-    [BindProperty(SupportsGet = true)]
-    public long Id { get; set; }
-
-    public TargetSchema Schema { get; private set; } = null!;
-
-    public List<Row> Rows { get; private set; } = [];
+    protected override string TabKey => "versions";
 
     public async Task<IActionResult> OnGetAsync()
     {
-        var schema = await db.TargetSchema.AsNoTracking().FirstOrDefaultAsync(s => s.Id == Id);
-        if (schema is null)
+        if (!await LoadAsync())
         {
             return NotFound();
         }
 
-        Schema = schema;
-        Head("Versionen", $"Schema „{schema.Name}“: jede aktivierte Version bleibt erhalten, damit jede Normalisierung nachvollziehbar bleibt.", ("Zielschemas", "/Schemas"), (schema.Name, $"/Schemas/Edit?id={Id}"), ("Versionen", null));
-        ViewData["ActiveHref"] = "/Schemas";
-        var versions = await db.TargetSchemaVersion.AsNoTracking().Where(v => v.TargetSchemaId == Id).OrderBy(v => v.Number).ToListAsync();
-        var ids = versions.Select(v => v.Id).ToList();
-        var usage = await db.Invoice.Where(i => i.SchemaVersionId != null && ids.Contains(i.SchemaVersionId.Value)).GroupBy(i => i.SchemaVersionId!.Value).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count);
-        for (var i = 0; i < versions.Count; i++)
-        {
-            var changes = i == 0 ? ["Erste Version."] : DefinitionService.Diff(DefinitionService.Definition(versions[i - 1]), DefinitionService.Definition(versions[i]));
-            Rows.Add(new Row(versions[i], changes.Count == 0 ? ["Keine Änderung der Felder."] : changes, usage.GetValueOrDefault(versions[i].Id)));
-        }
-
-        Rows.Reverse();
+        var states = await Editor.StatesAsync(Id, Aborted);
+        Table = TableModel.Of("versions", "Versionen", states,
+        [
+            (new TableColumn("Seit"), s => Ui.NameWithSub(Fmt.Moment(s.Date), $"/Schemas/Version?id={Id}&stand={s.Date.Ticks.ToString(CultureInfo.InvariantCulture)}", s.Note)),
+            (new TableColumn("Was sich änderte"), s => Ui.Text(Summary(s))),
+            (new TableColumn("Von", HideOnPhone: true), s => s.By is null ? Ui.None() : Ui.Text(s.By)),
+            (new TableColumn("Stand"), s => s.IsCurrent ? Ui.Pill("Aktiv", "ok", "check") : Ui.None()),
+        ]) with { EmptyTitle = "Noch keine Version", EmptyText = "Eine Version entsteht, wenn du die Felder aktivierst.", EmptyIcon = "history" };
         return Page();
     }
+
+    private static string Summary(DefinitionState state)
+        => state.Changes.Count == 0 ? "Erste Version" : state.Changes[0].Text + (state.Changes.Count == 1 ? "" : $" Und {Ui.Plural(state.Changes.Count - 1, "weitere Änderung", "weitere Änderungen")}.");
 }

@@ -37,6 +37,12 @@ public sealed class DataModel(InvoiceService invoices, DefinitionService definit
     [BindProperty(SupportsGet = true, Name = "leer")]
     public bool ShowEmpty { get; set; }
 
+    /// <summary>The number of an earlier state of the data to look at; without one the page shows what is current.</summary>
+    [BindProperty(SupportsGet = true, Name = "stand")]
+    public int? State { get; set; }
+
+    public IReadOnlyList<EarlierState> EarlierStates { get; private set; } = [];
+
     public FieldOutcome? Open { get; private set; }
 
     public SchemaField? OpenDefinition { get; private set; }
@@ -60,11 +66,12 @@ public sealed class DataModel(InvoiceService invoices, DefinitionService definit
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (!await LoadAsync())
+        if (!await LoadAsync(State))
         {
             return NotFound();
         }
 
+        EarlierStates = await Invoices.EarlierStatesAsync(Doc, HttpContext.RequestAborted);
         var corrections = Ctx.ActiveCorrections(CorrectionScope.Source).ToDictionary(c => c.Key, StringComparer.OrdinalIgnoreCase);
         TermRow Row(string key, string label) => new(key, label, Ctx.Extracted.Lookup(key), Ctx.Corrected.Lookup(key), corrections.GetValueOrDefault(key));
 
@@ -116,7 +123,7 @@ public sealed class DataModel(InvoiceService invoices, DefinitionService definit
         static bool IsShown(FieldOutcome f) => f.Value is not null || f.Required || f.Status is FieldStatus.Invalid or FieldStatus.Conflict;
         EmptyCount = report.Fields.Count(f => !IsShown(f));
         Parts = [.. report.Fields.GroupBy(f => (Group: f.Target.Split('.')[0], f.Item)).Select(g => new SchemaPart(g.Key.Group, g.First().GroupLabel, g.Key.Item, [.. g.Where(f => ShowEmpty || IsShown(f))])).Where(p => p.Fields.Count > 0)];
-        Open = OpenField is null ? null : report.Fields.FirstOrDefault(f => string.Equals(f.Address, OpenField, StringComparison.OrdinalIgnoreCase));
+        Open = OpenField is null || Ctx.IsOldRevision ? null : report.Fields.FirstOrDefault(f => string.Equals(f.Address, OpenField, StringComparison.OrdinalIgnoreCase));
         if (Open is not null)
         {
             OpenDefinition = Ctx.Schema?.Find(Open.Target)?.Field;

@@ -1,202 +1,323 @@
 using System.ComponentModel.DataAnnotations;
+using InvoiceMesh.Core.Mapping;
 using InvoiceMesh.Core.Schemas;
-using InvoiceMesh.Data;
-using InvoiceMesh.Data.Entities;
+using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Services;
 using InvoiceMesh.UiKit;
+using MatUi.Razor;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Schemas;
 
 /// <summary>
-/// A field of a schema (new or existing), always in the draft. Renaming the key renames the rules that fill it in the drafts of the mappings of this schema,
-/// so that a rename does not silently cut a field off its sources.
+/// One field: what it is called, what kind of value it holds and where the value comes from. A schema and its mapping are one thing for the person who makes them, so both are changed here
+/// in one step.
 /// </summary>
-public sealed class FieldModel(ImDbContext db, DefinitionService definitions, NavCounts counts) : PageModelBase
+public sealed class FieldModel(DefinitionEditor editor, DefinitionPreview preview, NavCounts counts) : RulePage(editor, preview)
 {
     public sealed class InputModel
     {
-        [Required(ErrorMessage = "Bitte gib eine Bezeichnung ein."), StringLength(200)]
-        public string Label { get; set; } = "";
+        [StringLength(120, ErrorMessage = "Der Name ist zu lang.")]
+        public string? Label { get; set; }
 
-        [Required(ErrorMessage = "Bitte gib einen Schlüssel ein."), RegularExpression("^[A-Za-z][A-Za-z0-9_]{0,63}$", ErrorMessage = "Buchstaben, Ziffern und Unterstrich; zuerst ein Buchstabe.")]
-        public string Key { get; set; } = "";
-
-        public FieldType Type { get; set; } = FieldType.Text;
+        public FieldType Type { get; set; }
 
         public bool Required { get; set; }
 
-        [StringLength(500)]
-        public string? DefaultValue { get; set; }
+        /// <summary>The key of the group; another one moves the field.</summary>
+        public string? Group { get; set; }
 
-        [StringLength(2000)]
+        [StringLength(64)]
+        public string? Key { get; set; }
+
+        [StringLength(500)]
         public string? Description { get; set; }
 
-        [StringLength(4000)]
+        /// <summary>One per line.</summary>
+        [StringLength(8000)]
         public string? AllowedValues { get; set; }
     }
-
-    [BindProperty(SupportsGet = true)]
-    public long Id { get; set; }
-
-    [BindProperty(SupportsGet = true)]
-    public string Group { get; set; } = "";
-
-    [BindProperty(SupportsGet = true)]
-    public string? Field { get; set; }
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    public TargetSchema Schema { get; private set; } = null!;
+    /// <summary>A source chosen on another page ("Als Feld übernehmen").</summary>
+    [BindProperty(SupportsGet = true, Name = "quelle")]
+    public string? Source { get; set; }
 
-    public SchemaGroup GroupDef { get; private set; } = null!;
+    /// <summary>The list that source stands in ("bg:BG-25"): the field goes into the group filled from it.</summary>
+    [BindProperty(SupportsGet = true, Name = "liste")]
+    public string? SourceList { get; set; }
+
+    public SchemaGroup? Group { get; private set; }
+
+    public SchemaField? Field { get; private set; }
 
     public bool IsNew => Field is null;
 
-    public List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> Types => Controls.Options.Of<FieldType>(FieldValues.TypeLabel);
+    /// <summary>The groups the field can stand in; empty when there is nothing to choose.</summary>
+    public IReadOnlyList<Choice> Groups { get; private set; } = [];
 
-    private async Task<(TargetSchemaVersion Version, SchemaDefinition Def)?> LoadAsync(bool forChange)
+    /// <summary>The rules with a condition, in words.</summary>
+    public IReadOnlyList<string> Cases { get; private set; } = [];
+
+    /// <summary>Whether the mapping for some formats has other sources here than the one for every format.</summary>
+    public bool DiffersFromStandard { get; private set; }
+
+    /// <summary>Whether something beyond the plain source is set, so that this part of the page is open.</summary>
+    public bool HasMore => Rule.Steps.Count > 0 || !string.IsNullOrEmpty(Rule.Fixed) || Rule.ReportDifferences;
+
+    private string Target => SchemaDefinition.Target(Group!.Key, Field!.Key);
+
+    private async Task<IActionResult?> PrepareAsync()
     {
-        var schema = await db.TargetSchema.AsNoTracking().FirstOrDefaultAsync(s => s.Id == Id);
-        if (schema is null)
+        if (!await LoadAsync("Feld"))
         {
-            return null;
+            return NotFound();
         }
 
-        Schema = schema;
-        var version = forChange ? await definitions.EnsureSchemaDraftAsync(Id) : await definitions.SchemaDraftAsync(Id) ?? await definitions.ActiveSchemaVersionAsync(Id);
-        if (version is null)
+        // The group chosen in the form wins over the one in the address: a new field may be put somewhere else.
+        var known = FieldKey is null && GroupKey is null && Source is not null ? KnownFields.Find(Plain(Source)) : null;
+        Group = Work.Definition.Group(GroupKey ?? "") ?? (known is { } k ? KnownFields.GroupIn(Work.Definition, Work.Mapping.Definition, k.Group) : null)
+                ?? (SourceList is null ? null : Work.Definition.Groups.FirstOrDefault(g => string.Equals(Work.Mapping.Definition.CollectionOf(g.Key), SourceList, StringComparison.OrdinalIgnoreCase)));
+        if (Group is null && FieldKey is null && known is { Group.List: not null })
         {
-            return null;
+            // Its list is not there yet either: the page for many fields adds both.
+            return Redirect($"/Schemas/Add?id={Id}&quelle={Uri.EscapeDataString(Source!)}");
         }
 
-        var def = DefinitionService.Definition(version);
-        if (def.Group(Group) is not { } group)
+        if (FieldKey is null)
         {
-            return null;
+            Group = Work.Definition.Group(Input.Group ?? "") ?? Group ?? Work.Definition.Groups.FirstOrDefault(g => !g.Repeating) ?? Work.Definition.Groups.FirstOrDefault();
+            if (Group is null)
+            {
+                return Redirect($"/Schemas/Add?id={Id}");
+            }
+
+            if (Work.IsVariant)
+            {
+                return Redirect($"/Schemas/Field?id={Id}&group={Group.Key}");
+            }
+        }
+        else if (Group is null || (Field = Group.Fields.FirstOrDefault(f => string.Equals(f.Key, FieldKey, StringComparison.OrdinalIgnoreCase))) is null)
+        {
+            return NotFound();
         }
 
-        GroupDef = group;
-        var title = IsNew ? "Neues Feld" : group.Fields.FirstOrDefault(f => f.Key == Field)?.Label ?? Field!;
-        Head(title, $"Gruppe „{group.Label}“ im Schema „{schema.Name}“. Die Änderung landet im Entwurf.", ("Zielschemas", "/Schemas"), (schema.Name, $"/Schemas/Edit?id={Id}"), (title, null));
+        Head(Field?.Label ?? "Neues Feld", Work.IsVariant ? $"Quelle für „{Work.Mapping.Set.Name}“" : null, ("Meine Felder", "/Schemas"), (Work.Schema.Name, EditUrl), (Field?.Label ?? "Neues Feld", null));
         ViewData["ActiveHref"] = "/Schemas";
-        return (version, def);
+        Groups = [.. Work.Definition.Groups.Where(g => Field is null || (!g.Repeating && !Group.Repeating)).Select(g => new Choice(g.Key, g.Label))];
+        Cases = Field is null ? [] : [.. Work.Mapping.Definition.RulesFor(Target).Where(r => r.Condition is not null).Select(RuleText.Of)];
+        DiffersFromStandard = Work.IsVariant && RuleText.Of(Work.Mapping.Definition.RulesFor(Target)) != RuleText.Of(Work.Mappings[0].Definition.RulesFor(Target));
+        await LoadSampleAsync();
+        LoadOptions(Group);
+        return null;
     }
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (await LoadAsync(false) is null)
+        if (await PrepareAsync() is { } stop)
         {
-            return NotFound();
+            return stop;
         }
 
-        if (!IsNew)
+        if (Field is not null)
         {
-            var f = GroupDef.Fields.FirstOrDefault(x => x.Key == Field);
-            if (f is null)
+            Input = new InputModel
             {
-                return NotFound();
+                Label = Field.Label, Type = Field.Type, Required = Field.Required, Group = Group!.Key, Key = Field.Key, Description = Field.Description, AllowedValues = string.Join('\n', Field.AllowedValues),
+            };
+            Rule = RuleInput.Of(Work.Mapping.Definition.RulesFor(Target).FirstOrDefault(r => r.Condition is null), Field.DefaultValue);
+        }
+        else
+        {
+            Input.Group = Group!.Key;
+            if (Source is { Length: > 0 })
+            {
+                Rule.NewSource = InGroup(Source);
+                Rule.Apply(null);
+                NameAfterSource();
             }
-
-            Input = new InputModel { Label = f.Label, Key = f.Key, Type = f.Type, Required = f.Required, DefaultValue = f.DefaultValue, Description = f.Description, AllowedValues = string.Join("\n", f.AllowedValues) };
         }
 
+        ShowForm();
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    /// <summary>Stores the field, or, with a step of the form, only draws the page again.</summary>
+    public async Task<IActionResult> OnPostAsync(string? schritt, bool next)
     {
+        if (await PrepareAsync() is { } stop)
+        {
+            return stop;
+        }
+
+        if (schritt is not null)
+        {
+            Rule.Apply(schritt);
+            NameAfterSource();
+            ModelState.Clear();
+            ShowForm();
+            return Page();
+        }
+
+        Rule.Apply(null);
+        Rule.Check(ModelState);
+        if (!Work.IsVariant)
+        {
+            // The sources for one format have no name of their own: that is why the attribute does not ask for it.
+            if (string.IsNullOrWhiteSpace(Input.Label))
+            {
+                ModelState.AddModelError("Input.Label", "Bitte gib dem Feld einen Namen.");
+            }
+
+            if (Taken(Input.Key) is { } problem)
+            {
+                ModelState.AddModelError("Input.Key", problem);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(Rule.Fixed) && !FieldValues.TryConvert(new SchemaField { Label = Input.Label ?? "", Type = Work.IsVariant ? Field!.Type : Input.Type, AllowedValues = Allowed() }, Rule.Fixed, out _, out var message))
+        {
+            ModelState.AddModelError("Rule.Fixed", message!);
+        }
+
         if (!ModelState.IsValid)
         {
-            return await LoadAsync(false) is null ? NotFound() : Page();
-        }
-
-        var loaded = await LoadAsync(true);
-        if (loaded is not { } l)
-        {
-            return NotFound();
-        }
-
-        var group = l.Def.Group(Group)!;
-        var existing = IsNew ? null : group.Fields.FirstOrDefault(x => x.Key == Field);
-        if (!IsNew && existing is null)
-        {
-            return NotFound();
-        }
-
-        if (group.Fields.Any(x => x != existing && string.Equals(x.Key, Input.Key, StringComparison.OrdinalIgnoreCase)))
-        {
-            ModelState.AddModelError("Input.Key", "Diesen Schlüssel gibt es in der Gruppe schon.");
+            ShowForm();
             return Page();
         }
 
-        var field = existing ?? new SchemaField();
-        var oldKey = field.Key;
-        field.Label = Input.Label.Trim();
-        field.Key = Input.Key.Trim();
-        field.Type = Input.Type;
-        field.Required = Input.Required;
-        field.DefaultValue = string.IsNullOrWhiteSpace(Input.DefaultValue) ? null : Input.DefaultValue.Trim();
-        field.Description = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim();
-        field.AllowedValues = Input.Type == FieldType.Code ? [.. (Input.AllowedValues ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)] : [];
-        if (field.DefaultValue is { } dv && !FieldValues.TryConvert(field, dv, out _, out var message))
+        var target = "";
+        if (await TryAsync(() => Editor.EditAsync(Id, For, edit => target = Write(edit), Aborted)) is { } error)
         {
-            ModelState.AddModelError("Input.DefaultValue", message ?? "Der Standardwert passt nicht zum Typ.");
+            ModelState.AddModelError(string.Empty, error);
+            ShowForm();
             return Page();
-        }
-
-        if (existing is null)
-        {
-            group.Fields.Add(field);
-        }
-
-        await definitions.SaveSchemaDraftAsync(l.Version, l.Def);
-        var renamed = 0;
-        if (existing is not null && oldKey != field.Key)
-        {
-            renamed = await RenameInMappingsAsync($"{Group}.{oldKey}", $"{Group}.{field.Key}");
         }
 
         counts.Invalidate();
-        Flash((IsNew ? "Feld angelegt (im Entwurf)." : "Feld gespeichert (im Entwurf).") + (renamed > 0 ? $" {renamed} Mapping-Regel(n) wurden im Entwurf ihres Mappings mit umbenannt." : ""));
-        return Redirect($"/Schemas/Edit?id={Id}#group-{Group}");
-    }
-
-    private async Task<int> RenameInMappingsAsync(string from, string to)
-    {
-        var count = 0;
-        foreach (var set in await db.MappingSet.Where(m => m.TargetSchemaId == Id).ToListAsync())
-        {
-            var draft = await definitions.EnsureMappingDraftAsync(set.Id);
-            var def = DefinitionService.Definition(draft);
-            var hits = def.Rules.Where(r => string.Equals(r.Target, from, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (hits.Count == 0)
-            {
-                continue;
-            }
-
-            hits.ForEach(r => r.Target = to);
-            count += hits.Count;
-            await definitions.SaveMappingDraftAsync(draft, def);
-        }
-
-        return count;
+        Flash($"„{(Work.IsVariant ? Field!.Label : Input.Label)}“ ist gespeichert.");
+        var parts = target.Split('.');
+        return Redirect(next ? $"/Schemas/Field?id={Id}&group={parts[0]}" : $"{EditUrl}#f-{parts[0]}-{parts[1]}");
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        var loaded = await LoadAsync(true);
-        if (loaded is not { } l || Field is null)
+        if (await PrepareAsync() is { } stop)
         {
-            return NotFound();
+            return stop;
         }
 
-        l.Def.Group(Group)!.Fields.RemoveAll(f => f.Key == Field);
-        await definitions.SaveSchemaDraftAsync(l.Version, l.Def);
+        if (await TryAsync(() => Editor.EditAsync(Id, null, edit => edit.Schema.Group(Group!.Key)?.Fields.RemoveAll(f => f.Key == Field!.Key), Aborted)) is { } error)
+        {
+            FlashError(error);
+        }
+        else
+        {
+            Flash($"„{Field!.Label}“ ist gelöscht.");
+        }
+
         counts.Invalidate();
-        Flash("Feld entfernt (im Entwurf). Regeln, die es füllen, werden im Mapping als „Feld unbekannt“ gemeldet, bis du sie entfernst.");
-        return Redirect($"/Schemas/Edit?id={Id}#group-{Group}");
+        return Redirect($"{EditUrl}#g-{Group!.Key}");
     }
+
+    /// <summary>Takes the source of the mapping for every format again.</summary>
+    public async Task<IActionResult> OnPostResetAsync()
+    {
+        if (await PrepareAsync() is { } stop)
+        {
+            return stop;
+        }
+
+        var target = Target;
+        if (await TryAsync(() => Editor.EditAsync(Id, For, edit => edit.Mapping.SetRules(target, [.. Work.Mappings[0].Definition.Clone().RulesFor(target)]), Aborted)) is { } error)
+        {
+            FlashError(error);
+        }
+
+        counts.Invalidate();
+        return Redirect($"{EditUrl}#f-{Group!.Key}-{Field!.Key}");
+    }
+
+    private void ShowForm()
+    {
+        var edit = new SchemaEdit(Work.Definition.Clone(), Work.Mapping.Definition.Clone());
+        var target = Write(edit);
+        Show(target, Work.IsVariant ? Field!.Type : Input.Type, edit);
+    }
+
+    /// <summary>Writes the form into the definitions and says under which address the field stands then. The preview and the saving do the same.</summary>
+    private string Write(SchemaEdit edit)
+    {
+        var group = edit.Schema.Group(Group!.Key) ?? throw new DefinitionException("Diese Gruppe gibt es nicht mehr.");
+        SchemaField field;
+        if (IsNew)
+        {
+            field = new SchemaField { Key = SchemaDefinition.IsValidKey(Input.Key) ? Input.Key! : KeyNames.From(Input.Label, TakenIn(edit.Schema, group)) };
+            group.Fields.Add(field);
+        }
+        else
+        {
+            field = group.Fields.FirstOrDefault(f => f.Key == Field!.Key) ?? throw new DefinitionException("Dieses Feld gibt es nicht mehr.");
+        }
+
+        if (!Work.IsVariant)
+        {
+            field.Label = string.IsNullOrWhiteSpace(Input.Label) ? "Neues Feld" : Input.Label.Trim();
+            (field.Type, field.Required, field.Description) = (Input.Type, Input.Required, string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description.Trim());
+            field.AllowedValues = Allowed();
+            field.DefaultValue = string.IsNullOrEmpty(Rule.Fixed) ? null : Rule.Fixed.Trim();
+            if (!IsNew && SchemaDefinition.IsValidKey(Input.Key) && Input.Key != field.Key)
+            {
+                edit.RenameField(group, field, Input.Key!);
+            }
+
+            if (!IsNew && Input.Group is { Length: > 0 } wanted && edit.Schema.Group(wanted) is { Repeating: false } other && other != group && !group.Repeating)
+            {
+                edit.MoveField(group, field, other);
+                group = other;
+            }
+        }
+
+        var target = SchemaDefinition.Target(group.Key, field.Key);
+        var before = edit.Mapping.RulesFor(target).ToList();
+        var rule = Rule.ToRule(target, before.FirstOrDefault(r => r.Condition is null));
+        if (Work.IsVariant && !string.IsNullOrEmpty(Rule.Fixed) && Rule.Fixed != field.DefaultValue)
+        {
+            rule.DefaultValue = Rule.Fixed.Trim();
+        }
+
+        // Without a source there is no rule: the field then has its fixed value, or none.
+        edit.Mapping.SetRules(target, [.. before.Where(r => r.Condition is not null), .. rule.Sources.Count == 0 && rule.DefaultValue is null ? Array.Empty<MappingRule>() : [rule]]);
+        return target;
+    }
+
+    private IEnumerable<string> TakenIn(SchemaDefinition schema, SchemaGroup group) => group.Fields.Where(f => IsNew || f.Key != Field!.Key).Select(f => f.Key).Concat(schema.ChildrenOf(group).Select(c => c.Key));
+
+    private string? Taken(string? key)
+        => string.IsNullOrWhiteSpace(key) ? null
+            : !SchemaDefinition.IsValidKey(key) ? "Nur Buchstaben, Ziffern und Unterstrich, zuerst ein Buchstabe."
+            : TakenIn(Work.Definition, Work.Definition.Group(IsNew ? Group!.Key : Input.Group ?? "") ?? Group!).Contains(key, StringComparer.OrdinalIgnoreCase) ? "Diesen Namen hat schon ein anderes Feld der Gruppe." : null;
+
+    private List<string> Allowed() => [.. (Input.AllowedValues ?? "").ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>A new field without a name takes the name and the type of its source: most of the time that is what is wanted.</summary>
+    private void NameAfterSource()
+    {
+        if (!IsNew || !string.IsNullOrWhiteSpace(Input.Label) || Rule.Sources.Count == 0)
+        {
+            return;
+        }
+
+        var known = KnownFields.Find(Plain(Rule.Sources[0]));
+        Input.Label = known?.Field.Field.Label ?? SourceName.Of(Rule.Sources[0]).Split(" › ")[^1];
+        Input.Type = known?.Field.Field.Type ?? KnownFields.TypeOf(SourceName.TypeOf(Rule.Sources[0]));
+    }
+
+    private static string Plain(string source) => source.StartsWith("head:", StringComparison.OrdinalIgnoreCase) ? "bt:" + source[5..] : source;
+
+    // A value of the document has another reference inside a list, where "bt:" means the item.
+    private string InGroup(string source)
+        => Group!.Repeating && SourceName.Split(source) is { Kind: "bt" } term && SemanticCatalog.Field(term.Name) is { Group: null } ? "head:" + term.Name : source;
 }

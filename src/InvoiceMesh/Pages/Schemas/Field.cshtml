@@ -1,25 +1,109 @@
 @page
 @model InvoiceMesh.Pages.Schemas.FieldModel
+@{
+    var work = Model.Work;
+    var isVariant = work.IsVariant;
+    ViewData["Width"] = "wide";
+}
 
-<form class="mat-form" method="post" asp-route-id="@Model.Id" asp-route-group="@Model.Group" asp-route-field="@Model.Field" novalidate>
-    <im-summary />
-    <im-card title="Feld" icon="type">
-        <div class="mat-form__grid">
-            <im-input for="Input.Label" label="Bezeichnung" required="true" autocomplete="off" hint="So heißt das Feld auf den Seiten und als Spaltenkopf (wenn der Export Bezeichnungen nutzt)." />
-            <im-input for="Input.Key" label="Schlüssel" required="true" autocomplete="off" hint="Der technische Name in JSON, CSV und XML. Eine Umbenennung wird in den Mappings mitgezogen." />
-            <im-select for="Input.Type" label="Datentyp" items="Model.Types" />
-            <im-input for="Input.DefaultValue" label="Standardwert" autocomplete="off" hint="Gilt, wenn keine Quelle einen Wert hat; er wird als Standardwert gekennzeichnet, nie als gefunden." />
-            <im-textarea for="Input.AllowedValues" label="Erlaubte Werte (einer je Zeile)" rows="4" show-if="Input.Type" show-value="Code" hint="Leer: jeder Code ist erlaubt." />
-            <im-textarea for="Input.Description" label="Beschreibung" rows="2" full="true" />
-            <im-switch for="Input.Required" label="Pflichtfeld: ohne Wert ist der Beleg ungültig" />
-        </div>
-    </im-card>
-    @if (Model.IsNew)
-    {
-        <im-buttons back-href="@($"/Schemas/Edit?id={Model.Id}")" />
-    }
-    else
-    {
-        <im-buttons back-href="@($"/Schemas/Edit?id={Model.Id}")" delete-url="@Url.Page("/Schemas/Field", "Delete", new { id = Model.Id, group = Model.Group, field = Model.Field })" delete-confirm="Dieses Feld aus dem Entwurf entfernen?" />
-    }
+<form method="post" class="im-live" data-live data-validate novalidate>
+    <div class="im-live__main im-stack">
+        <im-summary />
+        @if (!isVariant)
+        {
+            <section class="mat-card" aria-label="Feld">
+                <div class="mat-card__body" id="live-field" data-live-area>
+                    <div class="mat-form__grid">
+                        <mat-field name="Input.Label" label="Name" value="@Model.Input.Label" required maxlength="120" autocomplete="off" msg-required="Bitte gib dem Feld einen Namen." autofocus="@(Model.IsNew && Model.Rule.Sources.Count == 0)" />
+                        <mat-field name="Input.Type" label="Art" kind="picker" options="@SchemaUi.Types" value="@Model.Input.Type" />
+                        @if (Model.Groups.Count > 1)
+                        {
+                            <div data-live-step="@(Model.IsNew ? "gruppe" : null)">
+                                <mat-field name="Input.Group" label="Gruppe" kind="picker" options="@Model.Groups" value="@Model.Input.Group" />
+                            </div>
+                        }
+                        <mat-field name="Input.Required" label="Muss immer einen Wert haben" kind="switch" value="@Model.Input.Required" />
+                    </div>
+                </div>
+            </section>
+        }
+
+        <section class="mat-card" aria-labelledby="source-title">
+            <div class="mat-card__head"><h2 class="mat-card__title" id="source-title">Woher kommt der Wert?</h2></div>
+            <div class="mat-card__body im-stack" id="live-rule" data-live-area>
+                <partial name="_Rule" model="Model.View" />
+                <details class="im-more" open="@Model.HasMore" id="more-value">
+                    <summary>Wert ändern oder ergänzen</summary>
+                    <div class="im-stack im-more__body">
+                        <partial name="_Steps" model="Model.View" />
+                        <mat-field name="Rule.Fixed" label="Wenn leer, dann dieser Wert" value="@Model.Rule.Fixed" maxlength="500" autocomplete="off" />
+                        @if (Model.Rule.Sources.Count > 1 && Model.Rule.Combine == Core.Mapping.CombineMode.First)
+                        {
+                            <mat-field name="Rule.ReportDifferences" label="Melden, wenn die Quellen sich widersprechen" kind="switch" value="@Model.Rule.ReportDifferences" />
+                        }
+                        else
+                        {
+                            <input type="hidden" name="Rule.ReportDifferences" value="@(Model.Rule.ReportDifferences ? "true" : "false")" />
+                        }
+                    </div>
+                </details>
+                @if (!Model.IsNew)
+                {
+                    <details class="im-more" open="@(Model.Cases.Count > 0)" id="more-cases">
+                        <summary>Ausnahmen@(Model.Cases.Count > 0 ? $" ({Model.Cases.Count})" : "")</summary>
+                        <div class="im-stack im-more__body">
+                            @if (Model.Cases.Count > 0)
+                            {
+                                <ul class="mat-itemlist mat-itemlist--inset" aria-label="Ausnahmen">
+                                    @for (var i = 0; i < Model.Cases.Count; i++)
+                                    {
+                                        <li class="mat-item"><a class="mat-item__main" href="/Schemas/Case?id=@Model.Id&amp;group=@Model.Group!.Key&amp;field=@Model.Field!.Key&amp;fall=@i@Model.ForQuery"><span class="mat-item__body"><span class="mat-item__title im-break">@Model.Cases[i]</span></span>@Ui.Icon("chevron-right")</a></li>
+                                    }
+                                </ul>
+                            }
+                            <div><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/Schemas/Case?id=@Model.Id&amp;group=@Model.Group!.Key&amp;field=@Model.Field!.Key@Model.ForQuery">@Ui.Icon("plus")<span>Andere Quelle für bestimmte Rechnungen</span></a></div>
+                        </div>
+                    </details>
+                }
+            </div>
+        </section>
+
+        @if (!isVariant)
+        {
+            <section class="mat-card" aria-label="Technische Angaben">
+                <div class="mat-card__body">
+                    <details class="im-more" id="more-technical">
+                        <summary>Technische Angaben</summary>
+                        <div class="mat-form__grid im-more__body">
+                            <mat-field name="Input.Key" label="Name in Dateien und Schnittstellen" value="@Model.Input.Key" maxlength="64" autocomplete="off" mono placeholder="@(Model.IsNew ? "Wird aus dem Namen gemacht" : null)" hint="@(Model.IsNew ? null : "Korrekturen und Exporte ziehen mit um.")" />
+                            <mat-field name="Input.Description" label="Beschreibung" value="@Model.Input.Description" maxlength="500" autocomplete="off" />
+                            <mat-field name="Input.AllowedValues" label="Nur diese Werte erlauben" hint="Einer je Zeile." kind="textarea" rows="3" value="@Model.Input.AllowedValues" show-if="Input.Type" show-value="Code,Text" full />
+                        </div>
+                    </details>
+                </div>
+            </section>
+        }
+    </div>
+
+    <aside class="im-live__side">
+        <partial name="_Result" model="Model.Result" />
+    </aside>
+
+    <div class="im-live__foot mat-btn-row">
+        <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("save")<span>Speichern</span></button>
+        @if (Model.IsNew)
+        {
+            <button type="submit" name="next" value="true" class="mat-btn mat-btn--secondary">@Ui.Icon("plus")<span>Speichern und nächstes</span></button>
+        }
+        <a class="mat-btn mat-btn--secondary" href="@Model.EditUrl#@(Model.IsNew ? $"g-{Model.Group!.Key}" : $"f-{Model.Group!.Key}-{Model.Field!.Key}")">@Ui.Icon("back")<span>Zurück</span></a>
+        @if (Model.DiffersFromStandard)
+        {
+            <button type="submit" asp-page-handler="Reset" asp-route-id="@Model.Id" asp-route-group="@Model.Group!.Key" asp-route-field="@Model.Field!.Key" asp-route-fuer="@Model.For" formnovalidate class="mat-btn mat-btn--ghost">@Ui.Icon("undo")<span>Wie bei allen Formaten</span></button>
+        }
+        @if (!Model.IsNew && !isVariant)
+        {
+            <span class="mat-btn-row__spacer"></span>
+            <button type="submit" asp-page-handler="Delete" asp-route-id="@Model.Id" asp-route-group="@Model.Group!.Key" asp-route-field="@Model.Field!.Key" formnovalidate class="mat-btn mat-btn--danger" data-confirm="Das Feld „@Model.Field!.Label“ löschen?" data-confirm-ok="Löschen" data-confirm-danger>@Ui.Icon("trash")<span>Löschen</span></button>
+        }
+    </div>
 </form>

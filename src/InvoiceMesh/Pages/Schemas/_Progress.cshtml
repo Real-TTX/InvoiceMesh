@@ -1,0 +1,9 @@
+@model InvoiceMesh.Services.DefinitionUpdates.Progress
+@* While documents are brought up to date: how far it is. mapping.js asks for it and says when it is done. *@
+@if (Model.IsRunning)
+{
+    <div class="mat-alert mat-alert--info im-progress" role="status" data-progress="/Schemas/Edit?handler=Progress">
+        @Ui.Icon("refresh")
+        <div class="mat-alert__body"><span data-progress-text>@(Model.Total == 0 ? "Die Belege werden angepasst." : $"{Model.Done + Model.Failed} von {Model.Total} Belegen angepasst.")</span></div>
+    </div>
+}

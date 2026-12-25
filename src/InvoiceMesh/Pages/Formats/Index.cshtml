@@ -1,51 +1,47 @@
 @page
 @model InvoiceMesh.Pages.Formats.IndexModel
+@{
+    var kinds = new (string Icon, string Name, string Text)[]
+    {
+        ("file-code", "XML", "XRechnung, Peppol und andere"),
+        ("file-text", "PDF mit Rechnungsdaten", "ZUGFeRD, Factur-X"),
+        ("file", "PDF", "Der Text wird gelesen"),
+        ("image", "Scan und Foto", Model.OcrAvailable ? "PDF, PNG, JPEG, TIFF" : "Hier nicht möglich: die Texterkennung fehlt"),
+    };
+}
 
-<div class="im-split im-split--half">
-    <section class="mat-card" aria-labelledby="kinds-title">
-        <div class="mat-card__head">@Ui.Icon("file")<h2 class="mat-card__title" id="kinds-title">Dateien</h2></div>
-        <div class="mat-card__body">
-            <dl class="mat-kv">
-                <dt>XML</dt><dd>UBL 2.x (Invoice, CreditNote), UN/CEFACT CII D16B, CII D13B (ZUGFeRD 1.0, als Rohdaten)</dd>
-                <dt>PDF mit Daten</dt><dd>ZUGFeRD, Factur-X, XRechnung als Anhang: die Daten kommen aus dem eingebetteten XML, PDF und XML bleiben beide erhalten</dd>
-                <dt>PDF</dt><dd>Die Textebene wird gelesen</dd>
-                <dt>Scan, PNG, JPEG, TIFF</dt><dd>Texterkennung: @(Model.OcrAvailable ? Model.OcrVersion : "auf diesem System nicht verfügbar")</dd>
-            </dl>
-        </div>
-    </section>
-    <section class="mat-card" aria-labelledby="how-title">
-        <div class="mat-card__head">@Ui.Icon("search")<h2 class="mat-card__title" id="how-title">So wird erkannt</h2></div>
-        <div class="mat-card__body">
-            <ol class="im-steps">
-                <li>Dateityp an den ersten Bytes (Signatur).</li>
-                <li>Syntax am Wurzelelement und seinem Namensraum.</li>
-                <li>Standard, Profil und Version an der Spezifikationskennung (BT-24) mit der Tabelle unten.</li>
-                <li>Bei PDFs: zuerst eingebettete Rechnungsdaten, dann die Textebene, dann Texterkennung.</li>
-            </ol>
-            @if (Model.IsAdmin)
-            {
-                <p class="mat-hint">Weitere nationale Formate und Versionen trägst du unter <a href="/Admin/Formats">Einstellungen &gt; Formate</a> ein, ohne Programmänderung.</p>
-            }
-        </div>
-    </section>
+<ul class="im-kinds" aria-label="Dateien">
+    @foreach (var (icon, name, text) in kinds)
+    {
+        <li class="mat-card"><div class="mat-card__body">@Ui.Icon(icon)<div><strong>@name</strong><span>@text</span></div></div></li>
+    }
+</ul>
+
+<div class="mat-list">
+    <partial name="_Table" model="Model.Table" />
+    @if (Model.IsAdmin)
+    {
+        <div class="mat-actions"><a class="mat-btn mat-btn--primary" href="/Admin/Formats/Edit">@Ui.Icon("plus")<span>Eigenes Format</span></a></div>
+    }
 </div>
 
-<div class="mat-table-wrap">
-    <table class="mat-table">
-        <caption class="mat-sr-only">Bekannte Spezifikationen</caption>
-        <thead><tr><th scope="col">Standard und Profil</th><th scope="col">Version</th><th scope="col" class="mat-hide-sm">Syntax</th><th scope="col" class="mat-hide-sm">Geprüft nach</th><th scope="col" class="mat-num">Belege</th></tr></thead>
-        <tbody>
-            @foreach (var s in Model.All)
-            {
-                <tr>
-                    <td data-label="Standard">@Ui.NameWithSub($"{s.Standard} · {s.Profile}{(s.IsBuiltIn ? "" : " (eigener Eintrag)")}", null, s.Identifier + (s.IsPrefix ? " …" : ""))@if (s.Note is not null) { <small class="im-sub mat-muted">@s.Note</small> }</td>
-                    <td data-label="Version">@s.Version</td>
-                    <td data-label="Syntax" class="mat-hide-sm">@InvoiceMesh.Pages.Formats.IndexModel.Syntaxes(s.Syntaxes)</td>
-                    <td data-label="Geprüft nach" class="mat-hide-sm">@InvoiceMesh.Pages.Formats.IndexModel.Rules(s.Rules)</td>
-                    <td data-label="Belege" class="mat-num">@(Model.Seen.GetValueOrDefault(s.Standard) is var n && n > 0 ? n.ToString() : "–")</td>
-                </tr>
-            }
-        </tbody>
-    </table>
-</div>
-<p class="mat-hint">Die Spalte „Belege“ zählt je Standard, nicht je Profil.</p>
+<details class="im-more">
+    <summary>Technische Angaben</summary>
+    <div class="mat-table-wrap im-more__body">
+        <table class="mat-table">
+            <caption class="mat-sr-only">Kennungen der Formate</caption>
+            <thead><tr><th scope="col">Format</th><th scope="col">Kennung in der Datei</th><th scope="col">Aufbau</th><th scope="col">Geprüft nach</th></tr></thead>
+            <tbody>
+                @foreach (var s in Model.All)
+                {
+                    <tr>
+                        <td data-label="Format">@Ui.NameWithSub($"{s.Standard} · {s.Profile} {s.Version}", null, s.Note)</td>
+                        <td data-label="Kennung"><span class="im-source">@s.Identifier@(s.IsPrefix ? " …" : "")</span></td>
+                        <td data-label="Aufbau">@InvoiceMesh.Pages.Formats.IndexModel.Syntaxes(s.Syntaxes)</td>
+                        <td data-label="Geprüft nach">@InvoiceMesh.Pages.Formats.IndexModel.Rules(s.Rules)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</details>

@@ -120,7 +120,7 @@ public class InvoiceDocument : AuditedEntity, ISoftDeletable
 
     public long? CurrentValidationId { get; set; }
 
-    /// <summary>The schema version of the current revision: compared with the active version to show "Schema veraltet".</summary>
+    /// <summary>The schema version of the current revision: OutdatedDocuments compares it with the version in force.</summary>
     public long? SchemaVersionId { get; set; }
 
     public long? MappingVersionId { get; set; }

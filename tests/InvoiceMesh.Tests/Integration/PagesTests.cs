@@ -62,16 +62,16 @@ public sealed class PagesTests : IClassFixture<AppFixture>
 
         string[] urls =
         [
-            "/", "/Invoices", "/Invoices?status=pruefen&sort=betrag&dir=desc", "/Invoices?status=fehler", "/Invoices?format=UBL", "/Invoices?xrechnung=ja", "/Invoices?schema=veraltet", "/Invoices/Upload",
+            "/", "/Invoices", "/Invoices?status=pruefen&sort=betrag&dir=desc", "/Invoices?status=fehler", "/Invoices?format=UBL", "/Invoices?xrechnung=ja", "/Invoices/Upload",
             $"/Invoices/Details?id={doc}", $"/Invoices/Original?id={doc}", $"/Invoices/Data?id={doc}", $"/Invoices/Data?id={doc}&q=Item", $"/Invoices/Validation?id={doc}", $"/Invoices/Validation?id={doc}&stufe=warnungen",
             $"/Invoices/Files?id={doc}", $"/Invoices/History?id={doc}", $"/Invoices/Item?id={doc}&group=BG-25&n=1", $"/Invoices/Share?id={doc}",
             $"/Invoices/Details?id={failed}", $"/Invoices/Original?id={failed}", $"/Invoices/Validation?id={failed}", $"/Invoices/Files?id={failed}",
-            "/Schemas", "/Schemas/Edit", $"/Schemas/Edit?id={schema}", $"/Schemas/Field?id={schema}&group=invoice&field=number", $"/Schemas/Field?id={schema}&group=invoice",
-            $"/Schemas/Group?id={schema}&group=lines", $"/Schemas/Group?id={schema}", $"/Schemas/Versions?id={schema}",
-            "/Mappings", "/Mappings/Edit", $"/Mappings/Edit?id={mapping}", $"/Mappings/Rule?id={mapping}&target=invoice.number", $"/Mappings/Rule?id={mapping}&target=lines.name",
-            $"/Mappings/Test?id={mapping}", $"/Mappings/Versions?id={mapping}",
+            "/Schemas", "/Schemas/New", $"/Schemas/Edit?id={schema}", $"/Schemas/Edit?id={schema}&fuer={mapping}", $"/Schemas/Edit?id={schema}&beispiel={doc}", $"/Schemas/Add?id={schema}",
+            $"/Schemas/Field?id={schema}&group=invoice&field=number", $"/Schemas/Field?id={schema}&group=lines&field=name", $"/Schemas/Field?id={schema}&group=invoice", $"/Schemas/Field?id={schema}&quelle=bt:BT-24",
+            $"/Schemas/Case?id={schema}&group=invoice&field=number", $"/Schemas/Group?id={schema}&group=lines", $"/Schemas/Group?id={schema}", $"/Schemas/Test?id={schema}", $"/Schemas/Test?id={schema}&beispiel={doc}",
+            $"/Schemas/Versions?id={schema}", $"/Schemas/Settings?id={schema}", "/Mappings", $"/Mappings?schema={schema}", $"/Mappings/Variant?schema={schema}", $"/Mappings/Variant?id={mapping}",
             "/Exports", "/Exports/Edit", $"/Exports/Edit?id={export}", "/Exports/Profiles", $"/Exports?profile={export}&ids={doc}", "/Exports?view=review", "/Formats",
-            "/Admin/Users", "/Admin/Users/Edit", "/Admin/Shares", $"/Admin/Shares/Edit?id={share}", "/Admin/Processing", "/Admin/Formats", "/Admin/Formats/Edit",
+            "/Admin/Users", "/Admin/Users/Edit", "/Admin/Shares", $"/Admin/Shares/Edit?id={share}", "/Admin/Processing", "/Admin/Formats/Edit",
             "/Admin/Intake", "/Admin/Intake/Edit", "/Admin/Intake/Edit?kind=Folder", "/Admin/Intake/Edit?kind=Smb", "/Admin/Intake/Edit?kind=Mailbox", "/Admin/ExportPlans", "/Admin/ExportPlans/Edit",
             "/Admin/ApiKeys", "/Admin/ApiKeys/Edit", "/Admin/ApiKeys/Guide", "/Admin/Storage", "/Admin/Backup", "/Admin/Backup/Plans", "/Admin/Backup/Plans/Edit", "/Admin/Backup/Targets", "/Admin/Backup/Targets/Edit", "/Admin/Backup/Restore", "/Admin/Security", "/Admin/Activity",
             "/Admin/System", "/Account/Profile", "/Account/Security",

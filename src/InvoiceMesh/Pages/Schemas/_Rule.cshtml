@@ -1,0 +1,38 @@
+@model InvoiceMesh.Pages.Schemas.RuleView
+@using InvoiceMesh.Core.Mapping
+@* Where the value comes from: the sources in their order. Several are asked one after the other until one has a value. *@
+@if (Model.Input.Sources.Count > 0)
+{
+    <ol class="mat-itemlist mat-itemlist--inset im-chosen" data-itemlist data-reorder aria-label="Quellen in ihrer Reihenfolge">
+        @for (var i = 0; i < Model.Input.Sources.Count; i++)
+        {
+            var source = Model.Input.Sources[i];
+            var name = SourceName.Of(source);
+            var value = Model.ValueOf(source);
+            <li class="mat-item" data-item-key="@source">
+                <div class="mat-item__row">
+                    @if (Model.Input.Sources.Count > 1)
+                    {
+                        <button type="button" class="mat-item__handle" aria-label="@name verschieben" data-tip="Verschieben">@Ui.Icon("grip")</button>
+                    }
+                    <span class="mat-item__main">
+                        <span class="mat-item__body">
+                            <span class="mat-item__title">@name</span>
+                            <span class="mat-item__text @(value is null ? "mat-muted" : "")">@(value ?? "leer")</span>
+                        </span>
+                    </span>
+                    <span class="mat-item__aside"><button type="submit" formnovalidate name="schritt" value="quelle-:@i" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" aria-label="@name entfernen" data-tip="Entfernen">@Ui.Icon("x")</button></span>
+                    <input type="hidden" name="Rule.Sources" value="@source" />
+                </div>
+            </li>
+        }
+    </ol>
+}
+<div data-live-step="quelle">
+    <mat-field name="Rule.NewSource" label="@(Model.Input.Sources.Count == 0 ? "Quelle" : Model.Input.Combine == CombineMode.Concat ? "Noch eine Quelle" : "Wenn leer, dann")" kind="picker" options="@Model.SourceChoices" placeholder="Wählen oder suchen" />
+</div>
+@if (Model.Input.Sources.Count > 1)
+{
+    <mat-field name="Rule.Combine" label="Mehrere Quellen" kind="radios" value="@Model.Input.Combine" options='@(new List<Choice> { new("First", "Die erste mit einem Wert"), new("Concat", "Alle zusammensetzen") })' />
+    <mat-field name="Rule.Separator" label="Dazwischen steht" value="@Model.Input.Separator" maxlength="20" autocomplete="off" show-if="Rule.Combine" show-value="Concat" />
+}

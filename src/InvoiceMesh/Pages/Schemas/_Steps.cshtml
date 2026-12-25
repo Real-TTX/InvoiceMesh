@@ -1,0 +1,58 @@
+@model InvoiceMesh.Pages.Schemas.RuleView
+@using InvoiceMesh.Core.Mapping
+@* What is done with the value, one change after the other. *@
+@functions {
+    private static string? InputMode(ArgKind kind) => kind is ArgKind.Count or ArgKind.Place ? "numeric" : kind == ArgKind.Number ? "decimal" : null;
+}
+@if (Model.Input.Steps.Count > 0)
+{
+    <ol class="mat-itemlist mat-itemlist--inset im-chosen" data-itemlist data-reorder aria-label="Änderungen in ihrer Reihenfolge">
+        @for (var i = 0; i < Model.Input.Steps.Count; i++)
+        {
+            var step = Model.Input.Steps[i];
+            var info = Transforms.Info(step.Op);
+            var label = info?.Label ?? step.Op;
+            <li class="mat-item" data-item-key="@i">
+                <div class="mat-item__row">
+                    @if (Model.Input.Steps.Count > 1)
+                    {
+                        <button type="button" class="mat-item__handle" aria-label="@label verschieben" data-tip="Verschieben">@Ui.Icon("grip")</button>
+                    }
+                    <div class="mat-item__main im-step-edit">
+                        <span class="mat-item__title">@label</span>
+                        <input type="hidden" name="Rule.Steps.Index" value="@i" />
+                        <input type="hidden" name="Rule.Steps[@i].Op" value="@step.Op" />
+                        @foreach (var (arg, value, name) in new[] { (info?.Arg, step.Arg, "Arg"), (info?.Arg2, step.Arg2, "Arg2") })
+                        {
+                            if (arg is null) { continue; }
+                            var field = $"Rule.Steps[{i}].{name}";
+                            var id = $"step-{i}-{name.ToLowerInvariant()}";
+                            switch (arg.Kind)
+                            {
+                                case ArgKind.Part:
+                                    <mat-field name="@field" id="@id" label="@arg.Label" kind="picker" options="@RuleView.Parts" value="@(value ?? "0")" />
+                                    break;
+                                case ArgKind.DecimalSeparator:
+                                    <mat-field name="@field" id="@id" label="@arg.Label" kind="picker" options="@RuleView.Decimals" value="@(value ?? "")" />
+                                    break;
+                                case ArgKind.DateOrder:
+                                    <mat-field name="@field" id="@id" label="@arg.Label" kind="picker" options="@RuleView.Orders" value="@(value ?? "")" />
+                                    break;
+                                case ArgKind.Table:
+                                    <mat-field name="@field" id="@id" label="Je Zeile: alt = neu" kind="textarea" rows="4" value="@value?.Replace(';', '\n')" placeholder="380 = Rechnung" />
+                                    break;
+                                default:
+                                    <mat-field name="@field" id="@id" label="@arg.Label" value="@value" maxlength="500" autocomplete="off" inputmode="@InputMode(arg.Kind)" mono="@(arg.Kind == ArgKind.Pattern)" />
+                                    break;
+                            }
+                        }
+                    </div>
+                    <span class="mat-item__aside"><button type="submit" formnovalidate name="schritt" value="aenderung-:@i" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" aria-label="@label entfernen" data-tip="Entfernen">@Ui.Icon("x")</button></span>
+                </div>
+            </li>
+        }
+    </ol>
+}
+<div data-live-step="aenderung">
+    <mat-field name="Rule.NewStep" label="@(Model.Input.Steps.Count == 0 ? "Wert ändern" : "Danach")" kind="picker" options="@RuleView.StepChoices" placeholder="Zum Beispiel Großbuchstaben" />
+</div>

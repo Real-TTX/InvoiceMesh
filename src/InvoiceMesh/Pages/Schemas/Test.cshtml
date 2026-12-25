@@ -1,0 +1,97 @@
+@page
+@model InvoiceMesh.Pages.Schemas.TestModel
+@{ ViewData["Width"] = "wide"; }
+
+@if (Model.Outcome is null)
+{
+    <div class="mat-empty mat-empty--framed">
+        <span class="mat-empty__icon">@Ui.Icon("flask")</span>
+        <div class="mat-empty__title">Noch kein Beleg zum Testen</div>
+        <p>Lade eine Rechnung hoch.</p>
+        <a class="mat-btn mat-btn--secondary" href="/Invoices/Upload">@Ui.Icon("upload")<span>Hochladen</span></a>
+    </div>
+}
+else
+{
+    <div class="im-fieldbar">
+        <partial name="_Sample" model="Model" />
+        <div class="im-fieldbar__actions"><a class="mat-btn mat-btn--secondary" href="/Invoices/Details?id=@Model.Sample!.Doc.Id">@Ui.Icon("file-text")<span>Beleg öffnen</span></a></div>
+    </div>
+    @if (Model.VariantName is not null)
+    {
+        <p class="mat-muted">Dieser Beleg bekommt die Quellen „@Model.VariantName“.</p>
+    }
+    @if (Model.Work.HasDraft && Model.Outcome.Before is not null)
+    {
+        <section class="mat-card" aria-labelledby="diff-title">
+            <div class="mat-card__head">@Ui.Icon("edit")<h2 class="mat-card__title" id="diff-title">Das ändert der Entwurf</h2></div>
+            @if (Model.Differences.Count == 0)
+            {
+                <div class="mat-card__body"><p class="mat-muted">An diesem Beleg nichts.</p></div>
+            }
+            else
+            {
+                <ul class="mat-itemlist im-diffs" aria-labelledby="diff-title">
+                    @foreach (var d in Model.Differences)
+                    {
+                        <li class="mat-item"><div class="mat-item__main im-diffs__row">
+                            <span class="im-diffs__name">@d.Field</span>
+                            <span class="im-diffs__values im-break">
+                                <span class="@(d.Before is null ? "im-value-missing" : "im-was")">@(d.Before ?? "leer")</span>
+                                @Ui.Icon("arrow-right") <span class="mat-sr-only">wird zu</span>
+                                <span class="@(d.After is null ? "im-value-missing" : "") @(d.IsWorse ? "im-danger" : "")">@(d.After ?? "leer")</span>
+                            </span>
+                        </div></li>
+                    }
+                </ul>
+            }
+        </section>
+    }
+    <div class="im-split">
+        <div class="im-stack">
+            @foreach (var g in Model.Values)
+            {
+                <section class="mat-card im-valuecard">
+                    <div class="mat-card__body im-sec">
+                        <div class="im-sec__head"><h2 class="im-sec__title">@g.Title</h2></div>
+                        <dl class="im-readvals">
+                            @foreach (var v in g.Rows)
+                            {
+                                <div>
+                                    <dt>@v.Label</dt>
+                                    <dd class="im-break @(v.IsBad ? "im-danger" : v.Value is null ? "im-value-missing" : "")">@(v.Value ?? "leer")@if (v.Problem is not null) {<small>@v.Problem</small>}</dd>
+                                </div>
+                            }
+                        </dl>
+                    </div>
+                </section>
+            }
+        </div>
+        <aside>
+            <section class="mat-card" aria-labelledby="unused-title">
+                <div class="mat-card__head"><h2 class="mat-card__title" id="unused-title">Noch in keinem Feld</h2></div>
+                @if (Model.Unused.Count == 0)
+                {
+                    <div class="mat-card__body"><p class="mat-muted">Alles ist übernommen.</p></div>
+                }
+                else
+                {
+                    <ul class="mat-itemlist mat-itemlist--compact im-unused" aria-labelledby="unused-title">
+                        @foreach (var u in Model.Unused)
+                        {
+                            <li class="mat-item">
+                                <div class="mat-item__row">
+                                    <span class="mat-item__main"><span class="mat-item__body"><span class="mat-item__title">@u.Label</span><span class="mat-item__text im-break">@SchemaUi.SourceText(u.Reference, u.Value)</span></span></span>
+                                    @if (!Model.Work.IsVariant)
+                                    {
+                                        <span class="mat-item__aside"><a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="@SchemaUi.NewFieldUrl(Model.Id, u)" aria-label="@u.Label als Feld übernehmen" data-tip="Als Feld übernehmen">@Ui.Icon("plus")</a></span>
+                                    }
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        </aside>
+    </div>
+}

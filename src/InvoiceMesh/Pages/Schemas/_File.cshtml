@@ -1,0 +1,8 @@
+@model (string Id, string Name, string Label, string? ShowIf, string? ShowValue)
+@* A file with fields. The file control of MatUi written out: as a tag helper it offers to paste a picture, which is no use here. *@
+@{ var problem = ViewData.ModelState.TryGetValue(Model.Name, out var entry) && entry.Errors.Count > 0 ? entry.Errors[0].ErrorMessage : null; }
+<div class="mat-field @(problem is null ? "" : "is-invalid")" data-show-if="@Model.ShowIf" data-show-value="@Model.ShowValue">
+    <label class="mat-label" for="@Model.Id">@Model.Label</label>
+    <div class="mat-upload" data-upload><input class="mat-upload__input" type="file" id="@Model.Id" name="@Model.Name" accept=".json,application/json" aria-describedby="@(Model.Id)-error" aria-invalid="@(problem is null ? null : "true")" /></div>
+    <span class="mat-error" id="@(Model.Id)-error" aria-live="polite">@problem</span>
+</div>

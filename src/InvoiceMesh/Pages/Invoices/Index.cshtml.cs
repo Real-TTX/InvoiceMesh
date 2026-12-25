@@ -66,7 +66,6 @@ public sealed class IndexModel(DocumentListService documents, OverviewService ov
                 new FilterSpec<InvoiceDocument>("herkunft", "Herkunft", ListBuilder.EnumOptions<InvoiceSource>(Labels.Of), (q, v) => Enum.TryParse<InvoiceSource>(v, out var source) ? q.Where(i => i.Source == source) : q),
                 new FilterSpec<InvoiceDocument>("xrechnung", "XRechnung", [new("ja", "Erzeugt"), new("bereit", "Möglich, noch nicht erzeugt"), new("nein", "Nicht möglich")],
                     (q, v) => v == "nein" ? q.Where(i => !i.XRechnungReady) : documents.WithXRechnung(q, v == "ja")),
-                new FilterSpec<InvoiceDocument>("schema", "Zieldaten", [new("veraltet", "Ältere Version des Schemas")], (q, _) => documents.OnOlderSchema(q)),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<InvoiceDocument>, bool, IOrderedQueryable<InvoiceDocument>>)>
             {

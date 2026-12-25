@@ -1,0 +1,74 @@
+@page
+@model InvoiceMesh.Pages.Schemas.ActivateModel
+@using InvoiceMesh.Core.Mapping
+@{ var impact = Model.Impact; }
+
+<div class="im-stack">
+    @foreach (var problem in Model.Problems)
+    {
+        <div class="mat-alert mat-alert--danger">@Ui.Icon("x-circle")<div class="mat-alert__body">@problem</div></div>
+    }
+
+    @if (Model.Work.Active is null)
+    {
+        <div class="mat-alert mat-alert--info">@Ui.Icon("info")<div class="mat-alert__body">Danach können Rechnungen diese Felder bekommen.</div></div>
+    }
+    @if (impact.Checked > 0)
+    {
+        <div class="mat-alert mat-alert--@(impact.Worse > 0 ? "warning" : impact.Changed > 0 ? "info" : "success")">
+            @Ui.Icon(impact.Worse > 0 ? "alert" : impact.Changed > 0 ? "info" : "check-circle")
+            <div class="mat-alert__body">
+                <strong>@(impact.Worse > 0 ? $"In {Ui.Plural(impact.Worse, "Beleg", "Belegen")} geht etwas verloren." : impact.Changed > 0 ? $"{Ui.Plural(impact.Changed, "Beleg bekommt", "Belege bekommen")} andere Werte." : "Kein Wert in deinen Belegen ändert sich.")</strong>
+                @if (impact.Checked < impact.Total) { <text>Geprüft wurden die neuesten @impact.Checked von @impact.Total.</text> }
+            </div>
+        </div>
+    }
+    @if (Model.WithoutSource.Count > 0)
+    {
+        <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body"><strong>Noch ohne Quelle:</strong> @string.Join(", ", Model.WithoutSource.Take(8))@(Model.WithoutSource.Count > 8 ? $" und {Model.WithoutSource.Count - 8} weitere" : "")</div></div>
+    }
+
+    @foreach (var export in Model.Exports)
+    {
+        <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body"><strong>Der Export „@export.Name“ verliert:</strong> @string.Join(", ", export.Groups)</div></div>
+    }
+
+    @if (Model.Changes.Count > 0)
+    {
+        <section class="mat-card" aria-labelledby="changes-title">
+            <div class="mat-card__head"><h2 class="mat-card__title" id="changes-title">Änderungen</h2></div>
+            <partial name="_Changes" model="Model.Changes" />
+        </section>
+    }
+
+    @if (impact.Fields.Count > 0)
+    {
+        <section class="mat-card" aria-labelledby="impact-title">
+            <div class="mat-card__head"><h2 class="mat-card__title" id="impact-title">In deinen Belegen</h2></div>
+            <ul class="mat-itemlist im-diffs" aria-labelledby="impact-title">
+                @foreach (var f in impact.Fields)
+                {
+                    <li class="mat-item"><a class="mat-item__main im-diffs__row" href="/Schemas/Test?id=@Model.Id&amp;beispiel=@f.InvoiceId">
+                        <span class="im-diffs__name">@f.Group: @f.Field<small>@Ui.Plural(f.Documents, "Beleg", "Belege"), z. B. @f.Invoice</small></span>
+                        <span class="im-diffs__values im-break">
+                            <span class="@(f.Before is null ? "im-value-missing" : "im-was")">@(Model.Text(f, f.Before) ?? "leer")</span>
+                            @Ui.Icon("arrow-right") <span class="mat-sr-only">wird zu</span>
+                            <span class="@(f.After is null ? "im-value-missing" : "") @(f.IsWorse ? "im-danger" : "")">@(Model.Text(f, f.After) ?? "leer")</span>
+                        </span>
+                    </a></li>
+                }
+            </ul>
+        </section>
+    }
+
+    <form method="post" asp-route-id="@Model.Id" class="im-stack">
+        <mat-field name="note" label="Notiz zur Änderung" optional maxlength="500" autocomplete="off" />
+        <div class="mat-btn-row">
+            @if (Model.Problems.Count == 0)
+            {
+                <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("check")<span>Aktivieren</span></button>
+            }
+            <a class="mat-btn mat-btn--secondary" href="@Model.EditUrl">@Ui.Icon("back")<span>Zurück</span></a>
+        </div>
+    </form>
+</div>

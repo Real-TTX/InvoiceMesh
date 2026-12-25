@@ -1,0 +1,41 @@
+@page
+@model InvoiceMesh.Pages.Schemas.CaseModel
+@{ ViewData["Width"] = "wide"; }
+
+<form method="post" class="im-live" data-live data-validate novalidate>
+    <div class="im-live__main im-stack">
+        <im-summary />
+        <section class="mat-card" aria-labelledby="when-title">
+            <div class="mat-card__head"><h2 class="mat-card__title" id="when-title">Für welche Rechnungen?</h2></div>
+            <div class="mat-card__body" id="live-when" data-live-area>
+                <div class="mat-form__grid" data-live-step="bedingung">
+                    <mat-field name="When.Source" label="Wenn" kind="picker" options="@Model.ConditionSources" value="@Model.When.Source" placeholder="Zum Beispiel Name des Verkäufers" required />
+                    <mat-field name="When.Operator" label="Vergleich" kind="picker" options="@Pages.Schemas.CaseModel.Operators" value="@Model.When.Operator" />
+                    @if (Core.Mapping.RuleText.NeedsValue(Model.When.Operator))
+                    {
+                        <mat-field name="When.Value" label="Wert" value="@Model.When.Value" maxlength="500" autocomplete="off" hint="@(Model.SampleValue is null ? null : $"Im Beispiel: {Model.SampleValue}")" />
+                    }
+                </div>
+            </div>
+        </section>
+        <section class="mat-card" aria-labelledby="source-title">
+            <div class="mat-card__head"><h2 class="mat-card__title" id="source-title">Dann kommt der Wert aus</h2></div>
+            <div class="mat-card__body im-stack" id="live-rule" data-live-area>
+                <partial name="_Rule" model="Model.View" />
+                <partial name="_Steps" model="Model.View" />
+                <mat-field name="Rule.Fixed" label="Wenn leer, dann dieser Wert" value="@Model.Rule.Fixed" maxlength="500" autocomplete="off" />
+                <input type="hidden" name="Rule.ReportDifferences" value="@(Model.Rule.ReportDifferences ? "true" : "false")" />
+            </div>
+        </section>
+    </div>
+    <aside class="im-live__side"><partial name="_Result" model="Model.Result" /></aside>
+    <div class="im-live__foot mat-btn-row">
+        <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("save")<span>Speichern</span></button>
+        <a class="mat-btn mat-btn--secondary" href="@Model.BackUrl">@Ui.Icon("back")<span>Zurück</span></a>
+        @if (Model.Number is not null)
+        {
+            <span class="mat-btn-row__spacer"></span>
+            <button type="submit" asp-page-handler="Delete" asp-route-id="@Model.Id" asp-route-group="@Model.GroupKey" asp-route-field="@Model.FieldKey" asp-route-fall="@Model.Number" asp-route-fuer="@Model.For" formnovalidate class="mat-btn mat-btn--danger" data-confirm="Diese Ausnahme von „@Model.Field.Label“ löschen?" data-confirm-ok="Löschen" data-confirm-danger>@Ui.Icon("trash")<span>Löschen</span></button>
+        }
+    </div>
+</form>

@@ -1,0 +1,24 @@
+@page
+@model InvoiceMesh.Pages.Schemas.NewModel
+@{
+    ViewData["Width"] = "narrow";
+    var starts = new List<Choice>
+    {
+        new("ueblich", "Übliche Angaben einer Rechnung", "Nummer, Datum, Beträge, Verkäufer, Käufer, Positionen, Steuern."),
+        new("leer", "Leer", "Du wählst die Felder selbst."),
+        new("kopie", "Kopie", "Von einer anderen Feldliste."),
+        new("datei", "Datei", "Aus InvoiceMesh exportiert."),
+    };
+}
+<form class="mat-form" method="post" enctype="multipart/form-data" data-validate novalidate>
+    <im-summary />
+    <im-card>
+        <div class="im-stack">
+            <mat-field name="Input.Name" label="Name" value="@Model.Input.Name" required maxlength="200" autocomplete="off" placeholder="Zum Beispiel Buchhaltung" msg-required="Bitte gib einen Namen ein." autofocus />
+            <div class="im-column"><mat-field name="Input.Start" label="Womit anfangen?" kind="radios" options="@starts" value="@Model.Input.Start" /></div>
+            <mat-field name="Input.CopyOf" label="Kopie von" kind="picker" options="@Model.Existing" value="@Model.Input.CopyOf" show-if="Input.Start" show-value="kopie" placeholder="Wählen" />
+            <partial name="_File" model='("Upload", "Upload", "Datei", "Input.Start", "datei")' />
+        </div>
+    </im-card>
+    <im-buttons save-text="Anlegen" save-icon="plus" back-href="/Schemas" />
+</form>

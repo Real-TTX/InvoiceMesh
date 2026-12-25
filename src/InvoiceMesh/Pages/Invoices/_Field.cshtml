@@ -4,6 +4,7 @@
 @{
     var f = Model.F;
     var text = Model.Page.TextOf(f);
+    var url = Model.Page.Ctx.IsOldRevision ? null : $"?id={Model.Page.Id}&feld={Uri.EscapeDataString(f.Address)}";
     var (tone, icon, word) = f.Status switch
     {
         FieldStatus.Invalid => ("is-invalid", "x-circle", "ungültig"),
@@ -13,7 +14,7 @@
         _ => f.Value is null ? ("is-missing", f.Required ? "x-circle" : null, "fehlt") : ("", (string?)null, ""),
     };
 }
-<a class="im-val @tone @(f.Value is null && f.Required ? "is-invalid" : "") @(text.Length > 60 ? "im-val--wide" : "")" id="f-@f.Address" href="?id=@Model.Page.Id&amp;feld=@Uri.EscapeDataString(f.Address)" data-swap aria-current="@(Model.Page.Open?.Address == f.Address ? "true" : null)">
+<a class="im-val @tone @(f.Value is null && f.Required ? "is-invalid" : "") @(text.Length > 60 ? "im-val--wide" : "")" id="f-@f.Address" href="@url" data-swap aria-current="@(Model.Page.Open?.Address == f.Address ? "true" : null)">
     <span class="im-val__label">@f.FieldLabel@if (icon is not null) { @Ui.Icon(icon, "im-val__icon") <span class="mat-sr-only">@word</span> }</span>
     <span class="im-val__text">@(f.Value is null ? "fehlt" : text)</span>
 </a>
