@@ -31,6 +31,15 @@ public class HostileFileTests
     }
 
     [Fact]
+    public async Task An_invoice_that_only_the_associated_files_name_is_found()
+    {
+        var (file, stream) = (TestPdf.FirstOf(1), TestPdf.FirstOf(1) + 1);
+        var pdf = TestPdf.Document([TestPdf.Invoice], $"/AF[{file} 0 R]", ($"<</Type/Filespec/F(factur-x.xml)/AFRelationship/Data/EF<</F {stream} 0 R>>>>", null),
+            ("/Type/EmbeddedFile", Samples.Bytes("facturx-en16931.xml")));
+        Assert.Equal("FA-2026-117", (await Reader.ReadAsync(pdf, "x.pdf")).Semantic.Get("BT-1"));
+    }
+
+    [Fact]
     public async Task Pages_that_contain_themselves_are_no_pages()
     {
         var result = await Reader.ReadAsync(TestPdf.Build("", ("<</Type/Catalog/Pages 2 0 R>>", null), ("<</Type/Pages/Count 1/Kids[2 0 R]>>", null)), "x.pdf");
