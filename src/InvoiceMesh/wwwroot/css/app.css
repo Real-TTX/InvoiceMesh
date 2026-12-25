@@ -114,11 +114,6 @@ tr.is-problem > td:first-child { box-shadow: inset 3px 0 0 var(--mat-danger); }
 .im-frame { display: block; width: 100%; height: min(80vh, 60rem); border: 1px solid var(--mat-border); border-radius: var(--mat-radius); background: var(--mat-surface-2); }
 .im-image { display: block; max-width: 100%; height: auto; border: 1px solid var(--mat-border); border-radius: var(--mat-radius); background: var(--mat-surface); }
 
-/* ---- A shared document ---- */
-.im-share { display: grid; gap: var(--mat-space-4); max-width: 70rem; margin-inline: auto; }
-.im-share__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-3); }
-.im-share__brand { display: flex; align-items: center; gap: var(--mat-space-3); }
-
 /* ---- Upload ---- */
 .im-dropform { display: grid; gap: var(--mat-space-3); }
 .im-drop .mat-upload__zone { min-height: 9rem; }

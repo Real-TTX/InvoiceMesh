@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace InvoiceMesh.Pages.Admin.Intake;
 
 /// <summary>The ways documents come in by themselves: folders, shares of a NAS, mailboxes.</summary>
-public sealed class IndexModel(ImDbContext db) : PageModelBase
+public sealed class IndexModel(IntakeService intake) : PageModelBase
 {
     public ToolbarModel Toolbar { get; private set; } = null!;
 
@@ -21,16 +21,16 @@ public sealed class IndexModel(ImDbContext db) : PageModelBase
     public static string Of(IntakeKind k) => k switch
     {
         IntakeKind.Folder => "Ordner",
-        IntakeKind.Smb => "NAS (SMB-Freigabe)",
-        _ => "E-Mail-Postfach (IMAP)",
+        IntakeKind.Smb => "NAS",
+        _ => "E-Mail",
     };
 
-    public static IHtmlContent Last(IntakeSource s) => s.LastRunDate is null ? Ui.Text("noch nie")
-        : s.LastRunOk ? Ui.Pill(s.LastCount > 0 ? $"{s.LastCount} neu" : "ok", "ok") : Ui.Pill("fehlgeschlagen", "error");
+    public static IHtmlContent Last(IntakeSource s) => s.LastRunDate is null ? Ui.None()
+        : !s.LastRunOk ? Ui.Pill("fehlgeschlagen", "error", "x-circle") : s.LastCount > 0 ? Ui.Pill(Ui.CountNoun(s.LastCount, "Belege"), "ok") : Ui.Pill("nichts Neues", "plain");
 
     public async Task OnGetAsync()
     {
-        Head("Eingänge", "Ordner, NAS-Freigaben und Postfächer, aus denen Belege von selbst kommen.", ("Einstellungen", null), ("Eingänge", null));
+        Head("Eingänge", null, ("Einstellungen", null), ("Eingänge", null));
         ViewData["ActiveHref"] = "/Admin/Intake";
 
         var spec = new ListSpec<IntakeSource>
@@ -59,15 +59,15 @@ public sealed class IndexModel(ImDbContext db) : PageModelBase
             DefaultSort = "name",
         };
 
-        var result = await ListBuilder.RunAsync(db.IntakeSource.AsNoTracking(), Request, spec, HttpContext.RequestAborted);
+        var result = await ListBuilder.RunAsync(intake.Sources, Request, spec, HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
         Table = TableModel.Of("intake-table", "Eingänge", result.Items,
         [
             (new TableColumn("Name"), s => Ui.NameWithSub(s.Name, $"/Admin/Intake/Edit?id={s.Id}", Of(s.Kind))),
-            (new TableColumn("Ort", Mono: true, HideOnPhone: true), s => Ui.Text(IntakeService.Where(s))),
-            (new TableColumn("Abholen", HideOnPhone: true), s => Ui.Text(IntakeService.Describe(s))),
-            (new TableColumn("Zuletzt", HideOnPhone: true), s => Ui.Text(s.LastRunDate is null ? "" : Fmt.Moment(s.LastRunDate))),
+            (new TableColumn("Woher", HideOnPhone: true), s => Ui.Text(IntakeService.Where(s))),
+            (new TableColumn("Abholen", HideOnPhone: true), s => Ui.Text(IntakeService.Describe(s.IntervalMinutes))),
+            (new TableColumn("Zuletzt", HideOnPhone: true), s => Ui.Text(s.LastRunDate is null ? "noch nie" : Fmt.Moment(s.LastRunDate))),
             (new TableColumn("Ergebnis"), Last),
             (new TableColumn("Status"), s => s.IsEnabled ? Ui.Pill("aktiv", "ok") : Ui.Pill("aus", "plain")),
         ],
@@ -75,7 +75,7 @@ public sealed class IndexModel(ImDbContext db) : PageModelBase
         Table = Table with
         {
             EmptyTitle = Toolbar.Total == 0 ? "Noch kein Eingang" : "Nichts gefunden",
-            EmptyText = Toolbar.Total == 0 ? "Lege einen Ordner, eine NAS-Freigabe oder ein Postfach an, aus dem Rechnungen von selbst eingelesen werden." : "Ändere die Suche oder den Filter.",
+            EmptyText = Toolbar.Total == 0 ? "Verbinde ein Postfach, das NAS oder einen Ordner." : "Ändere die Suche oder den Filter.",
             EmptyIcon = "folder-open",
         };
     }

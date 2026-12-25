@@ -1,16 +1,18 @@
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
+using InvoiceMesh.Services.Documents;
+using InvoiceMesh.UiKit;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages.Share;
 
 /// <summary>
-/// The page behind a share link (the role "Anonym"): one document, read only: its main data, its positions, the result of the validation and the files the
-/// link allows. It says in words why it cannot show it (a link that has run out is no secret).
+/// The page behind a share link (the role "Anonym"): one invoice to read, its main data and the current files the link allows, nothing else of the application.
+/// It says in words why it cannot show it (a link that has run out is no secret).
 /// </summary>
 [AllowAnonymous]
-public sealed class IndexModel(ShareService shares, InvoiceService invoices, TimeProvider clock) : PageModelBase
+public sealed class IndexModel(ShareService shares, InvoiceService invoices, PreviewService previews) : PageModelBase
 {
     [BindProperty(SupportsGet = true)]
     public Guid Token { get; set; }
@@ -30,7 +32,10 @@ public sealed class IndexModel(ShareService shares, InvoiceService invoices, Tim
 
     public InvoiceContext? Ctx { get; private set; }
 
-    public string RemainingText => ShareService.Remaining(Link, clock.GetUtcNow().UtcDateTime);
+    /// <summary>The pages the visitor may see; none when the link does not share the original.</summary>
+    public Preview Preview { get; private set; } = Preview.None;
+
+    public List<(string Label, string Note, string Icon, string Href)> Downloads { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -38,6 +43,10 @@ public sealed class IndexModel(ShareService shares, InvoiceService invoices, Tim
         {
             await shares.CountViewAsync(Link, HttpContext.RequestAborted);
             Ctx = await invoices.LoadAsync(Link.InvoiceId, HttpContext.RequestAborted);
+            if (Ctx is not null)
+            {
+                await ShowAsync(Ctx);
+            }
         }
 
         return Page();
@@ -57,13 +66,38 @@ public sealed class IndexModel(ShareService shares, InvoiceService invoices, Tim
         }
 
         Locked = shares.IsLocked(Link);
-        ModelState.AddModelError(nameof(Password), Locked ? "Zu viele falsche Versuche. Bitte warte einige Minuten." : "Das Passwort stimmt nicht.");
+        ModelState.AddModelError(nameof(Password), Locked ? "Zu viele falsche Versuche. Warte eine Viertelstunde." : "Das Passwort stimmt nicht.");
         return Page();
+    }
+
+    private async Task ShowAsync(InvoiceContext ctx)
+    {
+        ViewData["Wide"] = true;
+        ViewData["PagesBase"] = $"/s/{Token}";
+        var preview = await previews.GetAsync(ctx, HttpContext.RequestAborted);
+        Preview = preview.Pages.Count > 0 && ShareService.MayShowPage(Link, preview.Version) ? preview : Preview.None;
+        if (Link.AllowOriginal && ctx.Doc.OriginalFile is { } original)
+        {
+            Downloads.Add(("Original", $"{ctx.Doc.FileKind.ToUpperInvariant()}, {Fmt.FileSize(original.SizeBytes)}", "file", $"/s/{Token}/file/original"));
+        }
+
+        if (Link.AllowGenerated)
+        {
+            foreach (var f in ShareService.Offered(ctx))
+            {
+                Downloads.Add((Labels.Of(f.Kind), Fmt.FileSize(f.StoredFile?.SizeBytes ?? 0), f.Kind == GeneratedKind.Pdf ? "file-text" : "file-code", $"/s/{Token}/file/generated?fileId={f.Id}"));
+            }
+
+            if (ctx.Validation is not null)
+            {
+                Downloads.Add(("Prüfbericht", "PDF", "shield", $"/s/{Token}/file/report"));
+            }
+        }
     }
 
     private async Task<bool> InitAsync()
     {
-        ViewData["Wide"] = true;
+        Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
         ViewData["Title"] = "Beleg";
         var resolution = await shares.ResolveAsync(Token, HttpContext.RequestAborted);
         State = resolution.State;

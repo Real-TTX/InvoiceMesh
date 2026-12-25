@@ -1,18 +1,18 @@
 using System.ComponentModel.DataAnnotations;
-using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
+using InvoiceMesh.UiKit;
+using MatUi.Razor;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Invoices;
 
 /// <summary>Makes a link that shows this document to somebody without an account (the role "Anonym"): for a time, optionally with a password, with or without downloads.</summary>
-public sealed class ShareModel(InvoiceService invoices, ShareService shares, ImDbContext db, ActivityLogger log) : InvoicePage(invoices)
+public sealed class ShareModel(InvoiceService invoices, ShareService shares, ActivityLogger log) : InvoicePage(invoices)
 {
     public sealed class InputModel
     {
-        [Required(ErrorMessage = "Bitte gib einen Titel ein."), StringLength(200)]
+        [Required(ErrorMessage = "Gib dem Link einen Titel."), StringLength(200)]
         public string Title { get; set; } = "";
 
         [StringLength(200)]
@@ -34,7 +34,7 @@ public sealed class ShareModel(InvoiceService invoices, ShareService shares, ImD
         public bool AllowGenerated { get; set; } = true;
     }
 
-    protected override string TabKey => "overview";
+    protected override string TabKey => "document";
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
@@ -45,6 +45,8 @@ public sealed class ShareModel(InvoiceService invoices, ShareService shares, ImD
 
     public DateTime Now => DateTime.UtcNow;
 
+    public List<Choice> Times => [.. new[] { 7, 30, 90, 365, Input.Days }.Where(d => d is >= 1 and <= 365).Distinct().Order().Select(d => new Choice(d.ToString(System.Globalization.CultureInfo.InvariantCulture), d == 7 ? "1 Woche" : d == 365 ? "1 Jahr" : Ui.CountNoun(d, "Tage")))];
+
     public async Task<IActionResult> OnGetAsync()
     {
         if (!await PrepareAsync())
@@ -52,7 +54,7 @@ public sealed class ShareModel(InvoiceService invoices, ShareService shares, ImD
             return NotFound();
         }
 
-        Input = new InputModel { Title = Doc.InvoiceNumber is { } n ? $"Rechnung {n}" : Doc.FileName, Days = shares.DefaultDays };
+        Input = new InputModel { Title = Title, Days = shares.DefaultDays };
         return Page();
     }
 
@@ -63,8 +65,11 @@ public sealed class ShareModel(InvoiceService invoices, ShareService shares, ImD
             return false;
         }
 
-        Head($"Freigeben: {Doc.DisplayName}", "Ein Link für Personen ohne Konto. Sie sehen nur diesen Beleg, nur lesend.", ("Belege", "/Invoices"), (Doc.DisplayName, $"/Invoices/Details?id={Id}"), ("Freigeben", null));
-        Existing = await db.ShareLink.AsNoTracking().Where(l => l.InvoiceId == Id).OrderByDescending(l => l.CreateDate).ToListAsync();
+        Head($"{Title} freigeben", null, ("Belege", "/Invoices"), (Title, $"/Invoices/Details?id={Id}"), ("Freigeben", null));
+        ViewData.Remove("Tabs");
+        ViewData.Remove("TitlePill");
+        ViewData["Width"] = "narrow";
+        Existing = await shares.OfInvoiceAsync(Id, HttpContext.RequestAborted);
         return true;
     }
 
@@ -72,7 +77,7 @@ public sealed class ShareModel(InvoiceService invoices, ShareService shares, ImD
     {
         if (Input.UsePassword && string.IsNullOrWhiteSpace(Input.Password))
         {
-            ModelState.AddModelError("Input.Password", "Bitte gib ein Passwort ein.");
+            ModelState.AddModelError("Input.Password", "Gib ein Passwort ein.");
         }
 
         if (!Input.UsePassword)
@@ -94,7 +99,7 @@ public sealed class ShareModel(InvoiceService invoices, ShareService shares, ImD
         var link = await shares.CreateAsync(doc, Input.AllowOriginal, Input.AllowGenerated, Input.Title, Input.Message, Input.Days, Input.UsePassword ? Input.Password : null, Input.RecipientName);
         await Invoices.EventAsync(doc, "Freigegeben", $"Link „{link.Title}“{(link.RecipientName is null ? "" : $" für {link.RecipientName}")}, gültig bis {Fmt.Date(link.ExpiresDate)}.");
         await log.LogAsync("Freigabe angelegt", nameof(ShareLink), link.Id, link.Title);
-        Flash("Der Link ist angelegt. Kopiere ihn unten.");
+        Flash("Der Link ist angelegt. Kopiere ihn und gib ihn weiter.");
         return RedirectToPage(new { id = Id });
     }
 }

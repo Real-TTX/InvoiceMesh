@@ -2,7 +2,11 @@
 @*
     The original beside the values: its pages as images, on which the place of a value is marked (app.js draws the marks of the row under the mouse, of the focused and of the open one).
     An XML invoice has no pages: the readable view stands here and says so.
+    ViewData["PagesBase"]: where the pictures come from for a visitor with a link ("/s/<token>"); then there is no way into the application from here.
 *@
+@{
+    var shared = ViewData["PagesBase"] as string;
+}
 <section class="im-paper" aria-label="@(Model.Preview.IsRendered ? "Lesbare Ansicht" : "Original")" data-paper>
     <div class="im-paper__bar">
         <span class="im-paper__title">@(Model.Preview.IsRendered ? "Lesbare Ansicht" : "Original")</span>
@@ -12,8 +16,11 @@
                 <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-paper-zoom="-1" aria-label="Kleiner" data-tip="Kleiner">@Ui.Icon("zoom-out")</button>
                 <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-paper-zoom="1" aria-label="Größer" data-tip="Größer">@Ui.Icon("zoom-in")</button>
             }
-            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Invoices/Original?id=@Model.Doc.Id" aria-label="Original mit Text und XML" data-tip="Text und XML">@Ui.Icon("code")</a>
-            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/files/@Model.Doc.Id/original?download=1" aria-label="Original laden" data-tip="Original laden">@Ui.Icon("download")</a>
+            @if (shared is null)
+            {
+                <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Invoices/Original?id=@Model.Doc.Id" aria-label="Original mit Text und XML" data-tip="Text und XML">@Ui.Icon("code")</a>
+                <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/files/@Model.Doc.Id/original?download=1" aria-label="Original laden" data-tip="Original laden">@Ui.Icon("download")</a>
+            }
         </div>
     </div>
     <div class="im-paper__scroll" tabindex="0" role="region" aria-label="Seiten">
@@ -22,7 +29,7 @@
             @foreach (var p in Model.Preview.Pages)
             {
                 <figure class="im-page" data-page="@p.Number">
-                    <img src="/files/@Model.Doc.Id/page/@Model.Preview.Version/@p.Number" width="@p.Width" height="@p.Height" loading="@(p.Number == 1 ? "eager" : "lazy")" alt="Seite @p.Number von @Model.Preview.Pages.Count" />
+                    <img src="@(shared ?? $"/files/{Model.Doc.Id}")/page/@Model.Preview.Version/@p.Number" width="@p.Width" height="@p.Height" loading="@(p.Number == 1 ? "eager" : "lazy")" alt="Seite @p.Number von @Model.Preview.Pages.Count" />
                 </figure>
             }
         }

@@ -1,52 +1,96 @@
 @page
 @model InvoiceMesh.Pages.Exports.EditModel
+@{
+    var input = Model.Input;
+    var columnError = ViewData.ModelState["Input.Columns"]?.Errors.FirstOrDefault()?.ErrorMessage;
+}
 
-<form class="mat-form" method="post" novalidate>
-    <input type="hidden" name="Id" value="@Model.Id" />
-    <im-summary />
-    <im-card title="Export" icon="download">
-        <div class="mat-form__grid">
-            <im-input for="Input.Name" label="Name" required="true" autocomplete="off" />
-            <im-select for="Input.TargetSchemaId" label="Zielschema" items="Model.Schemas" hint="Nach dem Wechsel speichern, damit Gruppen und Felder des Schemas zur Wahl stehen." />
-            <im-radios for="Input.Format" label="Format" items="EditModel.Formats" />
-            <im-textarea for="Input.Description" label="Beschreibung" rows="2" full="true" />
-        </div>
-    </im-card>
-    <im-card title="Inhalt" icon="layers">
-        <div class="mat-form__grid">
-            <im-picker for="Input.Groups" label="Gruppen" items="Model.GroupItems" multiple="true" placeholder="Alle Gruppen" hint="Leer: alle Gruppen des Schemas." />
-            <im-picker for="Input.Exclude" label="Ohne diese Felder" items="Model.FieldItems" multiple="true" placeholder="Keine" />
-        </div>
-    </im-card>
-    <im-card title="CSV" icon="table" show-if="Input.Format" show-value="Csv">
-        <div class="mat-form__grid">
-            <im-select for="Input.CsvLayout" label="Zeilen" items="EditModel.Layouts" />
-            <im-select for="Input.RowGroup" label="Liste der Zeilen" items="Model.RepeatingItems" empty="– wählen –" show-if="Input.CsvLayout" show-value="ItemPerRow" />
-            <im-select for="Input.CsvDelimiter" label="Trennzeichen" items="EditModel.Delimiters" />
-            <im-select for="Input.CsvDecimalSeparator" label="Dezimaltrennzeichen" items="EditModel.Decimals" />
-            <im-switch for="Input.CsvLabels" label="Spaltenköpfe mit Bezeichnungen statt Schlüsseln" />
-        </div>
-    </im-card>
-    <im-card title="XML" icon="file-code" show-if="Input.Format" show-value="Xml">
-        <div class="mat-form__grid">
-            <im-input for="Input.XmlRoot" label="Wurzelelement" autocomplete="off" />
-            <im-input for="Input.XmlInvoice" label="Element je Beleg" autocomplete="off" />
-            <im-input for="Input.XmlItem" label="Element je Listeneintrag" autocomplete="off" />
-        </div>
-    </im-card>
-    <im-card title="JSON" icon="file-code" show-if="Input.Format" show-value="Json">
-        <div class="mat-form__grid">
-            <im-switch for="Input.JsonIndented" label="Eingerückt (lesbar)" />
-        </div>
-    </im-card>
-    @if (Model.Profile is null)
-    {
-        <im-buttons back-href="/Exports" />
-    }
-    else
-    {
-        <im-buttons back-href="/Exports" delete-url="@Url.Page("/Exports/Edit", "Delete", new { id = Model.Id })" delete-confirm="Diesen Export löschen?">
-            <a class="mat-btn mat-btn--secondary" href="/Exports/Run?id=@Model.Id">@Ui.Icon("download")<span>Ausführen</span></a>
-        </im-buttons>
-    }
-</form>
+<div class="im-export">
+    <form class="mat-form im-stack" method="post" asp-page-handler="" asp-route-id="@Model.Id" data-live="@Url.Page("/Exports/Edit", "Preview", new { id = Model.Id })" novalidate>
+        <partial name="_MatFormSummary" model="ViewData.ModelState" />
+        <im-card title="Profil" icon="download" body-class="im-stack">
+            <mat-field name="Input.Name" label="Name" value="@input.Name" required maxlength="200" autocomplete="off" />
+            @if (Model.Schemas.Count > 1)
+            {
+                <mat-field name="Input.TargetSchemaId" label="Felder aus" kind="select" options="@Model.Schemas" value="@input.TargetSchemaId" />
+            }
+            else
+            {
+                <input type="hidden" name="Input.TargetSchemaId" value="@input.TargetSchemaId" />
+            }
+            <mat-field name="Input.Format" label="Format" kind="select" options="@InvoiceMesh.Pages.Exports.EditModel.Formats" value="@input.Format" />
+            <mat-field name="Input.Description" label="Beschreibung" value="@input.Description" maxlength="2000" optional />
+        </im-card>
+
+        <im-card title="Aufbau" icon="table" show-if="Input.Format" show-value="Csv">
+            <div class="mat-form__grid">
+                <div class="mat-field--full" id="export-rows" data-live-part="Input.TargetSchemaId">
+                    <mat-field name="Input.Rows" label="Zeilen" kind="select" options="@Model.RowChoices" value="@input.Rows" />
+                </div>
+                <mat-field name="Input.Delimiter" label="Trennzeichen" kind="select" options="@InvoiceMesh.Pages.Exports.EditModel.Delimiters" value="@input.Delimiter" />
+                <mat-field name="Input.Encoding" label="Zeichensatz" kind="select" options="@InvoiceMesh.Pages.Exports.EditModel.Encodings" value="@input.Encoding" />
+                <mat-field name="Input.Decimals" label="Zahlen" kind="select" options="@InvoiceMesh.Pages.Exports.EditModel.DecimalChoices" value="@input.Decimals" />
+                <mat-field name="Input.Dates" label="Datum" kind="select" options="@InvoiceMesh.Pages.Exports.EditModel.DateChoices" value="@input.Dates" />
+                <mat-field name="Input.Labels" label="Spaltennamen in Worten" kind="switch" value="@input.Labels" full />
+                <mat-field name="Input.ExcelSafe" label="Formeln in Texten entschärfen" kind="switch" value="@input.ExcelSafe" full />
+            </div>
+        </im-card>
+        <im-card title="Aufbau" icon="file-code" show-if="Input.Format" show-value="Xml">
+            <div class="mat-form__grid">
+                <mat-field name="Input.XmlRoot" label="Name der Wurzel" value="@input.XmlRoot" autocomplete="off" />
+                <mat-field name="Input.XmlInvoice" label="Name je Beleg" value="@input.XmlInvoice" autocomplete="off" />
+                <mat-field name="Input.XmlItem" label="Name je Listeneintrag" value="@input.XmlItem" autocomplete="off" />
+            </div>
+        </im-card>
+        <im-card title="Aufbau" icon="file-code" show-if="Input.Format" show-value="Json">
+            <mat-field name="Input.JsonIndented" label="Eingerückt, gut lesbar" kind="switch" value="@input.JsonIndented" />
+        </im-card>
+
+        <section class="mat-card" id="export-columns" aria-labelledby="export-columns-title" data-live-part="Input.TargetSchemaId">
+            <div class="mat-card__head">
+                @Ui.Icon("columns")
+                <h2 class="mat-card__title" id="export-columns-title">Felder</h2>
+                <div class="im-columns__tools">
+                    <button type="button" class="mat-btn mat-btn--ghost mat-btn--sm" data-check-all="#export-column-list">Alle</button>
+                    <button type="button" class="mat-btn mat-btn--ghost mat-btn--sm" data-check-none="#export-column-list">Keine</button>
+                </div>
+            </div>
+            @if (columnError is not null)
+            {
+                <div class="mat-card__body"><span class="mat-error" role="alert">@columnError</span></div>
+            }
+            <div id="export-left" data-live-part role="status">
+                @if (Model.LeftOut.Count > 0)
+                {
+                    <p class="im-preview__note">@Ui.Icon("info")<span>Nicht in der Datei: @string.Join(", ", Model.LeftOut). Eine Tabelle hat die Zeilen nur einer Liste.</span></p>
+                }
+            </div>
+            <ul class="mat-itemlist mat-itemlist--inset im-columns" id="export-column-list" aria-labelledby="export-columns-title" data-itemlist data-reorder>
+                @for (var i = 0; i < Model.Columns.Count; i++)
+                {
+                    var c = Model.Columns[i];
+                    <li class="mat-item" data-item-key="@c.Key">
+                        <div class="mat-item__row">
+                            <button type="button" class="mat-item__handle" aria-label="@($"{c.Label} verschieben")" data-tip="Verschieben">@Ui.Icon("menu")</button>
+                            <label class="mat-item__main">
+                                <span class="mat-item__lead"><input class="mat-item__check" type="checkbox" id="export-column-@i" name="Input.Columns" value="@c.Key" checked="@c.Chosen" /></span>
+                                <span class="mat-item__body"><span class="mat-item__title">@c.Label</span></span>
+                                <span class="mat-item__end"><span class="mat-item__note">@c.Group</span></span>
+                            </label>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        @if (Model.Profile is { } profile)
+        {
+            <mat-buttons save="Speichern" back="/Exports/Profiles" delete-handler="Delete" delete-confirm="@($"„{profile.Name}“ löschen?")" />
+        }
+        else
+        {
+            <mat-buttons save="Speichern" back="/Exports/Profiles" />
+        }
+    </form>
+    <partial name="_Preview" model="(Model.Preview, Model.Problem, 0)" />
+</div>

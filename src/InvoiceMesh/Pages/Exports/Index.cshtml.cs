@@ -1,57 +1,155 @@
-using MatUi.Razor;
-using InvoiceMesh.Core.Output;
-using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.UiKit;
-using Microsoft.EntityFrameworkCore;
+using MatUi.Razor;
+using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages.Exports;
 
-/// <summary>The configured exports: which schema, which format (JSON, CSV, XML) and how. Each can be run over the documents of a period.</summary>
-public sealed class IndexModel(ImDbContext db) : PageModelBase
+/// <summary>
+/// Exporting: which documents (?ids= from the list, ?view= for one of its views, a period, everything), which profile, the first rows of the file, and the
+/// download. The choice is shown at once; there is no step in between.
+/// </summary>
+public sealed class IndexModel(ExportService exports, TimeProvider clock) : PageModelBase
 {
-    public ToolbarModel Toolbar { get; private set; } = null!;
+    /// <summary>The documents ticked in the list, separated by commas.</summary>
+    [BindProperty(SupportsGet = true, Name = "ids")]
+    public string? Ids { get; set; }
 
-    public PagerModel Pager { get; private set; } = null!;
+    /// <summary>Where the page was opened from: review, done.</summary>
+    [BindProperty(SupportsGet = true, Name = "view")]
+    public string? View { get; set; }
 
-    public TableModel Table { get; private set; } = null!;
+    [BindProperty(SupportsGet = true, Name = "profile")]
+    public long? ProfileId { get; set; }
 
-    public async Task OnGetAsync()
+    [BindProperty(SupportsGet = true, Name = "scope")]
+    public ExportScope? Scope { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "from")]
+    public DateOnly? From { get; set; }
+
+    [BindProperty(SupportsGet = true, Name = "to")]
+    public DateOnly? To { get; set; }
+
+    /// <summary>invoice: the date of the invoice; receipt: the day it came in.</summary>
+    [BindProperty(SupportsGet = true, Name = "by")]
+    public string By { get; set; } = "invoice";
+
+    [BindProperty(SupportsGet = true, Name = "valid")]
+    public bool OnlyValid { get; set; } = true;
+
+    public ExportProfile? Profile { get; private set; }
+
+    public List<Choice> Profiles { get; private set; } = [];
+
+    public List<Choice> Scopes { get; private set; } = [];
+
+    public ExportPreview? Preview { get; private set; }
+
+    /// <summary>How many documents of the choice are left out because they are invalid.</summary>
+    public int Invalid { get; private set; }
+
+    public string? Problem { get; private set; }
+
+    private IReadOnlyList<long> Selected => IdList.Parse(Ids);
+
+    private ExportChoice Choice => new(Scope!.Value, Selected, From, To, By == "receipt", OnlyValid);
+
+    public async Task<IActionResult> OnGetAsync()
     {
-        Head("Exporte", "Normalisierte Daten als JSON, CSV oder XML, so wie du sie brauchst.", ("Exporte", null));
-        var spec = new ListSpec<ExportProfile>
+        if (Scope is null && Enum.TryParse<ExportScope>(View, ignoreCase: true, out var view) && view is ExportScope.Review or ExportScope.Done)
         {
-            Id = "exports",
-            Action = "/Exports",
-            Label = "Exporte",
-            Noun = "Exporte",
-            SearchPlaceholder = "Name ...",
-            Search = (q, text) => q.Where(e => EF.Functions.ILike(e.Name, Like.Contains(text)) || EF.Functions.ILike(e.Description ?? "", Like.Contains(text))),
-            Sorts = new Dictionary<string, (string, Func<IQueryable<ExportProfile>, bool, IOrderedQueryable<ExportProfile>>)>
-            {
-                ["name"] = ("Name", (q, d) => d ? q.OrderByDescending(e => e.Name) : q.OrderBy(e => e.Name)),
-            },
-            DefaultSort = "name",
-        };
-        var result = await ListBuilder.RunAsync(db.ExportProfile.AsNoTracking().Include(e => e.TargetSchema), Request, spec, HttpContext.RequestAborted);
-        Toolbar = result.Toolbar;
-        Pager = result.Pager;
-        Table = TableModel.Of("export-table", "Exporte", result.Items,
-        [
-            (new TableColumn("Export"), e => Ui.NameWithSub(e.Name, $"/Exports/Edit?id={e.Id}", e.Description)),
-            (new TableColumn("Format"), e => Ui.Format(ExportService.Options(e).Format.ToString().ToUpperInvariant())),
-            (new TableColumn("Zielschema", HideOnPhone: true), e => Ui.Text(e.TargetSchema?.Name)),
-            (new TableColumn("Aufbau", HideOnPhone: true), e => Ui.Text(Describe(ExportService.Options(e)))),
-        ],
-        e => [new RowAction("download", "Ausführen", $"/Exports/Run?id={e.Id}"), new RowAction("edit", "Bearbeiten", $"/Exports/Edit?id={e.Id}")])
-        with { EmptyTitle = "Noch kein Export", EmptyText = "Lege einen Export an: Schema, Format, Felder.", EmptyIcon = "download" };
+            Scope = view;
+            // Whoever comes from the documents to look at wants to have them, and most of them are there because they are invalid.
+            OnlyValid = view != ExportScope.Review;
+        }
+
+        if (From is null && To is null)
+        {
+            // Whoever wants a period mostly wants the month that is over.
+            var month = Fmt.Today(clock);
+            To = month.AddDays(-month.Day);
+            From = To.Value.AddDays(1 - To.Value.Day);
+        }
+
+        await LoadAsync();
+        return Page();
     }
 
-    public static string Describe(ExportOptions o) => o.Format switch
+    /// <summary>The page with another choice (exchange.js takes the parts that change out of it).</summary>
+    public async Task<IActionResult> OnPostPreviewAsync()
     {
-        ExportFormat.Csv => (o.CsvLayout == CsvLayout.ItemPerRow ? $"eine Zeile je Eintrag von „{o.RowGroup}“" : "eine Zeile je Beleg") + $", Trenner „{o.CsvDelimiter}“, Dezimal „{o.CsvDecimalSeparator}“",
-        ExportFormat.Xml => $"<{o.XmlRoot}> / <{o.XmlInvoice}> / <{o.XmlItem}>",
-        _ => o.JsonIndented ? "eingerückt" : "kompakt",
-    } + (o.Groups.Count > 0 ? $" · Gruppen: {string.Join(", ", o.Groups)}" : " · alle Gruppen");
+        await LoadAsync();
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostDownloadAsync()
+    {
+        await LoadAsync();
+        if (Profile is null)
+        {
+            return Page();
+        }
+
+        try
+        {
+            var file = await exports.DownloadAsync(Profile, Choice, HttpContext.RequestAborted);
+            Response.Headers.CacheControl = "no-store";
+            return File(file.Bytes, file.ContentType, file.FileName);
+        }
+        catch (DefinitionException ex)
+        {
+            Problem = ex.Message;
+            return Page();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        Head("Exporte", null, ("Exporte", null));
+        ViewData["Tabs"] = ExportTabs.Of("now", User.IsInRole(nameof(UserRole.Admin)));
+        ViewData["ActiveHref"] = "/Exports";
+        var ct = HttpContext.RequestAborted;
+        Profile = (ProfileId is { } id ? await exports.FindAsync(id, ct) : null) ?? await exports.LastUsedAsync(ct);
+        if (Profile is null)
+        {
+            return;
+        }
+
+        ProfileId = Profile.Id;
+        Profiles = [.. (await exports.ProfilesAsync(ct)).Select(p => new Choice(p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), p.Name))];
+        if (Scope is null || (Scope == ExportScope.Selected && Selected.Count == 0) || (Scope == ExportScope.New && Profile.LastExportDate is null))
+        {
+            Scope = Selected.Count > 0 ? ExportScope.Selected : Profile.LastExportDate is null ? ExportScope.All : ExportScope.New;
+        }
+
+        async Task<string> Label(string text, ExportScope scope) => $"{text} ({Fmt.Integer(await exports.CountAsync(Choice with { Scope = scope }, Profile, ct))})";
+        Scopes = [];
+        if (Selected.Count > 0)
+        {
+            Scopes.Add(new Choice(nameof(ExportScope.Selected), await Label("Ausgewählte", ExportScope.Selected)));
+        }
+
+        if (Profile.LastExportDate is { } last)
+        {
+            Scopes.Add(new Choice(nameof(ExportScope.New), await Label("Neue und geänderte", ExportScope.New), $"seit dem Export am {Fmt.Moment(last)}"));
+        }
+
+        Scopes.Add(new Choice(nameof(ExportScope.All), await Label("Alle", ExportScope.All)));
+        Scopes.Add(new Choice(nameof(ExportScope.Done), await Label("Fertige", ExportScope.Done)));
+        Scopes.Add(new Choice(nameof(ExportScope.Review), await Label("Zu prüfen", ExportScope.Review)));
+        Scopes.Add(new Choice(nameof(ExportScope.Period), "Zeitraum"));
+
+        try
+        {
+            var ids = await exports.SelectAsync(Choice, Profile, ct);
+            Preview = await exports.PreviewAsync(Profile.TargetSchemaId, ExportService.Options(Profile), ids, ct);
+            Invalid = Scope == ExportScope.Selected || !OnlyValid ? 0 : await exports.CountAsync(Choice with { OnlyValid = false }, Profile, ct) - ids.Count;
+        }
+        catch (DefinitionException ex)
+        {
+            Problem = ex.Message;
+        }
+    }
 }

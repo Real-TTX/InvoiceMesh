@@ -1,81 +1,115 @@
 @page
 @model InvoiceMesh.Pages.Admin.ExportPlans.EditModel
 @{
-    var selections = Controls.Options.Of<ExportSelection>(InvoiceMesh.Pages.Admin.ExportPlans.EditModel.Of);
-    var deliveries = Controls.Options.Of<DeliveryKind>(InvoiceMesh.Pages.Admin.ExportPlans.IndexModel.Of);
-    var schedules = new List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>
-    {
-        new("Täglich", nameof(ScheduleKind.Daily)), new("Wöchentlich", nameof(ScheduleKind.Weekly)), new("Monatlich", nameof(ScheduleKind.Monthly)), new("Alle paar Stunden", nameof(ScheduleKind.Hourly)),
-    };
-    var days = Enum.GetValues<DayOfWeek>().Select(d => new Microsoft.AspNetCore.Mvc.Rendering.SelectListItem(InvoiceMesh.Services.Backup.BackupSchedule.DayName(d), d.ToString())).ToList();
+    var input = Model.Input;
     var plan = Model.Plan;
+    const string Nas = nameof(DeliveryKind.Smb);
+    const string Web = nameof(DeliveryKind.Webhook);
 }
 
-<form class="mat-form" method="post" asp-page-handler="" novalidate>
-    <input type="hidden" name="Id" value="@Model.Id" />
-    <im-summary />
-    @if (Model.Test is not null)
-    {
-        <div class="mat-alert mat-alert--@(Model.TestOk ? "success" : "danger")" role="status">@Ui.Icon(Model.TestOk ? "check-circle" : "alert")<div class="mat-alert__body">@Model.Test</div></div>
-    }
-    else if (plan?.LastRunDate is { } last)
-    {
-        <div class="mat-alert mat-alert--@(plan.LastRunOk ? "info" : "danger")" role="status">@Ui.Icon(plan.LastRunOk ? "history" : "alert")<div class="mat-alert__body"><strong>Zuletzt gelaufen @Fmt.Moment(last):</strong> @plan.LastStatus@(plan.IsEnabled && plan.NextRunDate is { } next ? $" Nächstes Mal {Fmt.Moment(next)}." : "")</div></div>
-    }
+@if (Model.Profiles.Count == 0)
+{
+    <div class="mat-empty mat-empty--framed">
+        <span class="mat-empty__icon">@Ui.Icon("download")</span>
+        <div class="mat-empty__title">Noch kein Profil</div>
+        <p>Lege zuerst fest, welche Felder in die Datei kommen.</p>
+        <a class="mat-btn mat-btn--primary" href="/Exports/Edit">@Ui.Icon("plus")<span>Profil anlegen</span></a>
+    </div>
+    return;
+}
 
-    @if (Model.Profiles.Count == 0)
-    {
-        <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">Es gibt noch keinen Export. <a href="/Exports/Edit">Lege zuerst einen Export an</a>: Er bestimmt Schema, Format und Felder der Datei.</div></div>
-    }
+<div class="@(plan is null ? "" : "im-split")">
+    <form class="mat-form im-stack" method="post" asp-page-handler="" asp-route-id="@Model.Id" novalidate>
+        <partial name="_MatFormSummary" model="ViewData.ModelState" />
+        @if (Model.Check is { } check)
+        {
+            <partial name="_Check" model="check" />
+        }
 
-    <im-card title="Was" icon="download">
-        <div class="mat-form__grid">
-            <im-input for="Input.Name" label="Name" required="true" full="true" hint="Zum Beispiel „Täglich an die Buchhaltung“." />
-            <im-select for="Input.ExportProfileId" label="Export" items="Model.Profiles" empty="(bitte wählen)" hint="Format (JSON, CSV, XML), Schema und Felder kommen aus dem Export." />
-            <im-select for="Input.Selection" label="Welche Belege" items="selections" />
-            <im-input for="Input.Days" label="Tage" type="number" min="1" max="3660" hint="Die letzten Tage, gezählt ab der Verarbeitung. Bei „Neue seit dem letzten Lauf“: wie weit der erste Lauf zurückgeht." />
-            <im-switch for="Input.OnlyValid" label="Nur Belege, die nicht ungültig sind" full="true" />
-            <im-switch for="Input.SkipEmpty" label="Keine Datei, wenn es nichts zu exportieren gibt" full="true" />
-            <im-switch for="Input.IsEnabled" label="Der Plan läuft von selbst" full="true" />
-        </div>
-    </im-card>
+        <im-card title="Was" icon="download">
+            <div class="mat-form__grid">
+                <mat-field name="Input.Name" label="Name" value="@input.Name" required maxlength="200" placeholder="Täglich an die Buchhaltung" autocomplete="off" full />
+                <mat-field name="Input.ExportProfileId" label="Profil" kind="select" options="@Model.Profiles" value="@input.ExportProfileId" required />
+                <mat-field name="Input.Selection" label="Belege" kind="select" options="@InvoiceMesh.Pages.Admin.ExportPlans.EditModel.Selections" value="@input.Selection" />
+                <mat-field name="Input.Days" id="Input_LastDays" label="Tage" kind="number" value="@input.Days" min="1" max="3660" show-if="Input.Selection" show-value="LastDays" />
+                @if (plan?.SinceDate is null)
+                {
+                    <mat-field name="Input.Days" label="Beim ersten Lauf zurück (Tage)" kind="number" value="@input.Days" min="1" max="3660" show-if="Input.Selection" show-value="New,OnlyNew" />
+                }
+                <mat-field name="Input.OnlyValid" label="Ungültige auslassen" kind="switch" value="@input.OnlyValid" full />
+                <mat-field name="Input.SkipEmpty" label="Keine Datei, wenn es nichts Neues gibt" kind="switch" value="@input.SkipEmpty" full />
+            </div>
+        </im-card>
 
-    <im-card title="Wann" icon="calendar">
-        <div class="mat-form__grid">
-            <im-select for="Input.Schedule" label="Wie oft" items="schedules" />
-            <im-input for="Input.IntervalHours" label="Alle … Stunden" type="number" min="1" max="168" show-if="Input.Schedule" show-value="Hourly" />
-            <im-input for="Input.TimeOfDay" label="Uhrzeit" type="time" show-if="Input.Schedule" show-value="Daily,Weekly,Monthly" hint="Die Uhrzeit dieser Installation." />
-            <im-select for="Input.DayOfWeek" label="Wochentag" items="days" show-if="Input.Schedule" show-value="Weekly" />
-            <im-input for="Input.DayOfMonth" label="Tag im Monat" type="number" min="1" max="31" show-if="Input.Schedule" show-value="Monthly" hint="Hat ein Monat weniger Tage, läuft der Plan am letzten Tag." />
-        </div>
-    </im-card>
+        <im-card title="Wann" icon="calendar">
+            <div class="mat-form__grid">
+                <mat-field name="Input.IsEnabled" label="Läuft von selbst" kind="switch" value="@input.IsEnabled" full />
+                <mat-field name="Input.Schedule" label="Wie oft" kind="select" options="@InvoiceMesh.Pages.Admin.ExportPlans.EditModel.Schedules" value="@input.Schedule" />
+                <mat-field name="Input.IntervalHours" label="Abstand in Stunden" kind="number" value="@input.IntervalHours" min="1" max="168" show-if="Input.Schedule" show-value="Hourly" />
+                <mat-field name="Input.DayOfWeek" label="Wochentag" kind="select" options="@InvoiceMesh.Pages.Admin.ExportPlans.EditModel.Weekdays" value="@input.DayOfWeek" show-if="Input.Schedule" show-value="Weekly" />
+                <mat-field name="Input.DayOfMonth" label="Tag im Monat" kind="number" value="@input.DayOfMonth" min="1" max="31" show-if="Input.Schedule" show-value="Monthly" />
+                <mat-field name="Input.TimeOfDay" label="Uhrzeit" kind="time-picker" value="@input.TimeOfDay" step="15" show-if="Input.Schedule" show-value="Daily,Weekly,Monthly" />
+            </div>
+        </im-card>
 
-    <im-card title="Wohin" icon="route">
-        <div class="mat-form__grid">
-            <im-select for="Input.Delivery" label="Wohin" items="deliveries" full="true" />
-            <im-input for="Input.Path" label="Ordner" full="true" hint="Ordner: ein Pfad relativ zum Daten-Volume (leer: exporte) oder ein eingehängter Ordner wie /exporte. NAS: ein Ordner in der Freigabe." show-if="Input.Delivery" show-value="Folder,Smb" />
-            <im-input for="Input.Host" label="Server" hint="Name oder Adresse des NAS, zum Beispiel nas.local" show-if="Input.Delivery" show-value="Smb" />
-            <im-input for="Input.Share" label="Freigabe" show-if="Input.Delivery" show-value="Smb" />
-            <im-input for="Input.Domain" label="Domäne (optional)" autocomplete="off" show-if="Input.Delivery" show-value="Smb" />
-            <im-input for="Input.UserName" label="Benutzername" autocomplete="off" show-if="Input.Delivery" show-value="Smb" />
-            <im-input for="Input.Password" label="Passwort" type="password" autocomplete="new-password" show-if="Input.Delivery" show-value="Smb" hint="@(Model.HasPassword ? "Leer lassen, um das gespeicherte Passwort zu behalten." : "Wird verschlüsselt gespeichert.")" />
-            <im-input for="Input.Url" label="Adresse" type="url" full="true" show-if="Input.Delivery" show-value="Webhook" hint="Die Datei geht per HTTP POST dorthin, mit ihrem Namen im Header Content-Disposition. Eine Antwort 2xx zählt als angenommen." />
-            <im-input for="Input.HeaderName" label="Header (optional)" autocomplete="off" show-if="Input.Delivery" show-value="Webhook" hint="Zum Beispiel Authorization" />
-            <im-input for="Input.HeaderValue" label="Wert des Headers" type="password" autocomplete="new-password" show-if="Input.Delivery" show-value="Webhook" hint="@(Model.HasHeaderValue ? "Leer lassen, um den gespeicherten Wert zu behalten." : "Zum Beispiel Bearer … – wird verschlüsselt gespeichert.")" />
-        </div>
-    </im-card>
+        <im-card title="Wohin" icon="route">
+            <div class="mat-form__grid">
+                <mat-field name="Input.Delivery" label="Ziel" kind="select" options="@InvoiceMesh.Pages.Admin.ExportPlans.EditModel.Deliveries" value="@input.Delivery" />
+                <mat-field name="Input.Host" label="Server" value="@input.Host" placeholder="nas.local" autocomplete="off" show-if="Input.Delivery" show-value="@Nas" />
+                <mat-field name="Input.Share" label="Freigabe" value="@input.Share" autocomplete="off" show-if="Input.Delivery" show-value="@Nas" />
+                <mat-field name="Input.Path" label="Ordner" value="@input.Path" autocomplete="off" show-if="Input.Delivery" show-value="Folder,Smb" />
+                <mat-field name="Input.UserName" label="Benutzername" value="@input.UserName" autocomplete="off" show-if="Input.Delivery" show-value="@Nas" />
+                <mat-field name="Input.Password" label="Passwort" kind="password" autocomplete="new-password" placeholder="@(Model.HasPassword ? "unverändert" : null)" show-if="Input.Delivery" show-value="@Nas" />
+                <mat-field name="Input.Domain" label="Domäne" value="@input.Domain" autocomplete="off" optional show-if="Input.Delivery" show-value="@Nas" />
+                <mat-field name="Input.Url" label="Adresse" kind="url" value="@input.Url" placeholder="https://" full show-if="Input.Delivery" show-value="@Web" />
+                <mat-field name="Input.HeaderName" label="Name des Headers" value="@input.HeaderName" placeholder="Authorization" autocomplete="off" optional show-if="Input.Delivery" show-value="@Web" />
+                <mat-field name="Input.HeaderValue" label="Wert des Headers" kind="password" autocomplete="new-password" placeholder="@(Model.HasHeaderValue ? "unverändert" : null)" optional show-if="Input.Delivery" show-value="@Web" />
+            </div>
+        </im-card>
+
+        @if (plan is not null)
+        {
+            <mat-buttons save="Speichern" back="/Admin/ExportPlans" delete-handler="Delete" delete-confirm="@($"„{plan.Name}“ löschen? Die abgelieferten Dateien bleiben.")">
+                <button type="submit" asp-page-handler="Test" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>Prüfen</span></button>
+                <button type="submit" asp-page-handler="Run" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary">@Ui.Icon("play")<span>Jetzt ausführen</span></button>
+            </mat-buttons>
+        }
+        else
+        {
+            <mat-buttons save="Speichern" back="/Admin/ExportPlans">
+                <button type="submit" asp-page-handler="Test" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>Prüfen</span></button>
+            </mat-buttons>
+        }
+    </form>
 
     @if (plan is not null)
     {
-        <im-buttons back-href="/Admin/ExportPlans" delete-url="@Url.Page("/Admin/ExportPlans/Edit", "Delete", new { id = Model.Id })" delete-confirm="Diesen Plan löschen? Die Dateien, die er abgeliefert hat, bleiben.">
-            <button type="submit" formnovalidate asp-page-handler="Test" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>Prüfen</span></button>
-            <button type="submit" formnovalidate asp-page-handler="Run" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary" data-confirm="Diesen Export jetzt ausführen und abliefern?" data-confirm-ok="Jetzt ausführen">@Ui.Icon("play")<span>Jetzt ausführen</span></button>
-        </im-buttons>
+        <aside class="im-stack">
+            <im-card title="Läufe" icon="history">
+                @if (plan.IsEnabled && plan.NextRunDate is { } next)
+                {
+                    <p class="im-next">@Ui.Icon("clock")<span>Nächster Lauf @Fmt.Moment(next)</span></p>
+                }
+                @if (Model.Runs.Count == 0)
+                {
+                    <p class="mat-muted">Noch kein Lauf.</p>
+                }
+                else
+                {
+                    <ul class="im-notes">
+                        @foreach (var r in Model.Runs)
+                        {
+                            <li class="im-note">
+                                @Ui.Icon(r.Ok ? "check-circle" : "x-circle", r.Ok ? "im-note__icon im-note__icon--ok" : "im-note__icon im-note__icon--error")
+                                <div class="im-note__body">
+                                    <span>@r.Message</span>
+                                    <span class="im-note__meta">@Fmt.Moment(r.StartedDate)@(r.IsManual ? ", von Hand" : "")</span>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </im-card>
+        </aside>
     }
-    else
-    {
-        <im-buttons back-href="/Admin/ExportPlans">
-            <button type="submit" formnovalidate asp-page-handler="Test" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>Prüfen</span></button>
-        </im-buttons>
-    }
-</form>
+</div>

@@ -2,20 +2,20 @@
 @model InvoiceMesh.Pages.Admin.ApiKeys.EditModel
 @{
     var key = Model.Key;
+    var input = Model.Input;
 }
 
-<form class="mat-form" method="post" asp-page-handler="" novalidate>
-    <input type="hidden" name="Id" value="@Model.Id" />
-    <im-summary />
+<form class="mat-form im-stack" method="post" asp-page-handler="" asp-route-id="@Model.Id" novalidate>
+    <partial name="_MatFormSummary" model="ViewData.ModelState" />
 
     @if (Model.NewKey is { } plain)
     {
         <div class="mat-alert mat-alert--success" role="status">
             @Ui.Icon("key")
             <div class="mat-alert__body">
-                <strong>Der neue Schlüssel – er wird nur jetzt angezeigt.</strong> Kopiere ihn in das System, das ihn benutzt. InvoiceMesh speichert nur eine Prüfsumme; geht er verloren, erzeugst du einen neuen.
+                <strong>Kopiere den Schlüssel jetzt, er wird nur dieses eine Mal gezeigt.</strong>
                 <div class="mat-input-group im-newkey">
-                    <input class="mat-input mat-mono" id="new-key" value="@plain" readonly aria-label="Der neue API-Schlüssel" />
+                    <input class="mat-input mat-mono" id="new-key" value="@plain" readonly aria-label="Der neue Schlüssel" />
                     <button type="button" class="mat-btn mat-btn--secondary" data-copy="#new-key">@Ui.Icon("copy")<span>Kopieren</span></button>
                 </div>
             </div>
@@ -24,16 +24,19 @@
 
     <im-card title="Schlüssel" icon="key">
         <div class="mat-form__grid">
-            <im-input for="Input.Name" label="Name" required="true" full="true" hint="Wer ihn benutzt, zum Beispiel „ERP“ oder „Scanner-Software“." />
-            <im-switch for="Input.CanImport" label="Darf Belege einliefern" full="true" />
-            <im-switch for="Input.CanRead" label="Darf Belege, Daten und Dateien lesen" full="true" />
-            <im-input for="Input.ExpiresDate" label="Gültig bis (optional)" type="date" hint="Leer: ohne Ablauf. Gültig bis zum Ende dieses Tages." />
-            <im-switch for="Input.IsEnabled" label="Eingeschaltet" />
+            <mat-field name="Input.Name" label="Name" value="@input.Name" placeholder="Zum Beispiel ERP" required maxlength="200" autocomplete="off" />
+            <mat-field name="Input.ExpiresDate" label="Gültig bis" kind="date-picker" value="@Fmt.Iso(input.ExpiresDate)" min="today" optional />
+            <mat-field name="Input.CanImport" label="Darf Belege einliefern" kind="switch" value="@input.CanImport" full />
+            <mat-field name="Input.CanRead" label="Darf Belege und Daten abholen" kind="switch" value="@input.CanRead" full />
+            @if (key is not null)
+            {
+                <mat-field name="Input.IsEnabled" label="Eingeschaltet" kind="switch" value="@input.IsEnabled" full />
+            }
         </div>
         @if (key is not null)
         {
-            <dl class="mat-kv">
-                <dt>Schlüssel</dt><dd class="im-source">@key.KeyPrefix…</dd>
+            <dl class="mat-kv im-keyfacts">
+                <dt>Beginnt mit</dt><dd class="mat-mono">@key.KeyPrefix…</dd>
                 <dt>Angelegt</dt><dd>@Fmt.Moment(key.CreateDate)</dd>
                 <dt>Zuletzt benutzt</dt><dd>@(key.LastUsedDate is null ? "noch nie" : Fmt.Moment(key.LastUsedDate))</dd>
             </dl>
@@ -42,12 +45,12 @@
 
     @if (key is not null)
     {
-        <im-buttons back-href="/Admin/ApiKeys" delete-url="@Url.Page("/Admin/ApiKeys/Edit", "Delete", new { id = Model.Id })" delete-confirm="Diesen Schlüssel löschen? Er funktioniert ab sofort nicht mehr.">
-            <button type="submit" formnovalidate asp-page-handler="Renew" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary" data-confirm="Einen neuen Schlüssel erzeugen? Der alte funktioniert ab sofort nicht mehr." data-confirm-ok="Neu erzeugen">@Ui.Icon("refresh")<span>Neu erzeugen</span></button>
-        </im-buttons>
+        <mat-buttons save="Speichern" back="/Admin/ApiKeys" delete-handler="Delete" delete-confirm="@($"„{key.Name}“ löschen? Der Schlüssel gilt dann sofort nicht mehr.")">
+            <button type="submit" formnovalidate asp-page-handler="Renew" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary" data-confirm="Einen neuen Schlüssel erzeugen? Der alte gilt dann sofort nicht mehr." data-confirm-ok="Neu erzeugen">@Ui.Icon("refresh")<span>Neu erzeugen</span></button>
+        </mat-buttons>
     }
     else
     {
-        <im-buttons back-href="/Admin/ApiKeys" save-text="Schlüssel erzeugen" save-icon="key" />
+        <mat-buttons save="Schlüssel erzeugen" save-icon="key" back="/Admin/ApiKeys" />
     }
 </form>

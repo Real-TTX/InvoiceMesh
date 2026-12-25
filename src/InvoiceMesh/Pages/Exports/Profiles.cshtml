@@ -1,0 +1,11 @@
+@page
+@model InvoiceMesh.Pages.Exports.ProfilesModel
+
+<div class="mat-list" data-open-rows>
+    <partial name="_MatToolbar" model="Model.Toolbar" />
+    <partial name="_Table" model="Model.Table" />
+    <partial name="_MatPager" model="Model.Pager" />
+    <div class="mat-actions">
+        <a class="mat-btn mat-btn--primary" href="/Exports/Edit">@Ui.Icon("plus")<span>Neues Profil</span></a>
+    </div>
+</div>

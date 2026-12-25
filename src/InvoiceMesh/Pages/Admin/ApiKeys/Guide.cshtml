@@ -1,0 +1,33 @@
+@page
+@model InvoiceMesh.Pages.Admin.ApiKeys.GuideModel
+
+<div class="im-stack">
+    @for (var i = 0; i < Model.Steps.Count; i++)
+    {
+        var (title, command, answer) = Model.Steps[i];
+        <section class="mat-card" aria-labelledby="api-step-@i">
+            <div class="mat-card__head">
+                <span class="mat-badge mat-badge--soft">@(i + 1)</span>
+                <h2 class="mat-card__title" id="api-step-@i">@title</h2>
+                <button type="button" class="mat-btn mat-btn--ghost mat-btn--sm im-card-end" data-copy="#api-command-@i">@Ui.Icon("copy")<span>Kopieren</span></button>
+            </div>
+            <div class="mat-card__body im-stack">
+                <pre class="im-code im-code--wrap" id="api-command-@i" tabindex="0" aria-label="Befehl: @title">@command</pre>
+                <pre class="im-code im-code--wrap" tabindex="0" aria-label="Antwort: @title">@answer</pre>
+            </div>
+        </section>
+    }
+
+    <section class="mat-card" aria-labelledby="api-errors">
+        <div class="mat-card__head">@Ui.Icon("alert")<h2 class="mat-card__title" id="api-errors">Wenn etwas nicht geht</h2></div>
+        <div class="mat-card__body im-stack">
+            <pre class="im-code im-code--wrap" tabindex="0" aria-label="Beispiel für einen Fehler">{ "code": "not_ready", "message": "Der Beleg hat noch keine Daten." }</pre>
+            <p>Das Programm entscheidet nach <code>code</code>. Bei einer Antwort ab 500 dieselbe Anfrage später wiederholen.</p>
+        </div>
+    </section>
+
+    <div class="mat-btn-row">
+        <a class="mat-btn mat-btn--primary" href="/api/v1/openapi.json" download="invoicemesh-openapi.json">@Ui.Icon("download")<span>OpenAPI-Dokument</span></a>
+        <a class="mat-btn mat-btn--secondary" href="/Admin/ApiKeys">@Ui.Icon("back")<span>Zurück</span></a>
+    </div>
+</div>

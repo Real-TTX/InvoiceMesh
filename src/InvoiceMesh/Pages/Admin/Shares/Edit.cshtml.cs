@@ -1,13 +1,11 @@
-using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Admin.Shares;
 
 /// <summary>One link: its address, its limits and what it showed. It can be called back, and it can be deleted.</summary>
-public sealed class EditModel(ImDbContext db, ShareService shares, TimeProvider clock, ActivityLogger log) : PageModelBase
+public sealed class EditModel(ShareService shares, TimeProvider clock) : PageModelBase
 {
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
@@ -22,28 +20,20 @@ public sealed class EditModel(ImDbContext db, ShareService shares, TimeProvider 
 
     public async Task<IActionResult> OnPostRevokeAsync()
     {
-        var link = await db.ShareLink.FirstOrDefaultAsync(l => l.Id == Id);
-        if (link is null)
+        if (await shares.RevokeAsync(Id, HttpContext.RequestAborted) is null)
         {
             return NotFound();
         }
 
-        link.RevokedDate ??= clock.GetUtcNow().UtcDateTime;
-        await db.SaveChangesAsync();
-        await log.LogAsync("Freigabe-Link widerrufen", "ShareLink", link.Id, link.Title);
-        Flash("Der Link ist widerrufen. Wer ihn hat, sieht nichts mehr.");
+        Flash("Widerrufen. Wer den Link hat, sieht nichts mehr.");
         return RedirectToPage(new { id = Id });
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        var link = await db.ShareLink.FirstOrDefaultAsync(l => l.Id == Id);
-        if (link is not null)
+        if (await shares.DeleteAsync(Id, HttpContext.RequestAborted) is { } link)
         {
-            db.ShareLink.Remove(link);
-            await db.SaveChangesAsync();
-            await log.LogAsync("Freigabe-Link gelöscht", "ShareLink", link.Id, link.Title);
-            Flash("Der Link ist gelöscht.");
+            Flash($"„{link.Title}“ ist gelöscht.");
         }
 
         return RedirectToPage("/Admin/Shares/Index");
@@ -51,8 +41,7 @@ public sealed class EditModel(ImDbContext db, ShareService shares, TimeProvider 
 
     private async Task<bool> LoadAsync()
     {
-        var link = await db.ShareLink.AsNoTracking().Include(l => l.Invoice).FirstOrDefaultAsync(l => l.Id == Id);
-        if (link is null)
+        if (await shares.FindAsync(Id, HttpContext.RequestAborted) is not { } link)
         {
             return false;
         }

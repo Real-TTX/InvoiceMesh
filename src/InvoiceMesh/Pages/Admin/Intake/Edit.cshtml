@@ -1,64 +1,153 @@
 @page
 @model InvoiceMesh.Pages.Admin.Intake.EditModel
 @{
-    var kinds = Controls.Options.Of<IntakeKind>(InvoiceMesh.Pages.Admin.Intake.IndexModel.Of);
-    var securities = Controls.Options.Of<MailSecurity>(InvoiceMesh.Pages.Admin.Intake.EditModel.Of);
+    var input = Model.Input;
     var source = Model.Source;
 }
 
-<form class="mat-form" method="post" asp-page-handler="" novalidate>
-    <input type="hidden" name="Id" value="@Model.Id" />
-    <im-summary />
-    @if (Model.Test is not null)
-    {
-        <div class="mat-alert mat-alert--@(Model.TestOk ? "success" : "danger")" role="status">@Ui.Icon(Model.TestOk ? "check-circle" : "alert")<div class="mat-alert__body">@Model.Test</div></div>
-    }
-    else if (source?.LastRunDate is { } last)
-    {
-        <div class="mat-alert mat-alert--@(source.LastRunOk ? "info" : "danger")" role="status">@Ui.Icon(source.LastRunOk ? "history" : "alert")<div class="mat-alert__body"><strong>Zuletzt abgeholt @Fmt.Moment(last):</strong> @source.LastStatus@(source.IsEnabled && source.NextRunDate is { } next ? $" Nächstes Mal {Fmt.Moment(next)}." : "")</div></div>
-    }
+@if (Model.Kind is not { } kind)
+{
+    <div class="mat-card">
+        <ul class="mat-itemlist" aria-label="Woher kommen die Belege?">
+            @foreach (var (k, icon, title, note) in new[]
+            {
+                (IntakeKind.Mailbox, "mail", "E-Mail", "Anhänge aus einem Postfach"),
+                (IntakeKind.Smb, "hard-drive", "NAS", "Dateien aus einer Freigabe, zum Beispiel vom Scanner"),
+                (IntakeKind.Folder, "folder-open", "Ordner", "Dateien aus einem Ordner auf dem Server"),
+            })
+            {
+                <li class="mat-item">
+                    <a class="mat-item__main" href="/Admin/Intake/Edit?kind=@k">
+                        <span class="mat-item__lead">@Ui.Icon(icon)</span>
+                        <span class="mat-item__body"><span class="mat-item__title">@title</span><span class="mat-item__text">@note</span></span>
+                        <span class="mat-item__end">@Ui.Icon("chevron-right")</span>
+                    </a>
+                </li>
+            }
+        </ul>
+    </div>
+    <mat-buttons back="/Admin/Intake" />
+    return;
+}
 
-    <im-card title="Eingang" icon="folder-open">
-        <div class="mat-form__grid">
-            <im-input for="Input.Name" label="Name" required="true" hint="Zum Beispiel „Scanner im Büro“ oder „rechnungen@firma.example.com“." />
-            <im-select for="Input.Kind" label="Art" items="kinds" />
-            <im-input for="Input.IntervalMinutes" label="Abholen alle … Minuten" type="number" min="1" max="1440" />
-            <im-switch for="Input.IsEnabled" label="Wird von selbst abgeholt" />
-        </div>
-    </im-card>
+<div class="@(source is null ? "" : "im-split")">
+    <form class="mat-form im-stack" method="post" asp-page-handler="" asp-route-id="@Model.Id" asp-route-kind="@(source is null ? kind.ToString() : null)"
+          data-mail-settings="@Url.Page("/Admin/Intake/Edit", "MailSettings", new { kind })" novalidate>
+        <partial name="_MatFormSummary" model="ViewData.ModelState" />
+        @if (Model.Check is { } check)
+        {
+            <partial name="_Check" model="check" />
+        }
+        else if (source is { LastRunOk: false })
+        {
+            <div class="mat-alert mat-alert--danger" role="status">@Ui.Icon("alert")<div class="mat-alert__body">@source.LastStatus <span class="mat-muted">@Fmt.Moment(source.LastRunDate)</span></div></div>
+        }
 
-    <im-card title="Wo" icon="hard-drive">
-        <div class="mat-form__grid">
-            <im-input for="Input.Host" label="Server" hint="NAS: Name oder Adresse, zum Beispiel nas.local (SMB, Port 445). Postfach: der IMAP-Server, zum Beispiel imap.example.com." show-if="Input.Kind" show-value="Smb,Mailbox" />
-            <im-input for="Input.Share" label="Freigabe" hint="Der Name des freigegebenen Ordners, zum Beispiel Scans" show-if="Input.Kind" show-value="Smb" />
-            <im-input for="Input.Port" label="Port" type="number" min="1" max="65535" hint="993 bei TLS, 143 bei STARTTLS" show-if="Input.Kind" show-value="Mailbox" />
-            <im-select for="Input.Security" label="Verschlüsselung" items="securities" show-if="Input.Kind" show-value="Mailbox" />
-            <im-input for="Input.Path" label="Ordner" full="true" hint="Ordner: ein Pfad relativ zum Daten-Volume (leer: eingang) oder ein eingehängter Ordner wie /eingang. NAS: ein Ordner in der Freigabe (leer: die Freigabe selbst)." show-if="Input.Kind" show-value="Folder,Smb" />
-            <im-input for="Input.MailFolder" label="Ordner im Postfach" hint="Meist INBOX. Gelesen werden die ungelesenen E-Mails." show-if="Input.Kind" show-value="Mailbox" />
-            <im-input for="Input.Domain" label="Domäne (optional)" autocomplete="off" show-if="Input.Kind" show-value="Smb" />
-            <im-input for="Input.UserName" label="Benutzername" autocomplete="off" hint="Beim Postfach meist die E-Mail-Adresse" show-if="Input.Kind" show-value="Smb,Mailbox" />
-            <im-input for="Input.Password" label="Passwort" type="password" autocomplete="new-password" hint="@(Model.HasPassword ? "Leer lassen, um das gespeicherte Passwort zu behalten." : "Beim Postfach ein App-Passwort, wenn der Anbieter eines verlangt. Wird verschlüsselt gespeichert.")" show-if="Input.Kind" show-value="Smb,Mailbox" />
-        </div>
-    </im-card>
+        @if (kind == IntakeKind.Mailbox)
+        {
+            <im-card title="Postfach" icon="mail">
+                <div class="mat-form__grid">
+                    <mat-field name="Input.Address" label="E-Mail-Adresse" kind="email" value="@input.Address" placeholder="rechnungen@firma.example" autocomplete="off" required="@string.IsNullOrEmpty(input.UserName)" />
+                    <mat-field name="Input.Password" label="Passwort" kind="password" autocomplete="new-password" placeholder="@(Model.HasPassword ? "unverändert" : null)" required="@(!Model.HasPassword)" />
+                    <p class="im-mailnote mat-field--full" role="status" data-mail-note hidden="@(Model.MailNote is null)">@Model.MailNote</p>
+                    <mat-field name="Input.MailFolder" label="Ordner im Postfach" value="@input.MailFolder" autocomplete="off" />
+                </div>
+                <details class="im-more" open="@Model.ShowServer">
+                    <summary>Server</summary>
+                    <div class="mat-form__grid">
+                        <mat-field name="Input.Host" label="IMAP-Server" value="@input.Host" placeholder="wird aus der Adresse ermittelt" autocomplete="off" full />
+                        <mat-field name="Input.Port" label="Port" kind="number" value="@input.Port" min="1" max="65535" />
+                        <mat-field name="Input.Security" label="Verschlüsselung" kind="select" options="@InvoiceMesh.Pages.Admin.Intake.EditModel.Securities" value="@input.Security" />
+                        <mat-field name="Input.UserName" label="Benutzername" value="@input.UserName" placeholder="wie die Adresse" autocomplete="off" optional full />
+                    </div>
+                </details>
+            </im-card>
+        }
+        else if (kind == IntakeKind.Smb)
+        {
+            <im-card title="NAS" icon="hard-drive">
+                <div class="mat-form__grid">
+                    <mat-field name="Input.Host" label="Server" value="@input.Host" placeholder="nas.local" autocomplete="off" required />
+                    <mat-field name="Input.Share" label="Freigabe" value="@input.Share" placeholder="Scans" autocomplete="off" required />
+                    <mat-field name="Input.UserName" label="Benutzername" value="@input.UserName" autocomplete="off" />
+                    <mat-field name="Input.Password" label="Passwort" kind="password" autocomplete="new-password" placeholder="@(Model.HasPassword ? "unverändert" : null)" />
+                    <mat-field name="Input.Path" label="Ordner" value="@input.Path" autocomplete="off" optional />
+                    <mat-field name="Input.Domain" label="Domäne" value="@input.Domain" autocomplete="off" optional />
+                </div>
+            </im-card>
+        }
+        else
+        {
+            <im-card title="Ordner" icon="folder-open">
+                <mat-field name="Input.Path" label="Ordner" value="@input.Path" placeholder="eingang" hint="Ein Ordner im Datenverzeichnis, oder ein ganzer Pfad wie /eingang." autocomplete="off" />
+            </im-card>
+        }
 
-    <im-card title="Danach" icon="check-square">
-        <div class="mat-form__grid">
-            <im-input for="Input.DoneFolder" label="Danach verschieben nach" full="true" hint="Ordner und NAS: ein Ordner unterhalb, zum Beispiel verarbeitet; leer löscht die Datei (das Original bleibt in InvoiceMesh). Dateien, aus denen kein Beleg wurde, landen in fehler. Postfach: ein Ordner im Postfach, zum Beispiel Rechnungen/Verarbeitet; leer lässt die E-Mail als gelesen liegen." />
-        </div>
-        <p class="mat-hint">ZIP-Dateien werden ausgepackt, jede Datei darin wird ein Beleg. Aus E-Mails werden PDF-, XML- und ZIP-Anhänge genommen, Bilder nur als echte Anhänge (nicht das Logo in der Signatur).</p>
-    </im-card>
+        <im-card title="Abholen" icon="clock">
+            <div class="mat-form__grid">
+                <mat-field name="Input.IsEnabled" label="Holt von selbst ab" kind="switch" value="@input.IsEnabled" full />
+                <mat-field name="Input.IntervalMinutes" label="Wie oft" kind="select" options="@Model.Intervals" value="@input.IntervalMinutes" show-if="Input.IsEnabled" show-value="true" />
+                <mat-field name="Input.Done" label="Danach" kind="select" options="@Model.DoneChoices" value="@input.Done" />
+                <mat-field name="Input.DoneFolder" label="@(kind == IntakeKind.Mailbox ? "Ordner für erledigte E-Mails" : "Unterordner")" value="@input.DoneFolder" autocomplete="off" show-if="Input.Done" show-value="move" />
+                <mat-field name="Input.Name" label="Name" value="@input.Name" maxlength="200" autocomplete="off" optional />
+            </div>
+        </im-card>
+
+        @if (source is not null)
+        {
+            <mat-buttons save="Speichern" back="/Admin/Intake" delete-handler="Delete" delete-label="Trennen" delete-confirm="@($"„{source.Name}“ trennen? Die Belege bleiben.")">
+                <button type="submit" asp-page-handler="Test" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>Prüfen</span></button>
+                <button type="submit" formnovalidate asp-page-handler="Run" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary">@Ui.Icon("download")<span>Jetzt abholen</span></button>
+            </mat-buttons>
+        }
+        else
+        {
+            <mat-buttons save="Verbinden" save-icon="plug" back="/Admin/Intake/Edit">
+                <button type="submit" asp-page-handler="Test" asp-route-kind="@kind" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>Prüfen</span></button>
+            </mat-buttons>
+        }
+    </form>
 
     @if (source is not null)
     {
-        <im-buttons back-href="/Admin/Intake" delete-url="@Url.Page("/Admin/Intake/Edit", "Delete", new { id = Model.Id })" delete-confirm="Diesen Eingang löschen? Die Belege, die über ihn kamen, bleiben.">
-            <button type="submit" formnovalidate asp-page-handler="Test" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>Prüfen</span></button>
-            <button type="submit" formnovalidate asp-page-handler="Run" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary">@Ui.Icon("download")<span>Jetzt abholen</span></button>
-        </im-buttons>
+        <aside class="im-stack">
+            <im-card title="Zuletzt gekommen" icon="history">
+                @if (source.IsEnabled && source.NextRunDate is { } next)
+                {
+                    <p class="im-next">@Ui.Icon("clock")<span>Schaut @Fmt.Time(next) Uhr wieder nach</span></p>
+                }
+                @if (Model.Items.Count == 0)
+                {
+                    <p class="mat-muted">Noch nichts.</p>
+                }
+                else
+                {
+                    <ul class="im-notes">
+                        @foreach (var item in Model.Items)
+                        {
+                            var (icon, tone, text) = InvoiceMesh.Pages.Admin.Intake.EditModel.Of(item);
+                            <li class="im-note">
+                                @Ui.Icon(icon, "im-note__icon im-note__icon--" + tone)
+                                <div class="im-note__body">
+                                    @if (item.Invoice is { } doc)
+                                    {
+                                        <a class="im-note__title" href="/Invoices/Details?id=@doc.Id">@item.Name</a>
+                                    }
+                                    else
+                                    {
+                                        <span class="im-note__title">@item.Name</span>
+                                    }
+                                    @if (item.Message is { } message)
+                                    {
+                                        <span>@message</span>
+                                    }
+                                    <span class="im-note__meta">@Fmt.Moment(item.SeenDate), @text@(item.Origin is null ? "" : $", von {item.Origin}")</span>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </im-card>
+        </aside>
     }
-    else
-    {
-        <im-buttons back-href="/Admin/Intake">
-            <button type="submit" formnovalidate asp-page-handler="Test" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>Prüfen</span></button>
-        </im-buttons>
-    }
-</form>
+</div>

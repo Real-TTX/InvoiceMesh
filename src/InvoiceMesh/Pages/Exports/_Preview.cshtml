@@ -1,0 +1,61 @@
+@model (ExportPreview? Preview, string? Problem, int Invalid)
+@*
+    The start of the file: rows of a CSV file as they stand in it, or the first lines of JSON and XML. It is made again with every change of the form beside it
+    (exchange.js), so it is what the download will hold.
+*@
+<section class="mat-card im-preview" id="export-preview" aria-labelledby="export-preview-title" data-live-part>
+    <div class="mat-card__head">
+        @Ui.Icon("eye")
+        <h2 class="mat-card__title" id="export-preview-title">Vorschau</h2>
+        @if (Model.Preview is { Documents: > 0 } p)
+        {
+            <span class="mat-card__sub" role="status">
+                @Ui.CountNoun(p.Documents, "Belege")@(p.Table is { } t && p.Shown == p.Documents ? $", {Ui.CountNoun(t.RowCount, "Zeilen")}" : p.Documents > p.Shown ? $", die ersten {p.Shown}" : "")
+            </span>
+        }
+    </div>
+    @if (Model.Problem is { } problem)
+    {
+        <div class="mat-card__body"><div class="mat-alert mat-alert--danger" role="alert">@Ui.Icon("alert")<div class="mat-alert__body">@problem</div></div></div>
+    }
+    else if (Model.Preview is not { Documents: > 0 } preview)
+    {
+        <div class="mat-empty">
+            <span class="mat-empty__icon">@Ui.Icon("file-text")</span>
+            <div class="mat-empty__title">Keine Belege</div>
+            <p>@(Model.Invalid > 0 ? $"{Ui.Plural(Model.Invalid, "ungültiger Beleg ist", "ungültige Belege sind")} ausgelassen." : "Wähle andere Belege.")</p>
+        </div>
+    }
+    else
+    {
+        @if (Model.Invalid > 0 || preview.Skipped.Count > 0)
+        {
+            <p class="im-preview__note">
+                @Ui.Icon("info")
+                <span>
+                    @if (Model.Invalid > 0) { <text>@Ui.Plural(Model.Invalid, "ungültiger Beleg ist", "ungültige Belege sind") nicht dabei. </text> }
+                    @if (preview.Skipped.Count > 0) { <text>Ohne Daten: @string.Join(", ", preview.Skipped.Take(3).Select(s => $"{s.Name} ({s.Reason})")).</text> }
+                </span>
+            </p>
+        }
+        @if (preview.Table is { } table)
+        {
+            <div class="im-sheet" tabindex="0" role="region" aria-label="Die ersten Zeilen der Datei">
+                <table>
+                    <caption class="mat-sr-only">Die ersten Zeilen der Datei</caption>
+                    <thead><tr>@foreach (var h in table.Head) { <th scope="col">@h</th> }</tr></thead>
+                    <tbody>
+                        @foreach (var row in table.Rows)
+                        {
+                            <tr>@foreach (var cell in row) { <td>@cell</td> }</tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        else
+        {
+            <pre class="im-code im-preview__text" tabindex="0" aria-label="Der Anfang der Datei">@preview.Text</pre>
+        }
+    }
+</section>

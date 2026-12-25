@@ -1,25 +1,24 @@
 using System.ComponentModel.DataAnnotations;
 using InvoiceMesh.Configuration;
-using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Automation;
 using InvoiceMesh.Services.Backup;
+using MatUi.Razor;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Admin.ExportPlans;
 
 /// <summary>
 /// A planned export: which export, which documents, when, and where the file goes. Passwords and the value of the webhook header are kept protected.
-/// "Prüfen" tries the delivery, "Jetzt ausführen" runs the plan now (the documents of the run count as delivered).
+/// Saving tries a folder and a NAS by itself, "Prüfen" also an address (which gets a small test message); "Jetzt ausführen" saves and runs the plan now (the
+/// documents of the run count as delivered). The last runs stand beside the form.
 /// </summary>
-public sealed class EditModel(ImDbContext db, SecretProtector secrets, ExportPlanService plans, ActivityLogger log, TimeProvider clock) : PageModelBase
+public sealed class EditModel(ExportPlanService plans, ExportService exports, SecretProtector secrets) : PageModelBase
 {
     public sealed class InputModel
     {
-        [Required(ErrorMessage = "Bitte gib dem Plan einen Namen.")]
+        [Required(ErrorMessage = "Gib dem Plan einen Namen.")]
         [Display(Name = "Name")]
         public string Name { get; set; } = "";
 
@@ -31,7 +30,7 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ExportPla
         [Display(Name = "Welche Belege")]
         public ExportSelection Selection { get; set; } = ExportSelection.New;
 
-        [Range(1, 3660, ErrorMessage = "Bitte gib zwischen 1 und 3660 Tage an.")]
+        [Range(1, 3660, ErrorMessage = "Zwischen 1 und 3660 Tagen.")]
         [Display(Name = "Tage")]
         public int Days { get; set; } = 7;
 
@@ -41,14 +40,14 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ExportPla
 
         public ScheduleKind Schedule { get; set; } = ScheduleKind.Daily;
 
-        [Range(1, 168, ErrorMessage = "Das Intervall liegt zwischen 1 und 168 Stunden.")]
+        [Range(1, 168, ErrorMessage = "Zwischen 1 und 168 Stunden.")]
         public int IntervalHours { get; set; } = 6;
 
         public string TimeOfDay { get; set; } = "06:00";
 
         public DayOfWeek DayOfWeek { get; set; } = DayOfWeek.Monday;
 
-        [Range(1, 31, ErrorMessage = "Der Tag liegt zwischen 1 und 31.")]
+        [Range(1, 31, ErrorMessage = "Zwischen 1 und 31.")]
         public int DayOfMonth { get; set; } = 1;
 
         [Display(Name = "Wohin")]
@@ -87,17 +86,24 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ExportPla
 
     public ExportPlan? Plan { get; private set; }
 
-    public List<SelectListItem> Profiles { get; private set; } = [];
+    public List<ExportPlanRun> Runs { get; private set; } = [];
 
-    public string? Test { get; private set; }
+    public List<Choice> Profiles { get; private set; } = [];
 
-    public bool TestOk { get; private set; }
+    /// <summary>The answer of the other side: was it reached, what did it say, and was it asked while saving (then the person may save anyway).</summary>
+    public (bool Ok, string Message, bool Saving)? Check { get; private set; }
 
     public bool HasPassword => !string.IsNullOrEmpty(Plan?.PasswordProtected);
 
     public bool HasHeaderValue => !string.IsNullOrEmpty(Plan?.HeaderValueProtected);
 
-    public static string Of(ExportSelection s) => s == ExportSelection.New ? "Neue seit dem letzten Lauf" : "Die der letzten Tage, jedes Mal";
+    public static List<Choice> Selections => [.. Enum.GetValues<ExportSelection>().Select(s => new Choice(s.ToString(), ExportPlanService.Of(s)))];
+
+    public static List<Choice> Schedules => [new(nameof(ScheduleKind.Daily), "Täglich"), new(nameof(ScheduleKind.Weekly), "Wöchentlich"), new(nameof(ScheduleKind.Monthly), "Monatlich"), new(nameof(ScheduleKind.Hourly), "Alle paar Stunden")];
+
+    public static List<Choice> Weekdays => [.. Enum.GetValues<DayOfWeek>().OrderBy(d => ((int)d + 6) % 7).Select(d => new Choice(d.ToString(), BackupSchedule.DayName(d)))];
+
+    public static List<Choice> Deliveries => [.. Enum.GetValues<DeliveryKind>().Select(d => new Choice(d.ToString(), IndexModel.Of(d)))];
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -117,35 +123,30 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ExportPla
         }
         else
         {
-            Input.ExportProfileId = Profiles.Count > 0 ? long.Parse(Profiles[0].Value) : null;
+            Input.ExportProfileId = (await exports.LastUsedAsync(HttpContext.RequestAborted))?.Id;
             Input.Path = "exporte";
         }
 
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    public async Task<IActionResult> OnPostAsync(bool force = false)
     {
         if (!await PrepareAsync())
         {
             return NotFound();
         }
 
-        var time = Validate();
-        if (!ModelState.IsValid)
+        if (await SaveAsync(force) is not { } plan)
         {
             return Page();
         }
 
-        var plan = Plan is { } existing ? await db.ExportPlan.FirstAsync(p => p.Id == existing.Id) : db.ExportPlan.Add(new ExportPlan()).Entity;
-        Apply(plan, time);
-        plan.NextRunDate = BackupSchedule.Next(plan, clock.GetUtcNow().UtcDateTime, Fmt.Zone);
-        await db.SaveChangesAsync();
-        await log.LogAsync("Geplanter Export gespeichert", nameof(ExportPlan), plan.Id, plan.Name);
-        Flash(plan.IsEnabled ? $"Der Plan ist gespeichert. Er läuft zum ersten Mal am {Fmt.Moment(plan.NextRunDate)}." : "Der Plan ist gespeichert. Er ist ausgeschaltet.");
+        Flash(plan.IsEnabled ? $"Gespeichert. Der nächste Lauf ist am {Fmt.Moment(plan.NextRunDate)}." : "Gespeichert. Der Plan ist ausgeschaltet.");
         return RedirectToPage("/Admin/ExportPlans/Index");
     }
 
+    /// <summary>Tries the settings in the form without saving them.</summary>
     public async Task<IActionResult> OnPostTestAsync()
     {
         if (!await PrepareAsync())
@@ -154,23 +155,27 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ExportPla
         }
 
         var time = Validate();
-        if (!ModelState.IsValid)
+        if (ModelState.IsValid)
         {
-            return Page();
+            var (ok, message) = await plans.CheckAsync(Probe(time), HttpContext.RequestAborted);
+            Check = (ok, message, false);
         }
 
-        var probe = new ExportPlan { PasswordProtected = Plan?.PasswordProtected, HeaderValueProtected = Plan?.HeaderValueProtected };
-        Apply(probe, time);
-        (TestOk, Test) = await plans.CheckAsync(probe, HttpContext.RequestAborted);
         return Page();
     }
 
+    /// <summary>Saves and runs the plan now: what a person sees in the form is what runs.</summary>
     public async Task<IActionResult> OnPostRunAsync()
     {
-        var plan = await db.ExportPlan.FirstOrDefaultAsync(p => p.Id == Id);
-        if (plan is null)
+        if (!await PrepareAsync())
         {
             return NotFound();
+        }
+
+        // The run itself finds out whether the other side can be reached.
+        if (await SaveAsync(force: true) is not { } plan)
+        {
+            return Page();
         }
 
         var result = await plans.RunAsync(plan, manual: true, HttpContext.RequestAborted);
@@ -180,54 +185,83 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ExportPla
         }
         else
         {
-            FlashError($"Der Export ist fehlgeschlagen: {result.Message}");
+            FlashError(result.Message);
         }
 
-        return RedirectToPage(new { id = Id });
+        return RedirectToPage(new { id = plan.Id });
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        var plan = await db.ExportPlan.FirstOrDefaultAsync(p => p.Id == Id);
-        if (plan is not null)
+        if (Id is { } id && await plans.FindAsync(id, HttpContext.RequestAborted) is { } plan)
         {
-            db.ExportPlan.Remove(plan);
-            await db.SaveChangesAsync();
-            await log.LogAsync("Geplanter Export gelöscht", nameof(ExportPlan), plan.Id, plan.Name);
-            Flash("Der Plan ist gelöscht. Die Dateien, die er abgeliefert hat, bleiben.");
+            await plans.DeleteAsync(plan, HttpContext.RequestAborted);
+            Flash($"„{plan.Name}“ ist gelöscht. Die abgelieferten Dateien bleiben.");
         }
 
         return RedirectToPage("/Admin/ExportPlans/Index");
+    }
+
+    /// <summary>Null when the form is not right, or when the folder cannot be reached and the person has not said to save anyway.</summary>
+    private async Task<ExportPlan?> SaveAsync(bool force)
+    {
+        var time = Validate();
+        if (!ModelState.IsValid)
+        {
+            return null;
+        }
+
+        if (!force && Input.IsEnabled && Input.Delivery != DeliveryKind.Webhook)
+        {
+            var (ok, message) = await plans.CheckAsync(Probe(time), HttpContext.RequestAborted);
+            if (!ok)
+            {
+                Check = (false, message, true);
+                return null;
+            }
+        }
+
+        var plan = Plan ?? new ExportPlan();
+        Apply(plan, time);
+        await plans.SaveAsync(plan, HttpContext.RequestAborted);
+        return plan;
+    }
+
+    private ExportPlan Probe(TimeOnly time)
+    {
+        var probe = new ExportPlan { PasswordProtected = Plan?.PasswordProtected, HeaderValueProtected = Plan?.HeaderValueProtected };
+        Apply(probe, time);
+        return probe;
     }
 
     private TimeOnly Validate()
     {
         if (Input.ExportProfileId is null || !Profiles.Any(p => p.Value == Input.ExportProfileId.ToString()))
         {
-            ModelState.AddModelError("Input.ExportProfileId", "Bitte wähle einen Export. Exporte legst du unter „Exporte“ an.");
+            ModelState.AddModelError("Input.ExportProfileId", "Wähle ein Profil.");
         }
 
         if (!TimeOnly.TryParseExact(Input.TimeOfDay, "HH:mm", out var time) && !TimeOnly.TryParse(Input.TimeOfDay, out time))
         {
-            ModelState.AddModelError("Input.TimeOfDay", "Bitte gib die Uhrzeit so ein: 06:00.");
+            ModelState.AddModelError("Input.TimeOfDay", "Gib die Uhrzeit so ein: 06:00.");
         }
 
         switch (Input.Delivery)
         {
             case DeliveryKind.Smb when string.IsNullOrWhiteSpace(Input.Host):
-                ModelState.AddModelError("Input.Host", "Bitte gib den Server (Namen oder Adresse) des NAS an.");
+                ModelState.AddModelError("Input.Host", "Gib den Namen oder die Adresse des NAS ein.");
                 break;
             case DeliveryKind.Smb when string.IsNullOrWhiteSpace(Input.Share):
-                ModelState.AddModelError("Input.Share", "Bitte gib den Namen der Freigabe an.");
+                ModelState.AddModelError("Input.Share", "Gib den Namen der Freigabe ein.");
                 break;
             case DeliveryKind.Webhook when !Uri.TryCreate(Input.Url?.Trim(), UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"):
-                ModelState.AddModelError("Input.Url", "Bitte gib eine vollständige Adresse an, zum Beispiel https://erp.example.com/rechnungen.");
+                ModelState.AddModelError("Input.Url", "Gib die ganze Adresse ein, zum Beispiel https://erp.example.com/rechnungen.");
                 break;
         }
 
         if (!string.IsNullOrWhiteSpace(Input.HeaderName) && Input.HeaderName.Trim().Any(c => !(char.IsAsciiLetterOrDigit(c) || c == '-')))
         {
-            ModelState.AddModelError("Input.HeaderName", "Ein Header-Name besteht aus Buchstaben, Ziffern und Bindestrichen, zum Beispiel Authorization.");
+            ModelState.AddModelError("Input.HeaderName", "Nur Buchstaben, Ziffern und Bindestriche, zum Beispiel Authorization.");
         }
 
         return time;
@@ -282,18 +316,20 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ExportPla
     {
         if (Id is { } id)
         {
-            Plan = await db.ExportPlan.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+            Plan = await plans.FindAsync(id, HttpContext.RequestAborted);
             if (Plan is null)
             {
                 return false;
             }
+
+            Runs = await plans.RunsAsync(id, 12, HttpContext.RequestAborted);
         }
 
-        Profiles = await db.ExportProfile.AsNoTracking().OrderBy(e => e.Name).Select(e => new SelectListItem(e.Name, e.Id.ToString())).ToListAsync();
-        var title = Plan is null ? "Neuer geplanter Export" : Plan.Name;
-        Head(title, null, ("Einstellungen", null), ("Geplante Exporte", "/Admin/ExportPlans"), (title, null));
+        Profiles = [.. (await exports.ProfilesAsync(HttpContext.RequestAborted)).Select(e => new Choice(e.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), e.Name))];
+        var title = Plan is null ? "Neuer Plan" : Plan.Name;
+        Head(title, null, ("Exporte", "/Exports"), ("Automatisch", "/Admin/ExportPlans"), (title, null));
         ViewData["ActiveHref"] = "/Admin/ExportPlans";
-        ViewData["Width"] = "narrow";
+        ViewData["Width"] = Plan is null ? "narrow" : null;
         return true;
     }
 }

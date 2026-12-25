@@ -5,107 +5,135 @@
     Layout = "_Bare";
 }
 
-<div class="im-share">
-    <header class="im-share__bar">
-        <div class="im-share__brand">@Ui.Logo()<strong>InvoiceMesh</strong></div>
-    </header>
-
-    @if (Model.State == ShareState.Unknown)
+@if (Model.State != ShareState.Active)
+{
+    var (title, text) = Model.State switch
     {
-        <div class="mat-empty mat-empty--framed"><span class="mat-empty__icon">@Ui.Icon("lock")</span><div class="mat-empty__title">Diesen Link gibt es nicht</div><p>Prüfe, ob die Adresse vollständig ist.</p></div>
-    }
-    else if (Model.State != ShareState.Active)
-    {
-        <div class="mat-empty mat-empty--framed"><span class="mat-empty__icon">@Ui.Icon("lock")</span><div class="mat-empty__title">@(Model.State == ShareState.Revoked ? "Dieser Link ist widerrufen" : "Dieser Link ist abgelaufen")</div><p>Bitte frage den Absender nach einem neuen Link.</p></div>
-    }
-    else if (Model.NeedsPassword)
-    {
-        <div class="mat-auth__card">
-            <h1>Passwort</h1>
-            <p class="mat-muted">Für diesen Beleg brauchst du ein Passwort.</p>
-            <form class="mat-form" method="post" asp-page-handler="Password" asp-route-token="@Model.Token" novalidate>
-                <div class="mat-field @(ViewData.ModelState.ContainsKey("Password") ? "is-invalid" : "")">
-                    <label class="mat-label" for="share-password">Passwort</label>
-                    <input class="mat-input" type="password" id="share-password" name="Password" autocomplete="off" autofocus @(Model.Locked ? "disabled" : "") />
-                    <span class="mat-error" aria-live="polite">@(ViewData.ModelState["Password"]?.Errors.FirstOrDefault()?.ErrorMessage)</span>
-                </div>
-                <div class="mat-btn-row mat-btn-row--plain"><button type="submit" class="mat-btn mat-btn--primary mat-btn--block" disabled="@Model.Locked">@Ui.Icon("lock-open")<span>Öffnen</span></button></div>
-            </form>
+        ShareState.Unknown => ("Diesen Link gibt es nicht", "Prüfe, ob die Adresse vollständig ist."),
+        ShareState.Revoked => ("Dieser Link ist widerrufen", "Bitte den Absender um einen neuen Link."),
+        _ => ("Dieser Link ist abgelaufen", "Bitte den Absender um einen neuen Link."),
+    };
+    <div class="mat-auth__card">
+        <div class="mat-auth__brand">
+            @Ui.Logo("lg")
+            <h1>@title</h1>
+            <p class="mat-muted">@text</p>
         </div>
-    }
-    else if (Model.Ctx is { } c)
-    {
-        var d = c.Effective;
-        var cur = d.Get("BT-5");
-        <h1>@Model.Link.Title</h1>
-        @if (!string.IsNullOrWhiteSpace(Model.Link.Message))
-        {
-            <div class="mat-alert mat-alert--info" role="note">@Ui.Icon("info")<div class="mat-alert__body im-prewrap">@Model.Link.Message</div></div>
-        }
-        <p class="mat-muted">Nur lesend. Der Link ist @Model.RemainingText gültig.</p>
+    </div>
+}
+else if (Model.NeedsPassword)
+{
+    <div class="mat-auth__card">
+        <div class="mat-auth__brand">
+            @Ui.Logo("lg")
+            <h1>Geschützter Beleg</h1>
+            <p class="mat-muted">Gib das Passwort ein, das du vom Absender hast.</p>
+        </div>
+        <form class="mat-form" method="post" asp-page-handler="Password" asp-route-token="@Model.Token" novalidate>
+            <mat-field name="Password" label="Passwort" kind="password" autocomplete="off" disabled="@Model.Locked" full />
+            <div class="mat-btn-row mat-btn-row--plain"><button type="submit" class="mat-btn mat-btn--primary mat-btn--block" disabled="@Model.Locked">@Ui.Icon("lock-open")<span>Öffnen</span></button></div>
+        </form>
+    </div>
+}
+else if (Model.Ctx is { } c)
+{
+    var d = c.Effective;
+    var cur = d.Get("BT-5");
+    var lines = d.Items(SemanticCatalog.Lines).ToList();
+    var paper = Model.Preview.Pages.Count > 0;
+    <article class="im-shared">
+        <header class="im-shared__head">
+            <div class="im-shared__brand">@Ui.Logo()<span>InvoiceMesh</span></div>
+            <h1>@Model.Link.Title</h1>
+            @if (d.Get("BT-27") is { Length: > 0 } seller)
+            {
+                <p class="im-shared__from">von @seller</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Link.Message))
+            {
+                <p class="im-shared__message im-prewrap">@Model.Link.Message</p>
+            }
+        </header>
 
-        <div class="im-split im-split--half">
-            <section class="mat-card" aria-labelledby="share-facts">
-                <div class="mat-card__head">@Ui.Icon("file-text")<h2 class="mat-card__title" id="share-facts">@InvoicePdf.TypeLabel(d.Get("BT-3")) @d.Get("BT-1")</h2></div>
+        <aside class="im-shared__side">
+            <section class="mat-card" aria-label="Auf einen Blick">
                 <div class="mat-card__body">
+                    @if (d.Decimal("BT-115") is { } due)
+                    {
+                        <div class="im-shared__sum"><span>Zu zahlen</span><strong>@Ui.Amount(due, cur)</strong></div>
+                    }
+                    else if (d.Decimal("BT-112") is { } total)
+                    {
+                        <div class="im-shared__sum"><span>Gesamt</span><strong>@Ui.Amount(total, cur)</strong></div>
+                    }
                     <dl class="mat-kv">
-                        <dt>Datum</dt><dd>@(d.Date("BT-2") is { } date ? Fmt.Date(date) : "–")</dd>
-                        <dt>Fällig</dt><dd>@(d.Date("BT-9") is { } due ? Fmt.Date(due) : "–")</dd>
-                        <dt>Lieferant</dt><dd>@(d.Get("BT-27") ?? "–")</dd>
-                        <dt>Empfänger</dt><dd>@(d.Get("BT-44") ?? "–")</dd>
-                        <dt>Netto</dt><dd>@Ui.Amount(d.Decimal("BT-109"), cur)</dd>
-                        <dt>Umsatzsteuer</dt><dd>@Ui.Amount(d.Decimal("BT-110"), cur)</dd>
-                        <dt>Gesamt</dt><dd><strong>@Ui.Amount(d.Decimal("BT-112"), cur)</strong></dd>
-                        <dt>Format</dt><dd>@c.Format?.Summary</dd>
+                        @if (d.Date("BT-9") is { } payBy)
+                        {
+                            <dt>Fällig</dt><dd>@Fmt.Date(payBy)</dd>
+                        }
+                        @if (d.Get("BT-1") is { } number)
+                        {
+                            <dt>Nummer</dt><dd>@number</dd>
+                        }
+                        @if (d.Date("BT-2") is { } issued)
+                        {
+                            <dt>Datum</dt><dd>@Fmt.Date(issued)</dd>
+                        }
+                        @if (d.Get("BT-44") is { } buyer)
+                        {
+                            <dt>Für</dt><dd>@buyer</dd>
+                        }
                     </dl>
                 </div>
             </section>
-            <section class="mat-card" aria-labelledby="share-validation">
-                <div class="mat-card__head">@Ui.Icon("shield")<h2 class="mat-card__title" id="share-validation">Prüfung</h2>@if (c.Validation is { } v) { @Labels.Pill(v.Status) }</div>
-                <div class="mat-card__body">
-                    @if (c.Validation is { } val)
-                    {
-                        <p>@val.Errors Fehler, @val.Warnings Warnungen. XRechnung @(val.XRechnungReady ? "möglich" : "nicht möglich").</p>
-                    }
-                    <div class="mat-btn-row mat-btn-row--plain">
-                        @if (Model.Link.AllowOriginal)
-                        {
-                            <a class="mat-btn mat-btn--primary" href="/s/@Model.Token/file/original">@Ui.Icon("download")<span>Original</span></a>
-                        }
-                        @if (Model.Link.AllowGenerated)
-                        {
-                            <a class="mat-btn mat-btn--secondary" href="/s/@Model.Token/file/report">@Ui.Icon("file-text")<span>Prüfbericht</span></a>
-                            @foreach (var f in c.Files.Where(f => f.Kind != GeneratedKind.ValidationReportPdf).GroupBy(f => f.Kind).Select(g => g.First()))
-                            {
-                                <a class="mat-btn mat-btn--secondary" href="/s/@Model.Token/file/generated?fileId=@f.Id">@Ui.Icon("download")<span>@Labels.Of(f.Kind)</span></a>
-                            }
-                        }
-                    </div>
-                </div>
-            </section>
-        </div>
 
-        <section class="mat-card" aria-labelledby="share-lines">
-            <div class="mat-card__head">@Ui.Icon("list")<h2 class="mat-card__title" id="share-lines">Positionen</h2></div>
-            <div class="mat-card__body">
-                <div class="mat-table-wrap">
-                    <table class="mat-table">
-                        <caption class="mat-sr-only">Positionen</caption>
-                        <thead><tr><th scope="col">Bezeichnung</th><th scope="col" class="mat-num">Menge</th><th scope="col" class="mat-num mat-hide-sm">Einzelpreis</th><th scope="col" class="mat-num">Netto</th></tr></thead>
-                        <tbody>
-                            @foreach (var l in d.Items(SemanticCatalog.Lines))
-                            {
-                                <tr>
-                                    <td data-label="Bezeichnung">@l.Get("BT-153")</td>
-                                    <td data-label="Menge" class="mat-num">@l.Get("BT-129") @l.Get("BT-130")</td>
-                                    <td data-label="Einzelpreis" class="mat-num mat-hide-sm">@Ui.Amount(l.Decimal("BT-146"), cur)</td>
-                                    <td data-label="Netto" class="mat-num">@Ui.Amount(l.Decimal("BT-131"), cur)</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </section>
-    }
-</div>
+            @if (Model.Downloads.Count > 0)
+            {
+                <section class="mat-card" aria-labelledby="share-files">
+                    <div class="mat-card__head">@Ui.Icon("download")<h2 class="mat-card__title" id="share-files">Herunterladen</h2></div>
+                    <ul class="mat-itemlist mat-itemlist--inset">
+                        @foreach (var (label, note, icon, href) in Model.Downloads)
+                        {
+                            <li class="mat-item">
+                                <a class="mat-item__main" href="@href" download>
+                                    <span class="mat-item__lead">@Ui.Icon(icon)</span>
+                                    <span class="mat-item__body"><span class="mat-item__title">@label</span></span>
+                                    <span class="mat-item__end"><span class="mat-item__note">@note</span></span>
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+            <p class="im-shared__until">@Ui.Icon("clock")<span>Der Link gilt bis @Fmt.Date(Model.Link.ExpiresDate).</span></p>
+        </aside>
+
+        <div class="im-shared__main">
+            @if (paper)
+            {
+                <partial name="/Pages/Invoices/_Original.cshtml" model="(Model.Preview, c.Doc, false)" />
+            }
+            @if (lines.Count > 0)
+            {
+                if (paper)
+                {
+                    <details class="im-more">
+                        <summary>Positionen als Tabelle</summary>
+                        <partial name="_Lines" model="(lines, d, cur)" />
+                    </details>
+                }
+                else
+                {
+                    <section class="mat-card" aria-labelledby="share-lines">
+                        <div class="mat-card__head">@Ui.Icon("list")<h2 class="mat-card__title" id="share-lines">Positionen</h2></div>
+                        <partial name="_Lines" model="(lines, d, cur)" />
+                    </section>
+                }
+            }
+            else if (!paper)
+            {
+                <div class="mat-empty mat-empty--framed"><span class="mat-empty__icon">@Ui.Icon("file")</span><div class="mat-empty__title">Keine Vorschau</div>@if (Model.Downloads.Count > 0) { <p>Lade die Datei herunter.</p> }</div>
+            }
+        </div>
+    </article>
+}

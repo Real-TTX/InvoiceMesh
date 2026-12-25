@@ -1,0 +1,10 @@
+@model (bool Ok, string Message, bool Saving)
+@* The answer to "Prüfen", and to the check that saving does by itself: then the settings can be kept although the other side does not answer right now. *@
+<div class="mat-alert mat-alert--@(Model.Ok ? "success" : "danger")" role="@(Model.Ok ? "status" : "alert")">
+    @Ui.Icon(Model.Ok ? "check-circle" : "alert")
+    <div class="mat-alert__body">@Model.Message</div>
+    @if (Model.Saving && !Model.Ok)
+    {
+        <div class="mat-alert__actions"><button type="submit" name="force" value="true" class="mat-btn mat-btn--secondary mat-btn--sm">Trotzdem speichern</button></div>
+    }
+</div>
