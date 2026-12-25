@@ -11,14 +11,33 @@
         <p class="mat-muted">Anmelden</p>
     </div>
 
-    <form class="mat-form" method="post" novalidate>
+    @if (Model.Notice is var (tone, icon, text))
+    {
+        <div class="mat-alert mat-alert--@tone" role="@(tone == "info" ? "status" : "alert")" id="login-notice">
+            @Ui.Icon(icon)
+            <div class="mat-alert__body">@text</div>
+        </div>
+    }
+
+    <form class="mat-form" method="post" asp-page-handler="" novalidate>
         <input type="hidden" name="ReturnUrl" value="@Model.ReturnUrl" />
         <im-summary title="Die Anmeldung hat nicht geklappt." />
-        <im-input for="Input.Email" label="E-Mail-Adresse" type="email" autocomplete="username" inputmode="email" autofocus />
+        <im-input for="Input.Email" label="E-Mail-Adresse" type="email" autocomplete="username" inputmode="email" autofocus="true" />
         <im-input for="Input.Password" label="Passwort" type="password" autocomplete="current-password" />
         <div class="mat-btn-row mat-btn-row--plain">
             <button type="submit" class="mat-btn mat-btn--primary mat-btn--block">@Ui.Icon("login")<span>Anmelden</span></button>
         </div>
+        @if (Model.PendingLink is not null)
+        {
+            <div class="mat-btn-row mat-btn-row--plain">
+                <button type="submit" class="mat-btn mat-btn--secondary mat-btn--block" asp-page-handler="CancelLink" formnovalidate>@Ui.Icon("x")<span>Nicht verbinden</span></button>
+            </div>
+        }
+        else if (Model.IdentityEnabled)
+        {
+            <div class="mat-btn-row mat-btn-row--plain">
+                <a class="mat-btn mat-btn--secondary mat-btn--block" href="@Model.IdentityUrl" id="login-identity">@Ui.Icon("shield")<span>Mit MatIdentity anmelden</span></a>
+            </div>
+        }
     </form>
-
 </div>

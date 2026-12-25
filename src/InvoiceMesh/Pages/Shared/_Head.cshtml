@@ -2,7 +2,7 @@
 @inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @model (ShellModel Shell, string Title)
 @*
-    The <head> of every page: the toolkit (copied into wwwroot/ui, never loaded from another site), the boot script that applies the saved theme before
+    The <head> of every page: the toolkit (MatUi in lib/MatUi, served below /_content/MatUi, never loaded from another site), the boot script that applies the saved theme before
     the first paint, the few styles of the app itself, and what makes InvoiceMesh an installable app (manifest, icons, the colours of the status bar).
     The viewport allows zooming (accessibility): inputs are 16 px on a phone, so iOS does not zoom into a field by itself.
 *@
@@ -27,7 +27,10 @@
     <link rel="icon" type="image/svg+xml" href="~/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="~/img/favicon-32.png" />
     <link rel="apple-touch-icon" href="~/img/apple-touch-icon.png" />
-    <script src="~/ui/matui.boot.js?v=@Sprite.Hash"></script>
-    <link rel="stylesheet" href="~/ui/matui.css?v=@Sprite.Hash" />
+    <script src="@(UiAssets.BootScript)?v=@Sprite.Hash"></script>
+    @foreach (var sheet in UiAssets.Stylesheets)
+    {
+        <link rel="stylesheet" href="@(sheet)?v=@Sprite.Hash" />
+    }
     <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
 </head>

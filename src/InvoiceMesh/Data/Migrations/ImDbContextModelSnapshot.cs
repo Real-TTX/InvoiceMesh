@@ -17,7 +17,7 @@ namespace InvoiceMesh.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1444,6 +1444,9 @@ namespace InvoiceMesh.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("ExternalSubject")
+                        .HasColumnType("text");
+
                     b.Property<int>("FailedLogins")
                         .HasColumnType("integer");
 
@@ -1487,6 +1490,10 @@ namespace InvoiceMesh.Data.Migrations
                     b.HasIndex("Email")
                         .IsUnique()
                         .HasFilter("\"UpdateState\" <> 0");
+
+                    b.HasIndex("ExternalSubject")
+                        .IsUnique()
+                        .HasFilter("\"UpdateState\" <> 0 AND \"ExternalSubject\" IS NOT NULL");
 
                     b.ToTable("User");
                 });
@@ -1544,6 +1551,12 @@ namespace InvoiceMesh.Data.Migrations
 
                     b.Property<DateTime>("ExpiresDate")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IdentitySessionId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("IdentityToken")
+                        .HasColumnType("text");
 
                     b.Property<string>("IpAddress")
                         .HasColumnType("text");

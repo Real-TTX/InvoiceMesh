@@ -50,9 +50,9 @@ public sealed class NavCounts(IMemoryCache cache, ImDbContext db)
         {
             entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(30);
             return new Counts(
-                await db.Invoice.CountAsync(i => i.NeedsReview && i.ReviewedDate == null && i.ProcessingStatus == ProcessingStatus.Processed),
-                await db.Invoice.CountAsync(i => i.ProcessingStatus == ProcessingStatus.Failed),
-                await db.Invoice.CountAsync(i => i.ProcessingStatus == ProcessingStatus.Queued || i.ProcessingStatus == ProcessingStatus.Processing),
+                await db.Invoice.CountAsync(DocumentViews.Review),
+                await db.Invoice.CountAsync(DocumentViews.Failed),
+                await db.Invoice.CountAsync(DocumentViews.Waiting),
                 await db.TargetSchemaVersion.CountAsync(v => v.State == VersionState.Draft && v.TargetSchema!.UpdateState != UpdateState.Deleted),
                 await db.MappingSetVersion.CountAsync(v => v.State == VersionState.Draft && v.MappingSet!.UpdateState != UpdateState.Deleted));
         }))!;
@@ -147,6 +147,7 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
                 new("Wiederherstellung", "/Admin/Backup/Restore", null),
             ]),
             new("Sicherheit", "/Admin/Security", "shield"),
+            new("Verbindungen", "/Admin/Connections", "plug"),
         ]),
         new("Protokolle",
         [

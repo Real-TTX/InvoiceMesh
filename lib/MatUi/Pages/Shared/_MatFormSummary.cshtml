@@ -1,0 +1,26 @@
+@using Microsoft.AspNetCore.Mvc.ModelBinding
+@model ModelStateDictionary
+@*
+    The summary at the top of a form (MatDesign FORM-03): what the server refused, each message a link to its field. Only there when there is something to say.
+*@
+@{
+    var errors = Model.Where(kv => kv.Value?.Errors.Count > 0).ToList();
+}
+@if (errors.Count > 0)
+{
+    <div class="mat-alert mat-alert--danger" role="alert" data-validation-summary>
+        @UiHtml.Icon("x-circle")
+        <div class="mat-alert__body">
+            <strong>@UiHtml.Text("Summary.Title")</strong>
+            <ul class="mat-alert__list">
+                @foreach (var kv in errors)
+                {
+                    foreach (var e in kv.Value!.Errors)
+                    {
+                        <li>@if (!string.IsNullOrEmpty(kv.Key)) { <a href="#@kv.Key.Replace('.', '_')">@e.ErrorMessage</a> } else { @e.ErrorMessage }</li>
+                    }
+                }
+            </ul>
+        </div>
+    </div>
+}

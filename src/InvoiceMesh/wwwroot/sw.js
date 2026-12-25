@@ -38,7 +38,7 @@ self.addEventListener('message', function (event) {
 });
 
 function isStatic(url) {
-  return /^\/(ui|css|js|img)\//.test(url.pathname) || /\.(svg|png|woff2?)$/.test(url.pathname) || url.pathname === '/manifest.webmanifest';
+  return /^\/(_content|css|js|img)\//.test(url.pathname) || /\.(svg|png|woff2?)$/.test(url.pathname) || url.pathname === '/manifest.webmanifest';
 }
 
 function isPrivateOrLive(url) {

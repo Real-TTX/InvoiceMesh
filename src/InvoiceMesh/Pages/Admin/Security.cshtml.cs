@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvoiceMesh.Pages.Admin;
 
 /// <summary>Sign-in rules, how long share links live, and the address the installation is reached at (for the links that are handed on).</summary>
-public sealed class SecurityModel(ConfigStore config, ActivityLogger log, PublicUrl urls) : PageModelBase
+public sealed class SecurityModel(ConfigStore config, InstanceSettings instance, ActivityLogger log, PublicUrl urls) : PageModelBase
 {
     public sealed class InputModel
     {
@@ -32,7 +32,9 @@ public sealed class SecurityModel(ConfigStore config, ActivityLogger log, Public
     /// <summary>The address that is used now, so that the field can say what happens when it is empty.</summary>
     public string CurrentBase => urls.Absolute("/");
 
-    public bool UrlFromEnvironment => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("INVOICEMESH__Server__PublicUrl"));
+    public bool UrlFromEnvironment => instance.PublicUrlFixed;
+
+    public bool SecureCookieFromEnvironment => ConfigStore.FromEnvironment(nameof(ServerConfig.ForceSecureCookie));
 
     public void OnGet()
     {
@@ -41,7 +43,7 @@ public sealed class SecurityModel(ConfigStore config, ActivityLogger log, Public
         Input = new InputModel
         {
             SessionDays = s.SessionDays, RequireTotpForAdmins = s.RequireTotpForAdmins,
-            ShareLinkDays = s.ShareLinkDays, PublicUrl = config.Current.Server.PublicUrl, ForceSecureCookie = config.Current.Server.ForceSecureCookie,
+            ShareLinkDays = s.ShareLinkDays, PublicUrl = instance.PublicUrl, ForceSecureCookie = config.Current.Server.ForceSecureCookie,
         };
     }
 
@@ -49,7 +51,7 @@ public sealed class SecurityModel(ConfigStore config, ActivityLogger log, Public
     {
         Prepare();
         var url = Input.PublicUrl?.Trim().TrimEnd('/');
-        if (!string.IsNullOrEmpty(url) && !(Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"))
+        if (!UrlFromEnvironment && !InstanceSettings.IsAddress(url))
         {
             ModelState.AddModelError("Input.PublicUrl", "Das ist keine Adresse. Sie beginnt mit https:// oder http://.");
         }
@@ -65,8 +67,8 @@ public sealed class SecurityModel(ConfigStore config, ActivityLogger log, Public
             s.SessionDays = Input.SessionDays;
             s.RequireTotpForAdmins = Input.RequireTotpForAdmins;
             s.ShareLinkDays = Input.ShareLinkDays;
-            c.Server.PublicUrl = url ?? "";
-            c.Server.ForceSecureCookie = Input.ForceSecureCookie;
+            if (!UrlFromEnvironment) { c.Server.PublicUrl = url ?? ""; }
+            if (!SecureCookieFromEnvironment) { c.Server.ForceSecureCookie = Input.ForceSecureCookie; }
         });
         await log.LogAsync("Sicherheitseinstellungen geändert", "Security");
         Flash("Die Einstellungen sind gespeichert. Die Dauer der Sitzung gilt für neue Anmeldungen.");

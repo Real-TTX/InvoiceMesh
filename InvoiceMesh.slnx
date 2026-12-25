@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/lib/">
+    <Project Path="lib/MatUi/MatUi.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/InvoiceMesh.Core/InvoiceMesh.Core.csproj" />
     <Project Path="src/InvoiceMesh/InvoiceMesh.csproj" />

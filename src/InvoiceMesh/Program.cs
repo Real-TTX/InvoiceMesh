@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Text;
+using System.Threading.RateLimiting;
 using InvoiceMesh.Api;
 using InvoiceMesh.Configuration;
 using InvoiceMesh.Core;
 using InvoiceMesh.Core.Extraction;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
+using InvoiceMesh.Platform;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Auth;
 using InvoiceMesh.Services.Automation;
@@ -13,6 +15,7 @@ using InvoiceMesh.Services.Backup;
 using InvoiceMesh.Services.Processing;
 using InvoiceMesh.Storage;
 using InvoiceMesh.UiKit;
+using MatPlatform;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -79,7 +82,11 @@ builder.Services.AddScoped<SessionCookieEvents>();
 builder.Services.AddScoped<SignInService>();
 builder.Services.AddScoped<TwoFactorService>();
 builder.Services.AddScoped<UserService>();
+builder.Services.AddScoped<ExternalSignInService>();
+builder.Services.AddScoped<PasswordSignIn>();
+builder.Services.AddSingleton<InstanceSettings>();
 builder.Services.AddScoped<PublicUrl>();
+builder.Services.AddScoped<OverviewService>();
 builder.Services.AddScoped<FileStoreService>();
 builder.Services.AddScoped<ShareService>();
 builder.Services.AddScoped<DefinitionService>();
@@ -107,6 +114,16 @@ builder.Services.AddScoped<ShellFactory>();
 
 builder.Services.AddAntiforgery(o => o.HeaderName = "RequestVerificationToken");
 
+// The Mat platform contract (MatDesign docs/PLATFORM.md, contract 2): /api, /api/health, /api/state, /api/configure, /api/actions with MAT_API_KEY or a token of
+// MatIdentity, what InvoiceMesh consumes (identity.oidc, shown on Einstellungen > Verbindungen) and what it adds to a shell. InvoiceMeshPlatform describes it.
+var publicUrl = MatPlatformSettings.From(builder.Configuration, InvoiceMeshPlatform.AppId).AppPublicUrl;
+var platform = builder.AddMatPlatform<InvoiceMeshPlatform>(o => InvoiceMeshPlatform.Describe(o, publicUrl), o =>
+{
+    o.DefaultLanguage = "de";
+    o.DataDirectory = dataDir;
+    o.ConnectionsAccess = http => Task.FromResult(http.User.IsInRole(nameof(UserRole.Admin)));
+});
+
 builder.Services.AddAuthentication(SignInService.CookieScheme)
     .AddCookie(SignInService.CookieScheme, options =>
     {
@@ -118,6 +135,13 @@ builder.Services.AddAuthentication(SignInService.CookieScheme)
         options.AccessDeniedPath = "/Account/AccessDenied";
         options.SlidingExpiration = false;
         options.EventsType = typeof(SessionCookieEvents);
+    })
+    // Sign-in through MatIdentity, only when MATIDENTITY_AUTHORITY is set (nothing changes without it); with it also the back-channel logout.
+    .AddMatIdentitySignIn<InvoiceMeshIdentityUsers>(platform, o =>
+    {
+        o.CookieScheme = SignInService.CookieScheme;
+        o.LoginPath = "/Account/Login";
+        o.AccessDeniedPath = "/Account/Login?local=1&denied=1";
     });
 
 builder.Services.AddAuthorizationBuilder()
@@ -154,6 +178,16 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
+});
+
+// The sign-in form: 10 attempts a minute per address (the account itself is locked after five wrong passwords).
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("signin", http => HttpMethods.IsPost(http.Request.Method)
+        ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
+        : RateLimitPartition.GetNoLimiter("none"));
 });
 
 var app = builder.Build();
@@ -203,14 +237,18 @@ app.UseStaticFiles(new StaticFileOptions
         }
     },
 });
+app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 
 // While there is no administrator the only page is the one that makes the first one.
 app.Use(async (context, next) =>
 {
     var path = context.Request.Path;
-    if (!path.StartsWithSegments("/Account/Setup") && !path.StartsWithSegments("/health") && !path.StartsWithSegments("/css")
-        && !path.StartsWithSegments("/js") && !path.StartsWithSegments("/ui") && !path.StartsWithSegments("/img") && !path.StartsWithSegments("/Offline")
+    if (!path.StartsWithSegments("/Account/Setup") && !path.StartsWithSegments("/health") && !path.StartsWithSegments("/api")
+        // With MatIdentity the first person who signs in there becomes the administrator.
+        && !(platform.IdentityEnabled && (path.StartsWithSegments("/Account/Login") || path.StartsWithSegments(MatIdentitySignIn.CallbackPath))) && !path.StartsWithSegments("/css")
+        && !path.StartsWithSegments("/js") && !path.StartsWithSegments("/_content") && !path.StartsWithSegments("/img") && !path.StartsWithSegments("/Offline")
         && !path.Value!.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) && !path.Value.EndsWith(".webmanifest", StringComparison.OrdinalIgnoreCase)
         && path.Value != "/sw.js"
         && !await context.RequestServices.GetRequiredService<SetupState>().HasAdminAsync(context.RequestServices))
@@ -341,6 +379,7 @@ app.MapGet("/s/{token:guid}/file/{what}", async (Guid token, string what, long? 
 }).AllowAnonymous();
 
 app.MapInvoiceApi();
+app.MapMatPlatform();
 app.MapRazorPages();
 
 await app.RunAsync();
@@ -399,7 +438,7 @@ public static class HealthCheck
         try
         {
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            using var response = await client.GetAsync($"http://localhost:{port}/health");
+            using var response = await client.GetAsync($"http://localhost:{port}/api/health");
             return response.IsSuccessStatusCode ? 0 : 1;
         }
         catch (HttpRequestException)

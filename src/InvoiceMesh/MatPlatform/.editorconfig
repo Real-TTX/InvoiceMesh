@@ -1,0 +1,5 @@
+# A copy from MatDesign (src/MatPlatform), never edited here. Its style is checked there.
+root = false
+
+[*.cs]
+dotnet_analyzer_diagnostic.severity = none

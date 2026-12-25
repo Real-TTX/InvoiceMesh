@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!-- MatUi is the toolkit itself: the CSS, the JavaScript, the icon sprite and the logos every Mat app uses, and (for the .NET apps)
+       the Razor helpers (Razor/, namespace MatUi.Razor: the tag helpers <mat-field>, <mat-buttons>, <mat-table>, the partials _MatToolbar, _MatPager,
+       _MatEmpty, _MatFormSummary with their models, UiHtml.Icon, UiDates, UiPageModel; docs/RAZOR.md). Its files are static web assets, so an app that
+       references this project or the NuGet package MatUi gets them below /_content/MatUi/ (the helpers' own styles: css/matui-razor.css).
+       The package has the version of the toolkit (MatUiVersion in Directory.Build.props); .github/workflows/matui-package.yml publishes a version that
+       is not published yet to GitHub Packages and sets the release tag matui-v<version> when it is missing. -->
+
+  <PropertyGroup>
+    <RootNamespace>MatUi</RootNamespace>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+    <Description>The UI toolkit of the Mat apps: tokens, shell, controls, dialogs, icons, logos, and the Razor helpers of the .NET apps.</Description>
+    <Version>$(MatUiVersion)</Version>
+    <IsPackable>true</IsPackable>
+    <PackageId>MatUi</PackageId>
+    <Authors>Matthias Schmoldt</Authors>
+    <RepositoryUrl>https://github.com/Real-TTX/MatDesign</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://github.com/Real-TTX/MatDesign/blob/dev/docs/RAZOR.md</PackageProjectUrl>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MatDesign.Tests" />
+  </ItemGroup>
+
+</Project>

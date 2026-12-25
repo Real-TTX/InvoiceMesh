@@ -3,6 +3,7 @@ using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Auth;
+using InvoiceMesh.Platform;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ namespace InvoiceMesh.Pages.Account;
 
 /// <summary>The second step: the code of the authenticator app (or a recovery code). Only here, and only with the ticket of the first step, a session is opened.</summary>
 [AllowAnonymous]
-public sealed class TwoFactorModel(ImDbContext db, TwoFactorService twoFactor, SignInService signIn, TwoFactorTicket ticket, ActivityLogger log) : PageModelBase
+public sealed class TwoFactorModel(ImDbContext db, TwoFactorService twoFactor, SignInService signIn, PasswordSignIn finish, TwoFactorTicket ticket, ActivityLogger log) : PageModelBase
 {
     [BindProperty]
     [Required(ErrorMessage = "Bitte gib den Code ein.")]
@@ -50,7 +51,11 @@ public sealed class TwoFactorModel(ImDbContext db, TwoFactorService twoFactor, S
         }
 
         ticket.Clear(HttpContext);
-        await signIn.StartSessionAsync(HttpContext, user, HttpContext.RequestAborted);
+        if (await finish.FinishAsync(HttpContext, user, HttpContext.RequestAborted))
+        {
+            Flash("Dein Konto ist jetzt mit MatIdentity verbunden.");
+        }
+
         await log.LogAsync("Anmeldung mit zweitem Faktor", "User", user.Id, user.Email);
         return LocalRedirect(SafeReturn(returnUrl, "/"));
     }

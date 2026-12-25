@@ -1,0 +1,15 @@
+/* MatUi Razor helpers: the few styles of the markup that MatUi.Razor draws and the bundle (matui.css) does not have. Served with the NuGet package
+   MatUi at /_content/MatUi/css/matui-razor.css; an app that uses the helpers links it after its matui.css. Tokens of MatUi only. */
+
+/* <mat-buttons>: the row under a form (save, back, own buttons, gap, delete) */
+@media (max-width: 599px) {
+  .mat-btn-row--form { flex-wrap: nowrap; }
+  .mat-btn-row--form .mat-btn--collapse > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .mat-btn-row--form .mat-btn--collapse { padding-inline: var(--mat-space-3); }
+  /* a row with five buttons or more shows icons only, the first one too, so that it stays one row */
+  .mat-btn-row--form:has(> :nth-child(6)) > .mat-btn--primary > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .mat-btn-row--form:has(> :nth-child(6)) > .mat-btn--primary { padding-inline: var(--mat-space-3); }
+}
+
+/* _MatToolbar: the switch between the ways to show a list (list, tiles) at the end of the toolbar */
+.mat-toolbar__views { display: inline-flex; gap: 2px; }

@@ -112,9 +112,14 @@ public sealed class ConfigStore
         }
 
         copy.Database = fromFile.Database;
-        copy.Server = fromFile.Server;
+        if (FromEnvironment(nameof(ServerConfig.PublicUrl))) { copy.Server.PublicUrl = fromFile.Server.PublicUrl; }
+        if (FromEnvironment(nameof(ServerConfig.TimeZone))) { copy.Server.TimeZone = fromFile.Server.TimeZone; }
+        if (FromEnvironment(nameof(ServerConfig.ForceSecureCookie))) { copy.Server.ForceSecureCookie = fromFile.Server.ForceSecureCookie; }
         return copy;
     }
+
+    /// <summary>Whether a value of the section Server comes from an environment variable: then the pages show it and do not change it.</summary>
+    public static bool FromEnvironment(string serverKey) => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("INVOICEMESH__Server__" + serverKey));
 
     private static void ApplyEnvironment(AppConfig config)
     {

@@ -12,10 +12,12 @@ WORKDIR /src
 
 # Restore first (better layer caching).
 COPY ["global.json", "Directory.Build.props", "./"]
+COPY ["lib/MatUi/MatUi.csproj", "lib/MatUi/"]
 COPY ["src/InvoiceMesh.Core/InvoiceMesh.Core.csproj", "src/InvoiceMesh.Core/"]
 COPY ["src/InvoiceMesh/InvoiceMesh.csproj", "src/InvoiceMesh/"]
 RUN dotnet restore "src/InvoiceMesh/InvoiceMesh.csproj"
 
+COPY lib lib
 COPY src src
 # Fall back to today's date when BuildDate is not supplied, so the version never ends in "-".
 RUN BUILD_DATE="${BuildDate:-$(date -u +%Y%m%d)}" && \

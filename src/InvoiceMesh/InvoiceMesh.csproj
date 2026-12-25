@@ -23,12 +23,18 @@
     <PackageReference Include="SMBLibrary" Version="1.5.7.1" />
     <!-- Reads the mailbox of an intake source over IMAP (MIT licence). -->
     <PackageReference Include="MailKit" Version="4.*" />
+    <!-- What the platform contract (MatPlatform/) needs: the sign-in through MatIdentity and the tokens of other apps. -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.13" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.13" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <!-- MailKit asks for 10.0.0, which has known vulnerabilities: the newest patch is taken instead. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.*" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\InvoiceMesh.Core\InvoiceMesh.Core.csproj" />
+    <!-- The toolkit of the family: CSS, script, icons and the Razor helpers (scripts/update-matui.sh). -->
+    <ProjectReference Include="..\..\lib\MatUi\MatUi.csproj" />
   </ItemGroup>
 
   <ItemGroup>

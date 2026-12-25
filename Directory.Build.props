@@ -30,6 +30,9 @@
   <!-- ============================================================= -->
 
   <PropertyGroup>
+    <!-- The toolkit in lib/MatUi: a copy of the tag matui-v<version> of MatDesign (scripts/update-matui.sh). -->
+    <MatUiVersion>0.20.0</MatUiVersion>
+
     <InvoiceMeshMajor>0</InvoiceMeshMajor>
     <InvoiceMeshMinor>1</InvoiceMeshMinor>
 

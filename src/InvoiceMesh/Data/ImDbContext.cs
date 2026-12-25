@@ -101,6 +101,7 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
         b.Entity<User>(e =>
         {
             e.HasIndex(x => x.Email).IsUnique().HasFilter("\"UpdateState\" <> 0");
+            e.HasIndex(x => x.ExternalSubject).IsUnique().HasFilter("\"UpdateState\" <> 0 AND \"ExternalSubject\" IS NOT NULL");
             e.HasOne(x => x.Totp).WithOne(x => x.User).HasForeignKey<UserTotp>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
         b.Entity<UserTotp>().HasIndex(x => x.UserId).IsUnique();
