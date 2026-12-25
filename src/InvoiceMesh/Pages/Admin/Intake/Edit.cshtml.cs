@@ -1,88 +1,98 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using InvoiceMesh.Configuration;
-using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Automation;
 using InvoiceMesh.UiKit;
+using MatUi.Razor;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Admin.Intake;
 
 /// <summary>
-/// An intake source: a folder, a share of a NAS or a mailbox, how often it is looked at and what happens to what was taken. Passwords are kept protected.
-/// "Prüfen" tries the settings in the form, "Jetzt abholen" takes in what is there now.
+/// An intake source: a folder, the NAS or a mailbox, how often it is looked at and what happens to what was taken. A new one starts with its kind, then only
+/// the fields of that kind are shown. Saving tries the settings by itself. Passwords are kept protected. What came in last stands beside the form.
 /// </summary>
-public sealed class EditModel(ImDbContext db, SecretProtector secrets, IntakeService intake, NavCounts counts, ActivityLogger log) : PageModelBase
+public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, SecretProtector secrets, NavCounts counts) : PageModelBase
 {
     public sealed class InputModel
     {
-        [Required(ErrorMessage = "Bitte gib dem Eingang einen Namen.")]
-        [Display(Name = "Name")]
-        public string Name { get; set; } = "";
-
-        [Display(Name = "Art")]
-        public IntakeKind Kind { get; set; } = IntakeKind.Folder;
+        [StringLength(200)]
+        public string? Name { get; set; }
 
         public bool IsEnabled { get; set; } = true;
 
-        [Range(1, 1440, ErrorMessage = "Das Intervall liegt zwischen 1 und 1440 Minuten.")]
-        [Display(Name = "Alle … Minuten")]
+        [Range(1, 1440, ErrorMessage = "Zwischen 1 und 1440 Minuten.")]
         public int IntervalMinutes { get; set; } = 15;
 
-        [Display(Name = "Ordner")]
         public string? Path { get; set; }
 
-        [Display(Name = "Danach verschieben nach")]
+        /// <summary>move: into <see cref="DoneFolder"/>; otherwise a file is deleted and a mail stays where it is, marked as read.</summary>
+        public string Done { get; set; } = Move;
+
         public string? DoneFolder { get; set; }
 
-        [Display(Name = "Server")]
         public string? Host { get; set; }
 
-        [Range(1, 65535, ErrorMessage = "Der Port liegt zwischen 1 und 65535.")]
-        [Display(Name = "Port")]
+        [Range(1, 65535, ErrorMessage = "Zwischen 1 und 65535.")]
         public int Port { get; set; } = 993;
 
-        [Display(Name = "Verschlüsselung")]
         public MailSecurity Security { get; set; } = MailSecurity.Tls;
 
-        [Display(Name = "Freigabe")]
         public string? Share { get; set; }
 
-        [Display(Name = "Domäne (optional)")]
         public string? Domain { get; set; }
 
-        [Display(Name = "Benutzername")]
+        /// <summary>The address of the mailbox: what most providers want as the user name.</summary>
+        public string? Address { get; set; }
+
         public string? UserName { get; set; }
 
-        [Display(Name = "Passwort")]
         public string? Password { get; set; }
 
-        [Display(Name = "Postfach-Ordner")]
-        public string MailFolder { get; set; } = "INBOX";
+        public string? MailFolder { get; set; }
     }
+
+    private const string Move = "move";
 
     [BindProperty(SupportsGet = true)]
     public long? Id { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public IntakeKind? Kind { get; set; }
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
     public IntakeSource? Source { get; private set; }
 
-    public string? Test { get; private set; }
+    public List<IntakeItem> Items { get; private set; } = [];
 
-    public bool TestOk { get; private set; }
+    public (bool Ok, string Message, bool Saving)? Check { get; private set; }
+
+    /// <summary>What the provider of the mailbox wants besides the address and the password.</summary>
+    public string? MailNote => Kind == IntakeKind.Mailbox && MailProviders.Of(Input.Address) is { } provider && (Source is null || !provider.Possible) ? provider.Hint : null;
+
+    /// <summary>The server is not known by the address: its fields are open.</summary>
+    public bool ShowServer { get; private set; }
 
     public bool HasPassword => !string.IsNullOrEmpty(Source?.PasswordProtected);
 
-    public static string Of(MailSecurity s) => s switch
+    public List<Choice> Intervals
     {
-        MailSecurity.Tls => "TLS (IMAPS, Port 993)",
-        MailSecurity.StartTls => "STARTTLS (Port 143)",
-        _ => "Keine (nur im eigenen Netz)",
-    };
+        get
+        {
+            int[] usual = [5, 15, 30, 60, 240, 1440];
+            return [.. usual.Append(Input.IntervalMinutes).Distinct().Order().Select(m => new Choice(m.ToString(CultureInfo.InvariantCulture), IntakeService.Describe(m)))];
+        }
+    }
+
+    public List<Choice> DoneChoices => Kind == IntakeKind.Mailbox
+        ? [new("keep", "Als gelesen markieren"), new(Move, "In einen Ordner verschieben")]
+        : [new(Move, "In einen Unterordner verschieben"), new("delete", "Löschen")];
+
+    public static List<Choice> Securities => [new(nameof(MailSecurity.Tls), "TLS"), new(nameof(MailSecurity.StartTls), "STARTTLS"), new(nameof(MailSecurity.None), "Keine")];
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -93,175 +103,252 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, IntakeSer
 
         if (Source is { } s)
         {
+            var address = s.UserName?.Contains('@', StringComparison.Ordinal) == true;
             Input = new InputModel
             {
-                Name = s.Name, Kind = s.Kind, IsEnabled = s.IsEnabled, IntervalMinutes = s.IntervalMinutes, Path = s.Path, DoneFolder = s.DoneFolder, Host = s.Host, Port = s.Port,
-                Security = s.Security, Share = s.Share, Domain = s.Domain, UserName = s.UserName, MailFolder = s.MailFolder,
+                Name = s.Name, IsEnabled = s.IsEnabled, IntervalMinutes = s.IntervalMinutes, Path = s.Path, DoneFolder = s.DoneFolder, Host = s.Host, Port = s.Port, Security = s.Security,
+                Done = string.IsNullOrEmpty(s.DoneFolder) ? "keep" : Move, Share = s.Share, Domain = s.Domain, MailFolder = s.MailFolder,
+                Address = s.Kind == IntakeKind.Mailbox && address ? s.UserName : null, UserName = s.Kind == IntakeKind.Mailbox && address ? null : s.UserName,
             };
+            if (s.Kind != IntakeKind.Mailbox && Input.Done != Move)
+            {
+                Input.Done = "delete";
+            }
         }
-        else
+        else if (Kind is { } kind)
         {
-            Input.Path = "eingang";
-            Input.DoneFolder = "verarbeitet";
+            Input.Path = kind == IntakeKind.Folder ? "eingang" : null;
+            Input.Done = kind == IntakeKind.Mailbox ? "keep" : Move;
+            Input.DoneFolder = kind == IntakeKind.Mailbox ? null : "verarbeitet";
+            Input.MailFolder = "INBOX";
         }
 
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    /// <summary>The server of the mailbox with this address, for the form (exchange.js). 204 when it cannot be found.</summary>
+    public async Task<IActionResult> OnGetMailSettingsAsync(string? address)
     {
-        if (!await PrepareAsync())
+        var found = await mailboxes.FindAsync(address ?? "", HttpContext.RequestAborted);
+        return new JsonResult(found is null ? null : new { host = found.Host, port = found.Port, security = found.Security.ToString(), note = found.Hint });
+    }
+
+    public async Task<IActionResult> OnPostAsync(bool force = false)
+    {
+        if (!await PrepareAsync() || Kind is null)
         {
             return NotFound();
         }
 
-        Validate();
+        await ValidateAsync();
         if (!ModelState.IsValid)
         {
             return Page();
         }
 
-        var source = Source is { } existing ? await db.IntakeSource.FirstAsync(s => s.Id == existing.Id) : db.IntakeSource.Add(new IntakeSource()).Entity;
+        var said = "";
+        if (!force && Input.IsEnabled)
+        {
+            var (ok, message) = await intake.CheckAsync(Probe(), HttpContext.RequestAborted);
+            if (!ok)
+            {
+                Check = (false, message, true);
+                return Page();
+            }
+
+            said = " " + message;
+        }
+
+        var source = Source ?? new IntakeSource();
         Apply(source);
-        source.NextRunDate = null;
-        await db.SaveChangesAsync();
-        await log.LogAsync("Eingang gespeichert", nameof(IntakeSource), source.Id, source.Name);
-        Flash(source.IsEnabled ? "Der Eingang ist gespeichert und wird gleich zum ersten Mal abgeholt." : "Der Eingang ist gespeichert. Er ist ausgeschaltet.");
+        await intake.SaveAsync(source, HttpContext.RequestAborted);
+        Flash(source.IsEnabled ? $"Gespeichert.{said}" : "Gespeichert. Der Eingang ist ausgeschaltet.");
         return RedirectToPage("/Admin/Intake/Index");
     }
 
-    /// <summary>Tries the settings in the form (not yet saved).</summary>
+    /// <summary>Tries the settings in the form without saving them.</summary>
     public async Task<IActionResult> OnPostTestAsync()
     {
-        if (!await PrepareAsync())
+        if (!await PrepareAsync() || Kind is null)
         {
             return NotFound();
         }
 
-        Validate();
+        await ValidateAsync();
+        if (ModelState.IsValid)
+        {
+            var (ok, message) = await intake.CheckAsync(Probe(), HttpContext.RequestAborted);
+            Check = (ok, message, false);
+        }
+
+        return Page();
+    }
+
+    /// <summary>Saves and takes in what is there now: what a person sees in the form is what runs.</summary>
+    public async Task<IActionResult> OnPostRunAsync()
+    {
+        if (!await PrepareAsync() || Source is not { } source)
+        {
+            return NotFound();
+        }
+
+        await ValidateAsync();
         if (!ModelState.IsValid)
         {
             return Page();
         }
 
-        var probe = new IntakeSource { PasswordProtected = Source?.PasswordProtected };
-        Apply(probe);
-        (TestOk, Test) = await intake.CheckAsync(probe, HttpContext.RequestAborted);
-        return Page();
-    }
-
-    /// <summary>Takes in what is there now (with the saved settings).</summary>
-    public async Task<IActionResult> OnPostRunAsync()
-    {
-        var source = await db.IntakeSource.FirstOrDefaultAsync(s => s.Id == Id);
-        if (source is null)
-        {
-            return NotFound();
-        }
+        // The run itself finds out whether the other side can be reached.
+        Apply(source);
+        await intake.SaveAsync(source, HttpContext.RequestAborted);
 
         var outcome = await intake.RunAsync(source, manual: true, HttpContext.RequestAborted);
         counts.Invalidate();
-        if (source.LastRunOk)
+        if (source.LastRunOk && outcome.Problems.Count == 0)
         {
             Flash(source.LastStatus ?? "Abgeholt.");
         }
         else
         {
-            FlashError(source.LastStatus ?? string.Join(" ", outcome.Problems));
+            FlashError(source.LastRunOk ? IntakeService.Summary(outcome) : source.LastStatus ?? "");
         }
 
-        return RedirectToPage(new { id = Id });
+        return RedirectToPage(new { id = source.Id });
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        var source = await db.IntakeSource.FirstOrDefaultAsync(s => s.Id == Id);
-        if (source is not null)
+        if (Id is { } id && await intake.FindAsync(id, HttpContext.RequestAborted) is { } source)
         {
-            db.IntakeSource.Remove(source);
-            await db.SaveChangesAsync();
-            await log.LogAsync("Eingang gelöscht", nameof(IntakeSource), source.Id, source.Name);
-            Flash("Der Eingang ist gelöscht. Die Belege, die über ihn kamen, bleiben.");
+            await intake.DeleteAsync(source, HttpContext.RequestAborted);
+            Flash($"„{source.Name}“ ist getrennt. Die Belege bleiben.");
         }
 
         return RedirectToPage("/Admin/Intake/Index");
     }
 
-    private void Validate()
+    private async Task ValidateAsync()
     {
-        if (Input.Kind == IntakeKind.Folder)
+        void Missing(string field, string? value, string message)
         {
-            return;
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                ModelState.AddModelError("Input." + field, message);
+            }
         }
 
-        if (string.IsNullOrWhiteSpace(Input.Host))
+        if (Kind == IntakeKind.Smb)
         {
-            ModelState.AddModelError("Input.Host", Input.Kind == IntakeKind.Smb ? "Bitte gib den Server (Namen oder Adresse) des NAS an." : "Bitte gib den IMAP-Server an, zum Beispiel imap.example.com.");
+            Missing(nameof(Input.Host), Input.Host, "Gib den Namen oder die Adresse des NAS ein.");
+            Missing(nameof(Input.Share), Input.Share, "Gib den Namen der Freigabe ein.");
+        }
+        else if (Kind == IntakeKind.Mailbox)
+        {
+            if (string.IsNullOrWhiteSpace(Input.Address) && string.IsNullOrWhiteSpace(Input.UserName))
+            {
+                Missing(nameof(Input.Address), null, "Gib die Adresse des Postfachs ein.");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(Input.Host) && await mailboxes.FindAsync(Input.Address ?? "", HttpContext.RequestAborted) is { } found)
+            {
+                (Input.Host, Input.Port, Input.Security) = (found.Host, found.Port, found.Security);
+                foreach (var field in new[] { nameof(Input.Host), nameof(Input.Port), nameof(Input.Security) })
+                {
+                    ModelState.Remove("Input." + field);
+                }
+            }
+
+            ShowServer = string.IsNullOrWhiteSpace(Input.Host);
+            Missing(nameof(Input.Host), Input.Host, "Trage den IMAP-Server ein. Dein Anbieter nennt ihn dir.");
+            if (!HasPassword)
+            {
+                Missing(nameof(Input.Password), Input.Password, "Gib das Passwort ein.");
+            }
         }
 
-        if (Input.Kind == IntakeKind.Smb && string.IsNullOrWhiteSpace(Input.Share))
+        if (Input.Done == Move)
         {
-            ModelState.AddModelError("Input.Share", "Bitte gib den Namen der Freigabe an.");
+            Missing(nameof(Input.DoneFolder), Input.DoneFolder, "Gib den Namen des Ordners ein.");
+            if (Kind != IntakeKind.Mailbox && Input.DoneFolder?.Trim() is { Length: > 0 } folder && (folder.IndexOfAny(['/', '\\']) >= 0 || folder is "." or ".." || folder.Equals(IntakeService.FailedFolder, StringComparison.OrdinalIgnoreCase)))
+            {
+                ModelState.AddModelError("Input.DoneFolder", $"Nur der Name eines Unterordners, nicht „{IntakeService.FailedFolder}“.");
+            }
         }
+    }
 
-        if (Input.Kind == IntakeKind.Mailbox && string.IsNullOrWhiteSpace(Input.UserName))
-        {
-            ModelState.AddModelError("Input.UserName", "Bitte gib den Benutzernamen des Postfachs an.");
-        }
-
-        if (Input.Kind == IntakeKind.Mailbox && string.IsNullOrWhiteSpace(Input.MailFolder))
-        {
-            ModelState.AddModelError("Input.MailFolder", "Bitte gib den Ordner an, der gelesen wird (meist INBOX).");
-        }
+    private IntakeSource Probe()
+    {
+        var probe = new IntakeSource { PasswordProtected = Source?.PasswordProtected };
+        Apply(probe);
+        return probe;
     }
 
     private void Apply(IntakeSource source)
     {
-        source.Name = Input.Name.Trim();
-        source.Kind = Input.Kind;
+        source.Kind = Kind!.Value;
         source.IsEnabled = Input.IsEnabled;
         source.IntervalMinutes = Input.IntervalMinutes;
-        source.DoneFolder = string.IsNullOrWhiteSpace(Input.DoneFolder) ? null : Input.DoneFolder.Trim().Trim('/', '\\');
+        source.DoneFolder = Input.Done == Move ? Input.DoneFolder?.Trim() : null;
         source.Path = (Input.Path ?? "").Trim();
-        if (Input.Kind == IntakeKind.Folder)
+        if (source.Kind != IntakeKind.Folder)
         {
-            return;
+            source.Host = Input.Host?.Trim();
+            source.UserName = source.Kind == IntakeKind.Mailbox && string.IsNullOrWhiteSpace(Input.UserName) ? Input.Address?.Trim() : Input.UserName?.Trim();
+            if (!string.IsNullOrEmpty(Input.Password))
+            {
+                source.PasswordProtected = secrets.Protect(Input.Password);
+            }
         }
 
-        source.Host = Input.Host?.Trim();
-        source.UserName = Input.UserName?.Trim();
-        if (!string.IsNullOrEmpty(Input.Password))
-        {
-            source.PasswordProtected = secrets.Protect(Input.Password);
-        }
-
-        if (Input.Kind == IntakeKind.Smb)
+        if (source.Kind == IntakeKind.Smb)
         {
             source.Share = Input.Share?.Trim();
             source.Domain = Input.Domain?.Trim();
-            return;
+        }
+        else if (source.Kind == IntakeKind.Mailbox)
+        {
+            source.Port = Input.Port;
+            source.Security = Input.Security;
+            source.MailFolder = string.IsNullOrWhiteSpace(Input.MailFolder) ? "INBOX" : Input.MailFolder.Trim();
         }
 
-        source.Port = Input.Port;
-        source.Security = Input.Security;
-        source.MailFolder = Input.MailFolder.Trim();
+        source.Name = !string.IsNullOrWhiteSpace(Input.Name) ? Input.Name.Trim() : source.Kind switch
+        {
+            IntakeKind.Mailbox => source.UserName ?? "E-Mail",
+            IntakeKind.Smb => $"{source.Share} auf {source.Host}",
+            _ => source.Path.Length == 0 ? "eingang" : source.Path,
+        };
     }
 
     private async Task<bool> PrepareAsync()
     {
         if (Id is { } id)
         {
-            Source = await db.IntakeSource.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id);
+            Source = await intake.FindAsync(id, HttpContext.RequestAborted);
             if (Source is null)
             {
                 return false;
             }
+
+            Kind = Source.Kind;
+            Items = await intake.ItemsAsync(id, 20, HttpContext.RequestAborted);
         }
 
-        var title = Source is null ? "Neuer Eingang" : Source.Name;
+        var title = Source?.Name ?? (Kind is { } kind ? $"Neuer Eingang: {IndexModel.Of(kind)}" : "Neuer Eingang");
         Head(title, null, ("Einstellungen", null), ("Eingänge", "/Admin/Intake"), (title, null));
         ViewData["ActiveHref"] = "/Admin/Intake";
-        ViewData["Width"] = "narrow";
+        ViewData["Width"] = Source is null ? "narrow" : null;
         return true;
     }
+
+    /// <summary>The state of an item as an icon with its tone, for the list beside the form.</summary>
+    public static (string Icon, string Tone, string Text) Of(IntakeItem item) => item.State switch
+    {
+        IntakeState.Taken => ("check-circle", "ok", item.DocumentCount == 1 ? "aufgenommen" : $"{item.DocumentCount} Belege"),
+        IntakeState.Duplicate => ("copy", "info", "gab es schon"),
+        IntakeState.Nothing => ("minus", "info", "kein Anhang"),
+        IntakeState.Retry => ("refresh", "warn", "wird noch einmal versucht"),
+        _ => ("x-circle", "error", "beiseitegelegt"),
+    };
 }

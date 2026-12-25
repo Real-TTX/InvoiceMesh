@@ -24,7 +24,7 @@ public sealed record ShareResolution(ShareState State, ShareLink? Link);
 /// A link can have a password (checked once, remembered in a signed cookie for a few hours); wrong passwords are counted per link, so a link cannot be
 /// guessed at: after ten wrong ones it is shut for fifteen minutes.
 /// </summary>
-public sealed class ShareService(ImDbContext db, ConfigStore config, TimeProvider clock, IDataProtectionProvider protection, IMemoryCache cache, PublicUrl urls)
+public sealed class ShareService(ImDbContext db, ConfigStore config, TimeProvider clock, IDataProtectionProvider protection, IMemoryCache cache, PublicUrl urls, ActivityLogger log)
 {
     public const int MaxWrongPasswords = 10;
 
@@ -37,6 +37,57 @@ public sealed class ShareService(ImDbContext db, ConfigStore config, TimeProvide
     public string LinkOf(ShareLink link) => urls.Absolute($"/s/{link.Token}");
 
     public int DefaultDays => config.Current.Security.ShareLinkDays;
+
+    // ------------------------------------------------------------------------------------------------ what a link shows
+
+    /// <summary>The files made from the data as they are now. Those of an earlier state (before a correction) are kept for the history, never handed to a visitor.</summary>
+    public static IQueryable<GeneratedFile> Current(IQueryable<GeneratedFile> files, InvoiceDocument invoice)
+    {
+        var (id, revision) = (invoice.Id, invoice.CurrentRevisionId);
+        return files.Where(f => f.InvoiceId == id && f.RevisionId == revision);
+    }
+
+    /// <summary>The newest current file of each kind, in the order a visitor wants them.</summary>
+    public static IReadOnlyList<GeneratedFile> Offered(InvoiceContext ctx)
+        => [.. Current(ctx.Files.AsQueryable(), ctx.Doc).Where(f => f.Kind != GeneratedKind.ValidationReportPdf).GroupBy(f => f.Kind).Select(g => g.OrderByDescending(f => f.Id).First()).OrderBy(f => f.Kind == GeneratedKind.Pdf ? 0 : 1).ThenBy(f => f.Kind)];
+
+    /// <summary>The picture of a page may be shown when the link shares the original; the readable view of an XML invoice ("x…") holds the data the page shows anyway.</summary>
+    public static bool MayShowPage(ShareLink link, string version) => link.AllowOriginal || version.StartsWith('x');
+
+    // ------------------------------------------------------------------------------------------------ the links
+
+    public IQueryable<ShareLink> Links => db.ShareLink.AsNoTracking().Include(l => l.Invoice);
+
+    public Task<List<ShareLink>> OfInvoiceAsync(long invoiceId, CancellationToken ct = default) => db.ShareLink.AsNoTracking().Where(l => l.InvoiceId == invoiceId).OrderByDescending(l => l.CreateDate).ToListAsync(ct);
+
+    public Task<ShareLink?> FindAsync(long id, CancellationToken ct = default) => Links.FirstOrDefaultAsync(l => l.Id == id, ct);
+
+    /// <summary>Calls a link back: whoever has it sees nothing from now on. Null when there is no such link.</summary>
+    public async Task<ShareLink?> RevokeAsync(long id, CancellationToken ct = default)
+    {
+        if (await db.ShareLink.FirstOrDefaultAsync(l => l.Id == id, ct) is not { } link)
+        {
+            return null;
+        }
+
+        link.RevokedDate ??= clock.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(ct);
+        await log.LogAsync("Freigabe-Link widerrufen", nameof(ShareLink), link.Id, link.Title);
+        return link;
+    }
+
+    public async Task<ShareLink?> DeleteAsync(long id, CancellationToken ct = default)
+    {
+        if (await db.ShareLink.FirstOrDefaultAsync(l => l.Id == id, ct) is not { } link)
+        {
+            return null;
+        }
+
+        db.ShareLink.Remove(link);
+        await db.SaveChangesAsync(ct);
+        await log.LogAsync("Freigabe-Link gelöscht", nameof(ShareLink), link.Id, link.Title);
+        return link;
+    }
 
     public async Task<ShareLink> CreateAsync(InvoiceDocument invoice, bool allowOriginal, bool allowGenerated, string title, string? message, int days, string? password, string? recipientName, CancellationToken ct = default)
     {
@@ -128,11 +179,5 @@ public sealed class ShareService(ImDbContext db, ConfigStore config, TimeProvide
         link.ViewCount++;
         link.LastViewDate = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(ct);
-    }
-
-    public static string Remaining(ShareLink link, DateTime now)
-    {
-        var span = link.ExpiresDate - now;
-        return span.TotalDays >= 2 ? $"noch {(int)span.TotalDays} Tage" : span.TotalHours >= 1 ? $"noch {(int)span.TotalHours} Stunden" : "läuft bald ab";
     }
 }

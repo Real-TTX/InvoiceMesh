@@ -87,11 +87,72 @@ public class IntakeSource : AuditedEntity
     public int FailedAttempts { get; set; }
 }
 
+/// <summary>What became of a mail or a file that an intake source found.</summary>
+public enum IntakeState
+{
+    /// <summary>At least one document came out of it.</summary>
+    Taken,
+
+    /// <summary>Everything in it was there already (the documents are kept, marked as duplicates).</summary>
+    Duplicate,
+
+    /// <summary>Nothing in it can be an invoice (a mail without an attachment).</summary>
+    Nothing,
+
+    /// <summary>It could not be read this time; the next run tries it again.</summary>
+    Retry,
+
+    /// <summary>It cannot be taken in: moved to the folder "fehler", or left in the mailbox read and flagged.</summary>
+    SetAside,
+}
+
+/// <summary>
+/// A mail or a file an intake source found, and what became of it. One that fails is tried again a few times and then set aside, so that it never holds up the
+/// others. The newest ones are shown on the page of the source; old ones are removed.
+/// </summary>
+public class IntakeItem : AuditedEntity
+{
+    public long IntakeSourceId { get; set; }
+
+    public IntakeSource? IntakeSource { get; set; }
+
+    /// <summary>Finds the same mail or file again in the next run (the id of the mail in its folder; name, size and time of the file).</summary>
+    public string ItemKey { get; set; } = "";
+
+    /// <summary>The name of the file, or the subject of the mail.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>The sender of the mail.</summary>
+    public string? Origin { get; set; }
+
+    public DateTime SeenDate { get; set; }
+
+    public IntakeState State { get; set; }
+
+    /// <summary>What went wrong or was left out, in words.</summary>
+    public string? Message { get; set; }
+
+    public int DocumentCount { get; set; }
+
+    /// <summary>The first document that came out of it.</summary>
+    public long? InvoiceId { get; set; }
+
+    public InvoiceDocument? Invoice { get; set; }
+
+    public int Attempts { get; set; }
+}
+
 /// <summary>Which documents a planned export takes.</summary>
 public enum ExportSelection
 {
-    /// <summary>Those processed since the last run (the first run takes the last <see cref="ExportPlan.Days"/> days).</summary>
+    /// <summary>
+    /// Those this plan has not delivered yet, and those whose data were changed after the delivery: they come again, marked as changed. The first run goes back
+    /// <see cref="ExportPlan.Days"/> days.
+    /// </summary>
     New,
+
+    /// <summary>Every document once; a later change is not delivered.</summary>
+    OnlyNew,
 
     /// <summary>All processed in the last <see cref="ExportPlan.Days"/> days, every time.</summary>
     LastDays,
@@ -158,8 +219,8 @@ public class ExportPlan : AuditedEntity, ISchedulePlan
 
     public string? HeaderValueProtected { get; set; }
 
-    /// <summary>Documents processed up to this moment were delivered (selection <see cref="ExportSelection.New"/>).</summary>
-    public DateTime? CoveredUntil { get; set; }
+    /// <summary>Set by the first run (<see cref="Days"/> before it): documents processed earlier are none of the new ones.</summary>
+    public DateTime? SinceDate { get; set; }
 
     public DateTime? NextRunDate { get; set; }
 
@@ -172,6 +233,54 @@ public class ExportPlan : AuditedEntity, ISchedulePlan
     public int LastCount { get; set; }
 
     public int FailedAttempts { get; set; }
+}
+
+/// <summary>
+/// A document a planned export has delivered: in which state, so that the next run knows what is new and what was changed since. One row per plan and document.
+/// </summary>
+public class ExportDelivery : AuditedEntity
+{
+    public long ExportPlanId { get; set; }
+
+    public ExportPlan? ExportPlan { get; set; }
+
+    public long InvoiceId { get; set; }
+
+    public InvoiceDocument? Invoice { get; set; }
+
+    /// <summary>The revision that was delivered (or compared last and found to be the same).</summary>
+    public long? RevisionId { get; set; }
+
+    /// <summary>The hash of what the recipient got of the document (<see cref="Core.Output.Exporter.Fingerprint"/>); null when it is not known.</summary>
+    public string? DataHash { get; set; }
+
+    public DateTime DeliveredDate { get; set; }
+}
+
+/// <summary>One run of a planned export, for its page. The newest ones are kept.</summary>
+public class ExportPlanRun : AuditedEntity
+{
+    public long ExportPlanId { get; set; }
+
+    public ExportPlan? ExportPlan { get; set; }
+
+    public DateTime StartedDate { get; set; }
+
+    public bool IsManual { get; set; }
+
+    public bool Ok { get; set; }
+
+    public string Message { get; set; } = "";
+
+    /// <summary>The documents in the file, those that were changed among them.</summary>
+    public int Count { get; set; }
+
+    public int ChangedCount { get; set; }
+
+    /// <summary>Documents left out because they are invalid; they come when they were corrected.</summary>
+    public int InvalidCount { get; set; }
+
+    public string? FileName { get; set; }
 }
 
 /// <summary>

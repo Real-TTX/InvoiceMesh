@@ -2,22 +2,20 @@ using MatUi.Razor;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
+using InvoiceMesh.Services.Automation;
 using InvoiceMesh.UiKit;
 using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Admin.ApiKeys;
 
-/// <summary>The keys of the API, and how the API is used.</summary>
-public sealed class IndexModel(ImDbContext db, PublicUrl urls, TimeProvider clock) : PageModelBase
+/// <summary>The keys of the API. How it is used stands on the page behind "Anleitung".</summary>
+public sealed class IndexModel(ApiKeyService keys, TimeProvider clock) : PageModelBase
 {
     public ToolbarModel Toolbar { get; private set; } = null!;
 
     public PagerModel Pager { get; private set; } = null!;
 
     public TableModel Table { get; private set; } = null!;
-
-    /// <summary>The address of the API of this installation, for the examples.</summary>
-    public string Base { get; private set; } = "";
 
     public static string Rights(ApiKey k) => (k.CanImport, k.CanRead) switch
     {
@@ -29,9 +27,8 @@ public sealed class IndexModel(ImDbContext db, PublicUrl urls, TimeProvider cloc
 
     public async Task OnGetAsync()
     {
-        Head("API", "Schlüssel, mit denen andere Systeme Belege einliefern und abrufen.", ("Einstellungen", null), ("API", null));
+        Head("API", null, ("Einstellungen", null), ("API", null));
         ViewData["ActiveHref"] = "/Admin/ApiKeys";
-        Base = urls.Absolute("/api/v1");
         var now = clock.GetUtcNow().UtcDateTime;
 
         var spec = new ListSpec<ApiKey>
@@ -55,7 +52,7 @@ public sealed class IndexModel(ImDbContext db, PublicUrl urls, TimeProvider cloc
             DefaultSort = "name",
         };
 
-        var result = await ListBuilder.RunAsync(db.ApiKey.AsNoTracking(), Request, spec, HttpContext.RequestAborted);
+        var result = await ListBuilder.RunAsync(keys.Keys, Request, spec, HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
         Table = TableModel.Of("apikey-table", "API-Schlüssel", result.Items,
@@ -70,7 +67,7 @@ public sealed class IndexModel(ImDbContext db, PublicUrl urls, TimeProvider cloc
         Table = Table with
         {
             EmptyTitle = Toolbar.Total == 0 ? "Noch kein Schlüssel" : "Nichts gefunden",
-            EmptyText = Toolbar.Total == 0 ? "Lege einen Schlüssel für jedes System an, das Belege einliefern oder abrufen soll." : "Ändere die Suche oder den Filter.",
+            EmptyText = Toolbar.Total == 0 ? "Gib jedem Programm, das Belege einliefert oder abholt, einen eigenen Schlüssel." : "Ändere die Suche oder den Filter.",
             EmptyIcon = "key",
         };
     }

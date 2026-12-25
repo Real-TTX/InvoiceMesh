@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace InvoiceMesh.Pages.Admin.Shares;
 
 /// <summary>Every link that shows a document to somebody without an account: who has it, how long it holds, how often it was opened.</summary>
-public sealed class IndexModel(ImDbContext db, TimeProvider clock) : PageModelBase
+public sealed class IndexModel(ShareService shares, TimeProvider clock) : PageModelBase
 {
     public ToolbarModel Toolbar { get; private set; } = null!;
 
@@ -18,7 +18,7 @@ public sealed class IndexModel(ImDbContext db, TimeProvider clock) : PageModelBa
 
     public async Task OnGetAsync()
     {
-        Head("Freigaben", "Links auf einen Beleg für Personen ohne Konto (Rolle „Anonym“): lesen und herunterladen, für begrenzte Zeit.", ("Einstellungen", null), ("Freigaben", null));
+        Head("Freigaben", null, ("Einstellungen", null), ("Freigaben", null));
         var now = clock.GetUtcNow().UtcDateTime;
 
         var spec = new ListSpec<ShareLink>
@@ -27,7 +27,7 @@ public sealed class IndexModel(ImDbContext db, TimeProvider clock) : PageModelBa
             Action = "/Admin/Shares",
             Label = "Freigaben",
             Noun = "Freigaben",
-            SearchPlaceholder = "Titel, Empfänger, Rechnungsnummer oder Datei ...",
+            SearchPlaceholder = "Titel, Empfänger, Nummer ...",
             Search = (q, text) =>
             {
                 var like = Like.Contains(text);
@@ -46,7 +46,7 @@ public sealed class IndexModel(ImDbContext db, TimeProvider clock) : PageModelBa
             DefaultSort = "created",
         };
 
-        var result = await ListBuilder.RunAsync(db.ShareLink.AsNoTracking().Include(l => l.Invoice), Request, spec, HttpContext.RequestAborted);
+        var result = await ListBuilder.RunAsync(shares.Links, Request, spec, HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
         Table = TableModel.Of("share-table", "Freigaben", result.Items,
@@ -58,6 +58,6 @@ public sealed class IndexModel(ImDbContext db, TimeProvider clock) : PageModelBa
             (new TableColumn("Status"), l => l.RevokedDate is not null ? Ui.Pill("widerrufen", "plain") : l.ExpiresDate <= now ? Ui.Pill("abgelaufen", "plain") : Ui.Pill("gültig", "ok")),
         ],
         l => [new RowAction("edit", "Öffnen", $"/Admin/Shares/Edit?id={l.Id}")])
-        with { EmptyTitle = Toolbar.Total == 0 ? "Noch keine Freigabe" : "Nichts gefunden", EmptyText = Toolbar.Total == 0 ? "Links entstehen auf der Seite eines Belegs, mit „Freigeben“." : "Ändere die Suche oder den Filter.", EmptyIcon = "share" };
+        with { EmptyTitle = Toolbar.Total == 0 ? "Noch keine Freigabe" : "Nichts gefunden", EmptyText = Toolbar.Total == 0 ? "Öffne einen Beleg und wähle „Freigeben“." : "Ändere die Suche oder den Filter.", EmptyIcon = "share" };
     }
 }

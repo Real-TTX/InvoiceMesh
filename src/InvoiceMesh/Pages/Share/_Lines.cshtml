@@ -1,0 +1,30 @@
+@using InvoiceMesh.Core.Semantics
+@using InvoiceMesh.Services.Documents
+@model (List<SemanticItem> Lines, SemanticDocument Doc, string? Currency)
+@* The positions and the sums of the invoice as a table, for a screen reader and for a document whose pages are not shown. *@
+<div class="mat-table-wrap">
+    <table class="mat-table">
+        <caption class="mat-sr-only">Positionen</caption>
+        <thead><tr><th scope="col">Bezeichnung</th><th scope="col" class="mat-num">Menge</th><th scope="col" class="mat-num">Einzelpreis</th><th scope="col" class="mat-num">Netto</th></tr></thead>
+        <tbody>
+            @foreach (var l in Model.Lines)
+            {
+                <tr>
+                    <td data-label="Bezeichnung">@l.Get("BT-153")</td>
+                    <td data-label="Menge" class="mat-num">@(l.Decimal("BT-129") is { } quantity ? ValueText.Number(quantity) : l.Get("BT-129")) @CodeNames.Unit(l.Get("BT-130"))</td>
+                    <td data-label="Einzelpreis" class="mat-num">@Ui.Amount(l.Decimal("BT-146"), Model.Currency)</td>
+                    <td data-label="Netto" class="mat-num">@Ui.Amount(l.Decimal("BT-131"), Model.Currency)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+<dl class="im-shared__totals">
+    @foreach (var (label, term) in new[] { ("Netto", "BT-109"), ("Umsatzsteuer", "BT-110"), ("Gesamt", "BT-112") })
+    {
+        if (Model.Doc.Decimal(term) is { } amount)
+        {
+            <div><dt>@label</dt><dd>@Ui.Amount(amount, Model.Currency)</dd></div>
+        }
+    }
+</dl>

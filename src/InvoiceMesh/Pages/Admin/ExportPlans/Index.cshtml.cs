@@ -4,13 +4,14 @@ using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Automation;
 using InvoiceMesh.Services.Backup;
+using InvoiceMesh.Pages.Exports;
 using InvoiceMesh.UiKit;
 using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Admin.ExportPlans;
 
-/// <summary>Exports that run by themselves and deliver their file: into a folder, onto a NAS, to a webhook.</summary>
-public sealed class IndexModel(ImDbContext db) : PageModelBase
+/// <summary>Exports that run by themselves and deliver their file: into a folder, onto a NAS, to an address.</summary>
+public sealed class IndexModel(ExportPlanService plans) : PageModelBase
 {
     public ToolbarModel Toolbar { get; private set; } = null!;
 
@@ -21,13 +22,14 @@ public sealed class IndexModel(ImDbContext db) : PageModelBase
     public static string Of(DeliveryKind k) => k switch
     {
         DeliveryKind.Folder => "Ordner",
-        DeliveryKind.Smb => "NAS (SMB-Freigabe)",
-        _ => "Webhook (HTTP POST)",
+        DeliveryKind.Smb => "NAS",
+        _ => "Webadresse",
     };
 
     public async Task OnGetAsync()
     {
-        Head("Geplante Exporte", "Exporte, die von selbst laufen und ihre Datei abliefern.", ("Einstellungen", null), ("Geplante Exporte", null));
+        Head("Exporte", null, ("Exporte", "/Exports"), ("Automatisch", null));
+        ViewData["Tabs"] = ExportTabs.Of("plans", admin: true);
         ViewData["ActiveHref"] = "/Admin/ExportPlans";
 
         var spec = new ListSpec<ExportPlan>
@@ -56,23 +58,24 @@ public sealed class IndexModel(ImDbContext db) : PageModelBase
             DefaultSort = "name",
         };
 
-        var result = await ListBuilder.RunAsync(db.ExportPlan.AsNoTracking().Include(p => p.ExportProfile), Request, spec, HttpContext.RequestAborted);
+        var result = await ListBuilder.RunAsync(plans.Plans, Request, spec, HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
         Table = TableModel.Of("exportplan-table", "Geplante Exporte", result.Items,
         [
-            (new TableColumn("Name"), p => Ui.NameWithSub(p.Name, $"/Admin/ExportPlans/Edit?id={p.Id}", $"{p.ExportProfile?.Name ?? "Export gelöscht"} · {ExportPlanService.Describe(p)}")),
-            (new TableColumn("Ziel", Mono: true, HideOnPhone: true), p => Ui.Text(ExportPlanService.Where(p))),
+            (new TableColumn("Name"), p => Ui.NameWithSub(p.Name, $"/Admin/ExportPlans/Edit?id={p.Id}", $"{p.ExportProfile?.Name} · {ExportPlanService.Describe(p)}")),
+            (new TableColumn("Ziel", HideOnPhone: true), p => Ui.Text(ExportPlanService.Where(p))),
             (new TableColumn("Zeitplan", HideOnPhone: true), p => Ui.Text(BackupSchedule.Describe(p))),
             (new TableColumn("Nächster", HideOnPhone: true), p => Ui.Text(p.IsEnabled ? Fmt.Moment(p.NextRunDate) : "")),
-            (new TableColumn("Zuletzt"), p => p.LastRunDate is null ? Ui.Text("noch nie") : p.LastRunOk ? Ui.Pill(p.LastCount > 0 ? $"{p.LastCount} Belege" : "ok", "ok") : Ui.Pill("fehlgeschlagen", "error")),
+            (new TableColumn("Zuletzt", HideOnPhone: true), p => p.LastRunDate is null ? Ui.Text("noch nie") : Ui.Text(Fmt.Moment(p.LastRunDate))),
+            (new TableColumn("Ergebnis"), p => p.LastRunDate is null ? Ui.None() : p.LastRunOk ? Ui.Pill(p.LastCount > 0 ? Ui.CountNoun(p.LastCount, "Belege") : "nichts Neues", p.LastCount > 0 ? "ok" : "plain") : Ui.Pill("fehlgeschlagen", "error", "x-circle")),
             (new TableColumn("Status"), p => p.IsEnabled ? Ui.Pill("aktiv", "ok") : Ui.Pill("aus", "plain")),
         ],
         p => [new RowAction("edit", "Bearbeiten", $"/Admin/ExportPlans/Edit?id={p.Id}")]);
         Table = Table with
         {
             EmptyTitle = Toolbar.Total == 0 ? "Noch kein geplanter Export" : "Nichts gefunden",
-            EmptyText = Toolbar.Total == 0 ? "Lege fest, welcher Export wann läuft und wohin seine Datei geht." : "Ändere die Suche oder den Filter.",
+            EmptyText = Toolbar.Total == 0 ? "Lege fest, was wann wohin geht." : "Ändere die Suche oder den Filter.",
             EmptyIcon = "route",
         };
     }

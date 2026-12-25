@@ -1,11 +1,36 @@
 @page
 @model InvoiceMesh.Pages.Exports.IndexModel
 
-<div class="mat-list">
-    <partial name="_MatToolbar" model="Model.Toolbar" />
-    <partial name="_Table" model="Model.Table" />
-    <partial name="_MatPager" model="Model.Pager" />
-    <div class="mat-actions">
-        <a class="mat-btn mat-btn--primary" href="/Exports/Edit">@Ui.Icon("plus")<span>Neuer Export</span></a>
+@if (Model.Profile is null)
+{
+    <div class="mat-empty mat-empty--framed">
+        <span class="mat-empty__icon">@Ui.Icon("download")</span>
+        <div class="mat-empty__title">Noch kein Profil</div>
+        <p>Ein Profil legt fest, welche Felder in die Datei kommen und wie sie aussieht.</p>
+        <a class="mat-btn mat-btn--primary" href="/Exports/Edit">@Ui.Icon("plus")<span>Profil anlegen</span></a>
     </div>
+    return;
+}
+
+<div class="im-export">
+    <form class="mat-form im-export__choice" method="post" asp-page-handler="Download" data-live="@Url.Page("/Exports/Index", "Preview")" novalidate>
+        <input type="hidden" name="ids" value="@Model.Ids" />
+        <div class="mat-card">
+            <div class="mat-card__body im-stack">
+                <mat-field name="profile" label="Profil" kind="select" options="@Model.Profiles" value="@Model.ProfileId" />
+                <div id="export-scope" data-live-part="profile valid">
+                    <mat-field name="scope" label="Belege" kind="select" options="@Model.Scopes" value="@Model.Scope" />
+                </div>
+                <mat-field name="by" label="Zeitraum nach" kind="select" options='@(new List<Choice> { new("invoice", "Rechnungsdatum"), new("receipt", "Eingang") })' value="@Model.By" show-if="#scope" show-value="Period" />
+                <mat-field name="from" label="Von" kind="date-picker" value="@Fmt.Iso(Model.From)" optional show-if="#scope" show-value="Period" />
+                <mat-field name="to" label="Bis" kind="date-picker" value="@Fmt.Iso(Model.To)" optional show-if="#scope" show-value="Period" />
+                <mat-field name="valid" label="Ungültige auslassen" kind="switch" value="@Model.OnlyValid" show-if="#scope" show-value="New,All,Done,Review,Period" />
+                <div class="mat-btn-row mat-btn-row--plain">
+                    <button type="submit" class="mat-btn mat-btn--primary" data-live-after>@Ui.Icon("download")<span>Herunterladen</span></button>
+                    <a class="mat-btn mat-btn--secondary" id="export-profile" data-live-part href="/Exports/Edit?id=@Model.ProfileId">@Ui.Icon("edit")<span>Profil bearbeiten</span></a>
+                </div>
+            </div>
+        </div>
+    </form>
+    <partial name="_Preview" model="(Model.Preview, Model.Problem, Model.Invalid)" />
 </div>

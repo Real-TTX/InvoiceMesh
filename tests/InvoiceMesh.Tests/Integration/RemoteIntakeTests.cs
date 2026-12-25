@@ -91,7 +91,7 @@ public sealed class RemoteIntakeTests : IClassFixture<AppFixture>
 
         var check = await _app.WithScopeAsync(async sp => await sp.GetRequiredService<IntakeService>().CheckAsync(await sp.GetRequiredService<ImDbContext>().IntakeSource.FirstAsync(s => s.Id == id)));
         Assert.True(check.Ok, check.Message);
-        Assert.Contains("2 davon ungelesen", check.Message, StringComparison.Ordinal);
+        Assert.Equal("Verbunden, 2 ungelesene E-Mails gefunden.", check.Message);
 
         var outcome = await RunAsync(id);
         var added = Assert.Single(outcome.Added);
@@ -113,6 +113,69 @@ public sealed class RemoteIntakeTests : IClassFixture<AppFixture>
         }
 
         Assert.Empty((await RunAsync(id)).Added);
+
+        // what became of each mail stands beside the settings
+        var items = await _app.WithScopeAsync(sp => sp.GetRequiredService<IntakeService>().ItemsAsync(id, 10));
+        Assert.Equal(IntakeState.Taken, items.Single(i => i.Name == "Rechnung RE-MAIL-1").State);
+        Assert.Equal(added.Document.Id, items.Single(i => i.Name == "Rechnung RE-MAIL-1").InvoiceId);
+        Assert.Equal(IntakeState.Nothing, items.Single(i => i.Name == "Nur eine Frage").State);
+        Assert.All(items, i => Assert.Contains("lieferant@example.test", i.Origin, StringComparison.Ordinal));
+    }
+
+    [ImapFact]
+    public async Task A_bad_mail_is_set_aside_and_the_next_one_still_comes_in()
+    {
+        await _app.EnsureAdminAsync();
+        var (host, imapPort, smtpPort) = ImapFactAttribute.Settings!.Value;
+        var address = $"schlecht-{Guid.NewGuid():N}"[..20] + "@example.test";
+
+        var broken = new BodyBuilder { TextBody = "Anbei." };
+        broken.Attachments.Add("paket.zip", new byte[] { 0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4, 5 }, new ContentType("application", "zip"));
+        await SendAsync(host, smtpPort, address, "Kaputtes Paket", broken.ToMessageBody());
+        // a NUL in the subject: PostgreSQL refuses it, and the source stood still at this mail for good
+        var strange = new BodyBuilder { TextBody = "Anbei." };
+        strange.Attachments.Add("RE-MAIL-2.xml", Sample("RE-MAIL-2"), new ContentType("application", "xml"));
+        await SendAsync(host, smtpPort, address, "Rech\0nung\u0001 zwei", strange.ToMessageBody());
+        var good = new BodyBuilder { TextBody = "Anbei." };
+        good.Attachments.Add("RE-MAIL-3.xml", Sample("RE-MAIL-3"), new ContentType("application", "xml"));
+        await SendAsync(host, smtpPort, address, "Rechnung drei", good.ToMessageBody());
+
+        var id = await AddSourceAsync(new IntakeSource { Name = "Schlecht", Kind = IntakeKind.Mailbox, Host = host, Port = imapPort, Security = MailSecurity.None, UserName = address, MailFolder = "INBOX", IsEnabled = false }, "egal");
+        var outcome = await RunAsync(id);
+
+        Assert.Contains(outcome.Added, a => a.Document.FileName == "RE-MAIL-2.xml");
+        Assert.Contains(outcome.Added, a => a.Document.FileName == "RE-MAIL-3.xml");
+        var items = await _app.WithScopeAsync(sp => sp.GetRequiredService<IntakeService>().ItemsAsync(id, 10));
+        var bad = items.Single(i => i.Name == "Kaputtes Paket");
+        Assert.Equal(IntakeState.SetAside, bad.State);
+        Assert.Contains("beschädigt", bad.Message, StringComparison.Ordinal);
+
+        // it is read and flagged in the mailbox, so it does not come again
+        using (var client = new ImapClient())
+        {
+            await client.ConnectAsync(host, imapPort, SecureSocketOptions.None);
+            await client.AuthenticateAsync(address, "egal");
+            await client.Inbox.OpenAsync(MailKit.FolderAccess.ReadOnly);
+            Assert.Empty(await client.Inbox.SearchAsync(MailKit.Search.SearchQuery.NotSeen));
+            Assert.Single(await client.Inbox.SearchAsync(MailKit.Search.SearchQuery.Flagged));
+        }
+
+        var again = await RunAsync(id);
+        Assert.Empty(again.Added);
+        Assert.Empty(again.Problems);
+    }
+
+    [ImapFact]
+    public async Task A_folder_of_the_mailbox_that_is_not_there_is_named()
+    {
+        await _app.EnsureAdminAsync();
+        var (host, imapPort, _) = ImapFactAttribute.Settings!.Value;
+        var check = await _app.WithScopeAsync(sp => sp.GetRequiredService<IntakeService>().CheckAsync(new IntakeSource
+        {
+            Kind = IntakeKind.Mailbox, Host = host, Port = imapPort, Security = MailSecurity.None, UserName = "ordner@example.test", MailFolder = "Rechnungen", PasswordProtected = sp.GetRequiredService<SecretProtector>().Protect("egal"),
+        }));
+        Assert.False(check.Ok);
+        Assert.Contains("„Rechnungen“", check.Message, StringComparison.Ordinal);
     }
 
     private static async Task SendAsync(string host, int port, string to, string subject, MimeEntity body)

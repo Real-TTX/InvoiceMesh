@@ -10,9 +10,10 @@ namespace InvoiceMesh.Services.Automation;
 
 /// <summary>
 /// Reads a mailbox over IMAP: the unread mails of a folder, their attachments taken in as documents. A mail is marked as read afterwards and, when a
-/// done folder is set, moved there (made when missing). Pictures inside the text of a mail (a logo in the signature) are not attachments and are left out.
+/// done folder is set, moved there (made when missing). A mail that cannot be taken in stays where it is, read and flagged, so that a person finds it. Pictures
+/// inside the text of a mail (a logo in the signature) are not attachments and are left out.
 /// </summary>
-public sealed class MailboxReader(SecretProtector secrets)
+public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader> logger)
 {
     private const int MaxMailsPerRun = 100;
 
@@ -20,42 +21,68 @@ public sealed class MailboxReader(SecretProtector secrets)
 
     private static readonly string[] Pictures = [".png", ".jpg", ".jpeg", ".tif", ".tiff"];
 
-    public async Task<IntakeOutcome> FetchAsync(IntakeSource source, IntakeService intake, CancellationToken ct)
+    /// <summary>Takes the unread mails in, one after the other, and adds what came of each to <paramref name="outcome"/>. Throws when the mailbox itself fails.</summary>
+    public async Task FetchAsync(IntakeSource source, IntakeService intake, IntakeOutcome outcome, CancellationToken ct)
     {
-        var outcome = new IntakeOutcome();
         using var client = await ConnectAsync(source, ct);
         var folder = await client.GetFolderAsync(source.MailFolder, ct);
         await folder.OpenAsync(FolderAccess.ReadWrite, ct);
         var done = string.IsNullOrWhiteSpace(source.DoneFolder) ? null : await GetOrCreateAsync(client, source.DoneFolder.Trim(), ct);
 
-        var unread = await folder.SearchAsync(SearchQuery.NotSeen, ct);
-        foreach (var uid in unread.Take(MaxMailsPerRun))
+        // The subject and the sender come from the list of the mailbox: they are known also of a mail that cannot be read.
+        var unread = (await folder.SearchAsync(SearchQuery.NotSeen, ct)).Take(MaxMailsPerRun).ToList();
+        var heads = unread.Count == 0 ? [] : (await folder.FetchAsync(unread, MessageSummaryItems.Envelope | MessageSummaryItems.UniqueId, ct)).ToDictionary(m => m.UniqueId);
+        foreach (var uid in unread)
         {
-            var message = await folder.GetMessageAsync(uid, ct);
-            var from = message.From.Mailboxes.FirstOrDefault()?.Address ?? "unbekannt";
-            var sent = message.Date == DateTimeOffset.MinValue ? "" : $", gesendet {Fmt.Moment(message.Date.UtcDateTime)}";
-            var detail = $"{source.Name}: von {from}, „{message.Subject}“{sent}";
-            var attachments = Attachments(message).ToList();
-            if (attachments.Count == 0)
+            ct.ThrowIfCancellationRequested();
+            var envelope = heads.GetValueOrDefault(uid)?.Envelope;
+            var subject = envelope?.Subject ?? "";
+            var from = envelope?.From.Mailboxes.FirstOrDefault()?.Address ?? "unbekannt";
+            var result = await intake.TakeAsync(source, $"{folder.UidValidity}:{uid.Id}", subject, from, one => TakeAsync(source, folder, uid, subject, from, one, ct), ct);
+            outcome.Add(result.Outcome);
+            if (result.State == IntakeState.Retry)
             {
-                outcome.Problems.Add($"Die E-Mail „{message.Subject}“ von {from} hat keinen Anhang, der eine Rechnung sein kann.");
+                if (!client.IsConnected || !client.IsAuthenticated)
+                {
+                    // The connection went with this mail: the next run goes on, and sets the mail aside when that happens again.
+                    throw new ServiceNotConnectedException();
+                }
+
+                continue;
             }
 
-            foreach (var part in attachments.Where(a => a.Content is not null))
-            {
-                using var buffer = new MemoryStream();
-                await part.Content!.DecodeToAsync(buffer, ct);
-                outcome.Add(await intake.AddAsync(part.FileName ?? "anhang", buffer.ToArray(), InvoiceSource.Mail, detail, ct));
-            }
-
-            await folder.AddFlagsAsync(uid, MessageFlags.Seen, true, ct);
-            if (done is not null)
+            var aside = result.State == IntakeState.SetAside;
+            await folder.AddFlagsAsync(uid, aside ? MessageFlags.Seen | MessageFlags.Flagged : MessageFlags.Seen, true, ct);
+            if (done is not null && !aside)
             {
                 await folder.MoveToAsync(uid, done, ct);
             }
+
+            await intake.ReleaseAsync(result, ct);
         }
 
         await client.DisconnectAsync(true, ct);
+    }
+
+    private static async Task<IntakeOutcome> TakeAsync(IntakeSource source, IMailFolder folder, UniqueId uid, string subject, string from, IntakeService intake, CancellationToken ct)
+    {
+        var outcome = new IntakeOutcome();
+        var message = await folder.GetMessageAsync(uid, ct);
+        var sent = message.Date == DateTimeOffset.MinValue ? "" : $", gesendet {Fmt.Moment(message.Date.UtcDateTime)}";
+        var detail = $"{source.Name}: von {from}, „{subject}“{sent}";
+        var attachments = Attachments(message).Where(a => a.Content is not null).ToList();
+        if (attachments.Count == 0)
+        {
+            outcome.Nothing = $"Die E-Mail „{subject}“ von {from} hat keinen Anhang, der eine Rechnung sein kann.";
+        }
+
+        foreach (var part in attachments)
+        {
+            using var buffer = new MemoryStream();
+            await part.Content!.DecodeToAsync(buffer, ct);
+            outcome.Add(await intake.AddAsync(part.FileName ?? "anhang", buffer.ToArray(), InvoiceSource.Mail, detail, ct));
+        }
+
         return outcome;
     }
 
@@ -66,7 +93,38 @@ public sealed class MailboxReader(SecretProtector secrets)
         await folder.OpenAsync(FolderAccess.ReadOnly, ct);
         var unread = (await folder.SearchAsync(SearchQuery.NotSeen, ct)).Count;
         await client.DisconnectAsync(true, ct);
-        return (true, $"Angemeldet bei {source.Host} als {source.UserName}. Im Ordner „{source.MailFolder}“ liegen {Fmt.Integer(folder.Count)} E-Mail(s), {Fmt.Integer(unread)} davon ungelesen.");
+        return (true, unread == 0 ? "Verbunden, keine ungelesene E-Mail." : $"Verbunden, {UiKit.Ui.Plural(unread, "ungelesene E-Mail", "ungelesene E-Mails")} gefunden.");
+    }
+
+    /// <summary>
+    /// Finds the IMAP server of an address that is not of a known provider: the usual names of its domain are asked on port 993. Null when none answers; then the
+    /// person enters it.
+    /// </summary>
+    public async Task<MailSettings?> FindAsync(string address, CancellationToken ct = default)
+    {
+        if (MailProviders.Of(address) is { } known)
+        {
+            return known;
+        }
+
+        foreach (var host in MailProviders.Guesses(address))
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(4));
+            try
+            {
+                using var client = new ImapClient { Timeout = 4000 };
+                await client.ConnectAsync(host, 993, SecureSocketOptions.SslOnConnect, limit.Token);
+                await client.DisconnectAsync(true, limit.Token);
+                return new MailSettings(host, host, 993, MailSecurity.Tls);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogDebug(ex, "No IMAP server at {Host}.", host);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

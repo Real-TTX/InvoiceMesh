@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -8,6 +9,7 @@ using InvoiceMesh.Services;
 using InvoiceMesh.Services.Automation;
 using InvoiceMesh.Storage;
 using InvoiceMesh.UiKit;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Api;
@@ -15,12 +17,16 @@ namespace InvoiceMesh.Api;
 /// <summary>
 /// The API for other systems, under /api/v1, with a key instead of a sign-in ("Authorization: Bearer im_…" or "X-Api-Key"). A key may take documents in,
 /// read them, or both. Taking in is the same as an upload (ZIPs unpacked, duplicates reported, processing in the background); reading gives the state, the
-/// data, the report and the files of a document. Described in docs/OPERATIONS.md.
+/// data, the report and the files of a document. Every failure is JSON with a code for the program and a message for the person. Described at
+/// /api/v1/openapi.json, on the page /Admin/ApiKeys/Guide and in docs/OPERATIONS.md.
 /// </summary>
 public static class InvoiceApi
 {
     private const string KeyItem = "im.apikey";
     private const int MaxFilesPerRequest = 100;
+
+    /// <summary>The largest request the application takes (several files or a ZIP together).</summary>
+    public const int MaxRequestMb = 210;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -38,7 +44,7 @@ public static class InvoiceApi
             if (key is null)
             {
                 http.Response.Headers.WWWAuthenticate = "Bearer";
-                return Error(401, "Kein gültiger API-Schlüssel. Er gehört in den Header „Authorization: Bearer im_…“ oder „X-Api-Key“.");
+                return Error(401, ApiError.Unauthorized, "Kein gültiger API-Schlüssel. Er gehört in den Header „Authorization: Bearer im_…“ oder „X-Api-Key“.");
             }
 
             http.Items[KeyItem] = key;
@@ -46,11 +52,14 @@ public static class InvoiceApi
             return await next(context);
         });
 
+        // The description holds no data: a tool may read it without a key.
+        app.MapGet("/api/v1/openapi.json", (PublicUrl urls) => Results.Text(ApiDescription.Json(urls.Absolute("/")), "application/json", Encoding.UTF8)).AllowAnonymous();
+
         api.MapPost("/invoices", ImportAsync);
         api.MapGet("/invoices", ListAsync);
         api.MapGet("/invoices/{id:long}", GetAsync);
         api.MapGet("/invoices/{id:long}/normalized", async (long id, HttpContext http, InvoiceService invoices)
-            => await ReadAsync(http, invoices, id, ctx => ctx.NormalizedJson(), "Der Beleg ist noch nicht normalisiert."));
+            => await ReadAsync(http, invoices, id, ctx => ctx.NormalizedJson(), "Der Beleg hat noch keine Daten. Frage seinen Stand ab und versuche es noch einmal, wenn er verarbeitet ist."));
         api.MapGet("/invoices/{id:long}/extracted", async (long id, HttpContext http, InvoiceService invoices)
             => await ReadAsync(http, invoices, id, ctx => ctx.ExtractedJson(), "Der Beleg ist noch nicht ausgelesen."));
         api.MapGet("/invoices/{id:long}/report", async (long id, HttpContext http, InvoiceService invoices)
@@ -58,14 +67,60 @@ public static class InvoiceApi
         api.MapGet("/invoices/{id:long}/original", OriginalAsync);
         api.MapGet("/invoices/{id:long}/xrechnung", XRechnungAsync);
         api.MapGet("/invoices/{id:long}/files/{fileId:long}", FileAsync);
+        api.Map("/{**path}", (HttpContext http) => Error(404, ApiError.NotFound, $"{http.Request.Method} {http.Request.Path} gibt es nicht. Alle Adressen stehen unter /api/v1/openapi.json."));
     }
+
+    /// <summary>
+    /// Whatever fails below /api/v1 is answered here, as JSON: an exception of the application is a 500 (the caller tries again later), never a 400 (which says
+    /// that the file is wrong). The page for people (/Error) has no part in it.
+    /// </summary>
+    public static IApplicationBuilder UseInvoiceApiErrors(this IApplicationBuilder app) => app.UseWhen(http => http.Request.Path.StartsWithSegments("/api/v1"), api => api.Use(async (http, next) =>
+    {
+        if (http.Features.Get<IStatusCodePagesFeature>() is { } pages)
+        {
+            pages.Enabled = false;
+        }
+
+        try
+        {
+            await next(http);
+        }
+        catch (Exception ex) when (!http.Response.HasStarted && !http.RequestAborted.IsCancellationRequested)
+        {
+            var bad = ex as BadHttpRequestException;
+            if (bad is null)
+            {
+                http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(InvoiceApi)).LogError(ex, "{Method} {Path} failed ({Trace}).", http.Request.Method, http.Request.Path, http.TraceIdentifier);
+            }
+
+            http.Response.Clear();
+            await (bad switch
+            {
+                null => Error(500, ApiError.Internal, $"Das hat nicht geklappt, es liegt nicht an deiner Anfrage. Versuche es später noch einmal. Im Protokoll steht der Fehler unter {http.TraceIdentifier}."),
+                { StatusCode: 413 } => TooLarge(),
+                _ => Error(bad.StatusCode, ApiError.BadRequest, "Die Anfrage ist unvollständig oder hat das falsche Format."),
+            }).ExecuteAsync(http);
+            return;
+        }
+
+        if (!http.Response.HasStarted && http.Response.StatusCode >= 400 && http.Response.ContentType is null)
+        {
+            var status = http.Response.StatusCode;
+            await (status == 413 ? TooLarge() : Error(status, status == 404 ? ApiError.NotFound : ApiError.BadRequest, "Die Anfrage ist unvollständig oder hat das falsche Format.")).ExecuteAsync(http);
+        }
+    }));
+
+    private static IResult TooLarge() => Error(413, ApiError.TooLarge, $"Die Anfrage ist größer als {MaxRequestMb} MB. Sende die Dateien einzeln.");
 
     private static ApiKey Key(HttpContext http) => (ApiKey)http.Items[KeyItem]!;
 
-    private static IResult Error(int status, string message) => Results.Json(new { error = message }, Json, statusCode: status);
+    /// <summary>"error" repeats the message for programs written before there was a code.</summary>
+    private static IResult Error(int status, string code, string message) => Results.Json(new { code, message, error = message }, Json, statusCode: status);
+
+    private static IResult NoDocument() => Error(404, ApiError.NotFound, "Den Beleg gibt es nicht.");
 
     private static IResult? Forbidden(HttpContext http, bool import)
-        => (import ? Key(http).CanImport : Key(http).CanRead) ? null : Error(403, import ? "Dieser API-Schlüssel darf keine Belege einliefern." : "Dieser API-Schlüssel darf keine Belege lesen.");
+        => (import ? Key(http).CanImport : Key(http).CanRead) ? null : Error(403, ApiError.Forbidden, import ? "Dieser API-Schlüssel darf keine Belege einliefern." : "Dieser API-Schlüssel darf keine Belege lesen.");
 
     /// <summary>
     /// Takes documents in: a multipart form with one or more files (any field name), or the bytes of one file as the body with its name in
@@ -84,13 +139,32 @@ public static class InvoiceApi
         var ct = http.RequestAborted;
         if (http.Request.HasFormContentType)
         {
-            var form = await http.Request.ReadFormAsync(ct);
-            if (form.Files.Count == 0)
+            IFormCollection form;
+            try
             {
-                return Error(400, "Das Formular enthält keine Datei.");
+                form = await http.Request.ReadFormAsync(ct);
+            }
+            catch (InvalidDataException ex)
+            {
+                return ex.Message.Contains("limit", StringComparison.OrdinalIgnoreCase) ? TooLarge() : Error(400, ApiError.BadRequest, "Das Formular ist beschädigt oder unvollständig.");
+            }
+            catch (IOException ex) when (ex is not BadHttpRequestException)
+            {
+                // the body ends in the middle of the form
+                return Error(400, ApiError.BadRequest, "Das Formular ist beschädigt oder unvollständig.");
             }
 
-            foreach (var file in form.Files.Take(MaxFilesPerRequest))
+            if (form.Files.Count == 0)
+            {
+                return Error(400, ApiError.NoFile, "Das Formular enthält keine Datei.");
+            }
+
+            if (form.Files.Count > MaxFilesPerRequest)
+            {
+                return Error(400, ApiError.TooManyFiles, $"Eine Anfrage nimmt höchstens {MaxFilesPerRequest} Dateien. Teile sie auf oder sende ein ZIP.");
+            }
+
+            foreach (var file in form.Files)
             {
                 using var buffer = new MemoryStream();
                 await file.CopyToAsync(buffer, ct);
@@ -102,7 +176,7 @@ public static class InvoiceApi
             var name = http.Request.Headers["X-File-Name"].FirstOrDefault() ?? http.Request.Query["fileName"].FirstOrDefault();
             if (string.IsNullOrWhiteSpace(name))
             {
-                return Error(400, "Der Dateiname fehlt: Header „X-File-Name“ oder „?fileName=“. Mehrere Dateien gehen als multipart/form-data.");
+                return Error(400, ApiError.NoFileName, "Der Dateiname fehlt: Header „X-File-Name“ oder „?fileName=“. Mehrere Dateien gehen als multipart/form-data.");
             }
 
             using var buffer = new MemoryStream();
@@ -118,6 +192,8 @@ public static class InvoiceApi
 
         var body = new
         {
+            code = outcome.Added.Count > 0 ? null : ApiError.NothingTaken,
+            message = outcome.Added.Count > 0 ? null : "Keine der Dateien ließ sich aufnehmen.",
             documents = outcome.Added.Select(a => new
             {
                 id = a.Document.Id,
@@ -132,7 +208,7 @@ public static class InvoiceApi
     }
 
     /// <summary>The documents, newest first: since a moment of receipt, by processing state, at most 500.</summary>
-    private static async Task<IResult> ListAsync(HttpContext http, ImDbContext db, DateTime? since, string? status, int? limit)
+    private static async Task<IResult> ListAsync(HttpContext http, ImDbContext db, string? since, string? status, string? limit)
     {
         if (Forbidden(http, import: false) is { } forbidden)
         {
@@ -140,23 +216,35 @@ public static class InvoiceApi
         }
 
         var query = db.Invoice.AsNoTracking();
-        if (since is { } s)
+        if (!string.IsNullOrWhiteSpace(since))
         {
-            var utc = s.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(s, DateTimeKind.Utc) : s.ToUniversalTime();
+            // A "+" of the offset arrives as a space when the caller did not encode it.
+            if (!DateTimeOffset.TryParse(since.Trim().Replace(' ', '+'), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var moment))
+            {
+                return Error(400, ApiError.BadParameter, $"„since“ ist kein Zeitpunkt: {since}. So ist es richtig: 2026-01-31T08:00:00Z.");
+            }
+
+            var utc = moment.UtcDateTime;
             query = query.Where(i => i.ReceivedDate >= utc);
+        }
+
+        var take = 100;
+        if (!string.IsNullOrWhiteSpace(limit) && (!int.TryParse(limit, NumberStyles.None, CultureInfo.InvariantCulture, out take) || take < 1))
+        {
+            return Error(400, ApiError.BadParameter, $"„limit“ ist keine Anzahl: {limit}. Erlaubt sind 1 bis 500.");
         }
 
         if (!string.IsNullOrWhiteSpace(status))
         {
-            if (!Enum.TryParse<ProcessingStatus>(status, ignoreCase: true, out var wanted))
+            if (!Enum.TryParse<ProcessingStatus>(status, ignoreCase: true, out var wanted) || !Enum.IsDefined(wanted))
             {
-                return Error(400, $"Unbekannter Status „{status}“. Möglich: {string.Join(", ", Enum.GetNames<ProcessingStatus>().Select(JsonNamingPolicy.CamelCase.ConvertName))}.");
+                return Error(400, ApiError.BadParameter, $"Unbekannter Status „{status}“. Möglich: {string.Join(", ", Enum.GetNames<ProcessingStatus>().Select(JsonNamingPolicy.CamelCase.ConvertName))}.");
             }
 
             query = query.Where(i => i.ProcessingStatus == wanted);
         }
 
-        var documents = await query.OrderByDescending(i => i.ReceivedDate).Take(Math.Clamp(limit ?? 100, 1, 500)).ToListAsync(http.RequestAborted);
+        var documents = await query.OrderByDescending(i => i.ReceivedDate).ThenByDescending(i => i.Id).Take(Math.Min(take, 500)).ToListAsync(http.RequestAborted);
         return Results.Json(new { documents = documents.Select(Summary) }, Json);
     }
 
@@ -170,7 +258,7 @@ public static class InvoiceApi
         var ctx = await invoices.LoadAsync(id, http.RequestAborted);
         if (ctx is null)
         {
-            return Error(404, "Den Beleg gibt es nicht.");
+            return NoDocument();
         }
 
         var d = ctx.Doc;
@@ -236,10 +324,10 @@ public static class InvoiceApi
         var ctx = await invoices.LoadAsync(id, http.RequestAborted);
         if (ctx is null)
         {
-            return Error(404, "Den Beleg gibt es nicht.");
+            return NoDocument();
         }
 
-        return json(ctx) is { } text ? Results.Text(text, "application/json", Encoding.UTF8) : Error(409, notYet);
+        return json(ctx) is { } text ? Results.Text(text, "application/json", Encoding.UTF8) : Error(409, ApiError.NotReady, notYet);
     }
 
     private static async Task<IResult> OriginalAsync(long id, HttpContext http, ImDbContext db, FileStoreService files)
@@ -250,7 +338,7 @@ public static class InvoiceApi
         }
 
         var doc = await db.Invoice.AsNoTracking().Include(i => i.OriginalFile).FirstOrDefaultAsync(i => i.Id == id, http.RequestAborted);
-        return doc?.OriginalFile is null ? Error(404, "Den Beleg gibt es nicht.") : await FileResults.SendAsync(http, files, doc.OriginalFile, doc.FileName, forceDownload: true);
+        return doc?.OriginalFile is null ? NoDocument() : await FileResults.SendAsync(http, files, doc.OriginalFile, doc.FileName, forceDownload: true);
     }
 
     /// <summary>The newest XRechnung of the current data (UBL or CII, whichever was made last).</summary>
@@ -264,14 +352,16 @@ public static class InvoiceApi
         var doc = await db.Invoice.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id, http.RequestAborted);
         if (doc is null)
         {
-            return Error(404, "Den Beleg gibt es nicht.");
+            return NoDocument();
         }
 
         var file = await db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile)
             .Where(f => f.InvoiceId == id && (f.Kind == GeneratedKind.XRechnungUbl || f.Kind == GeneratedKind.XRechnungCii) && (f.RevisionId == null || f.RevisionId == doc.CurrentRevisionId))
             .OrderByDescending(f => f.Id).FirstOrDefaultAsync(http.RequestAborted);
         return file?.StoredFile is null
-            ? Error(409, doc.XRechnungReady ? "Für die aktuellen Daten wurde noch keine XRechnung erzeugt." : "Aus diesem Beleg kann keine XRechnung erzeugt werden; der Prüfbericht sagt, was fehlt.")
+            ? doc.XRechnungReady
+                ? Error(409, ApiError.NotReady, "Für die aktuellen Daten gibt es noch keine XRechnung. Erzeuge sie beim Beleg unter „Ausgaben“.")
+                : Error(409, ApiError.NotPossible, "Aus diesem Beleg kann keine XRechnung werden. Unter „report“ steht, was fehlt.")
             : await FileResults.SendAsync(http, files, file.StoredFile, file.StoredFile.FileName, forceDownload: true);
     }
 
@@ -282,7 +372,7 @@ public static class InvoiceApi
             return forbidden;
         }
 
-        var file = await db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile).FirstOrDefaultAsync(f => f.Id == fileId && f.InvoiceId == id, http.RequestAborted);
-        return file?.StoredFile is null ? Error(404, "Die Datei gibt es nicht.") : await FileResults.SendAsync(http, files, file.StoredFile, file.StoredFile.FileName, forceDownload: true);
+        var file = await db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile).FirstOrDefaultAsync(f => f.Id == fileId && f.InvoiceId == id && db.Invoice.Any(i => i.Id == id), http.RequestAborted);
+        return file?.StoredFile is null ? Error(404, ApiError.NotFound, "Die Datei gibt es nicht.") : await FileResults.SendAsync(http, files, file.StoredFile, file.StoredFile.FileName, forceDownload: true);
     }
 }

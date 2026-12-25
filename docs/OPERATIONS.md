@@ -56,27 +56,35 @@ Windows leftovers skipped), and every document keeps where it came from (`Source
 - **Folder**: a path relative to `/data` (default `eingang`) or a folder mounted into the container. The container runs as UID 1654: the folder must be
   writable for it, because taken files are moved away.
 - **NAS (SMB)**: a folder on a share, over SMB on port 445, like a backup target. No mount, no extra rights.
+- A folder outside `/data` that is missing is an error (a mount that is not there); the ones inside are made.
 - Files are taken once they have not changed for 5 seconds (a scanner may still be writing). Afterwards they are moved to a folder below
-  (`verarbeitet`, with the time in front of the name); without one they are deleted (the original stays in InvoiceMesh). A file nothing could be taken from
-  (empty, too large, an empty ZIP) goes to `fehler`. At most 200 files per run.
+  (`verarbeitet`, with the time in front of the name), stay where they are, or are deleted (the original stays in InvoiceMesh). A file nothing could be taken
+  from (empty, too large, a damaged ZIP) goes to `fehler`. At most 200 files per run.
 - **Mailbox (IMAP)**: TLS (993), STARTTLS (143) or none. The *unread* mails of a folder (`INBOX`) are read: PDF, XML and ZIP attachments always, pictures only as
   real attachments (a logo in a signature is not). Each mail is marked as read and, when a done folder is set (e.g. `Rechnungen/Verarbeitet`), moved there
   (made when missing). A mail without a usable attachment is reported in the result of the run and handled the same way. At most 100 mails per run.
-  Many providers want an app password for IMAP.
+  Many providers want an app password for IMAP. The server is filled in from the address: the usual providers are known (`MailProviders`), for an own domain
+  `imap.`, `mail.` and the domain itself are asked on port 993. Microsoft 365 and Outlook.com take no password over IMAP: the page says so.
+- **Every file and every mail stands alone** (table `IntakeItem`, shown as *Eingegangen*, the last 300 per source): one that fails is tried in three runs
+  and then set aside (files to `fehler`, mails read and flagged in the mailbox); the ones after it are taken in all the same.
 - Each run writes its result to the list (*Ergebnis*); runs that took something in or failed go to the activity log.
 
 ## Planned exports
 
-*Einstellungen › Geplante Exporte*: an export (*Exporte*: format, schema, fields) that runs on a schedule (as backups: hourly, daily, weekly, monthly) and delivers its file.
+*Einstellungen › Geplante Exporte*: an export profile (*Exporte › Profile*: format, schema, fields) that runs on a schedule (as backups: hourly, daily, weekly,
+monthly) and delivers its file.
 
-- *Which documents*: **new since the last run** (by the time of processing; the first run goes back the given number of days; a document processed again counts
-  as new again; documents finished in the last 30 seconds wait for the next run, so none is lost while it is being saved) or **the last N days** every time.
-  Optionally only those that are not invalid, and no file when there is nothing.
+- *Which documents*: **new and changed since the last run** (the default), **new ones only**, or **the last N days** every time. What was delivered is written down
+  per document (`ExportDelivery`: revision and a hash of the exported data). A document corrected after its delivery comes again, marked: CSV and XML have a
+  column/attribute `change` (`new`, `changed`; with German headings *Änderung*: `neu`, `geändert`), JSON a property `change`. Making a document again
+  without another result delivers nothing. With *nur gültige* an invalid document waits and comes when it is corrected.
 - *Where*: a **folder** (relative to `/data`, default `exporte`, or mounted), a **NAS share** (SMB), or a **webhook**: an HTTP POST of the file to an address,
-  with its name in `Content-Disposition`, the headers `X-InvoiceMesh-Export` and `X-InvoiceMesh-Count`, and one optional header of your own (for example
-  `Authorization: Bearer …`, stored encrypted). Any 2xx counts as delivered; redirects are not followed; 60 seconds timeout.
-  *Prüfen* sends `{"test":true}` with `X-InvoiceMesh-Test: true`.
-- A failed run is tried again after 15, 30 and 45 minutes, then at the next planned time; what it missed stays new until a run delivers it.
+  with its name in `Content-Disposition` and one optional header of your own (for example `Authorization: Bearer …`, stored encrypted). Any 2xx counts as
+  delivered; redirects are not followed; 60 seconds timeout. Headers: `X-InvoiceMesh-Export` (name of the plan, percent-encoded UTF-8),
+  `X-InvoiceMesh-Count`, `X-InvoiceMesh-Changed`. *Prüfen* sends `{"test":true}` with the same headers and `X-InvoiceMesh-Test: true`.
+- *Prüfen* tries the target before saving; saving checks as well and asks when the target does not answer (*Trotzdem speichern*).
+- A failed run is tried again after 15, 30 and 45 minutes, then at the next planned time; what it missed stays new until a run delivers it. It does not stop the
+  plans after it. The last 100 runs stand on the page of the plan (*Läufe*).
 
 ## API
 
@@ -97,8 +105,20 @@ Every call sends the key as `Authorization: Bearer im_…` or `X-Api-Key: im_…
 | `GET /api/v1/invoices/{id}/original` | read | The original file, unchanged. |
 | `GET /api/v1/invoices/{id}/files/{fileId}` | read | A generated file (PDF view, XRechnung). |
 
-Errors: **401** no valid key (`WWW-Authenticate: Bearer`), **403** the key lacks the right, **404** unknown, **409** not that far yet; the body is
-`{"error": "…"}` (German). A typical client posts the file, keeps the `id`, polls `GET /invoices/{id}` until `processingStatus` is `processed` or `failed`,
+**Every** failure is JSON: `{"code": "not_found", "message": "…", "error": "…"}`. Decide by `code` (it never changes); `message` is German and for people;
+`error` repeats it for clients written before 2026-12.
+
+| Status | `code` | |
+|---|---|---|
+| 400 | `bad_request`, `bad_parameter`, `no_file`, `no_file_name`, `too_many_files` | the request is wrong; the message names the parameter |
+| 401 / 403 | `unauthorized` / `forbidden` | no valid key / the key lacks the right |
+| 404 | `not_found` | no such document, file or address (also of a deleted document) |
+| 409 | `not_ready` / `not_possible` | not made yet, ask again / cannot be made from this document |
+| 413 | `too_large` | larger than the limit of a request |
+| 422 | `nothing_taken` | none of the files could be taken, `problems` says why |
+| 500 | `internal_error` | the application failed; send it again later |
+
+The description for programs is at `/api/v1/openapi.json` (OpenAPI 3, no key needed), the short one for people at *Einstellungen › API › Anleitung*. A typical client posts the file, keeps the `id`, polls `GET /invoices/{id}` until `processingStatus` is `processed` or `failed`,
 then fetches what it needs.
 
 ```bash
@@ -136,6 +156,6 @@ docker run --rm -v "$PWD:/k" -w /k eclipse-temurin:21-jre java -jar validator-1.
 - `dotnet test InvoiceMesh.slnx` with `INVOICEMESH_TEST_DB=Host=localhost;Port=12308;Username=postgres;Password=invoicemesh` (the Postgres of the dev stack).
 - The NAS tests need Samba on port 445 (`INVOICEMESH_TEST_SMB=host;share=backups;user=backup;password=backup-secret`). On Windows 445 is taken: run Samba and the
   tests as containers in the network of the dev stack (see CLAUDE.md).
-- The mailbox test needs a mail server that takes any sign-in (`INVOICEMESH_TEST_IMAP=localhost;imap=3143;smtp=3025`), for example
+- The mailbox tests need a mail server that takes any sign-in (`INVOICEMESH_TEST_IMAP=localhost;imap=3143;smtp=3025`), for example
   `docker run -d -p 3025:3025 -p 3143:3143 -e GREENMAIL_OPTS="-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled" greenmail/standalone:2.1.3`.
 - `cd tests/e2e && npm install && node flow.js http://localhost:2308`: the way through the app in Edge (`SHOTS=<folder>`, `MOBILE=1`).

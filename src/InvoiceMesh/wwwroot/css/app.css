@@ -99,11 +99,6 @@ a.im-note__title:hover { color: var(--mat-accent-text); }
 .im-frame { display: block; width: 100%; height: min(80vh, 60rem); border: 1px solid var(--mat-border); border-radius: var(--mat-radius); background: var(--mat-surface-2); }
 .im-image { display: block; max-width: 100%; height: auto; border: 1px solid var(--mat-border); border-radius: var(--mat-radius); background: var(--mat-surface); }
 
-/* ---- A shared document ---- */
-.im-share { display: grid; gap: var(--mat-space-4); max-width: 70rem; margin-inline: auto; }
-.im-share__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mat-space-3); }
-.im-share__brand { display: flex; align-items: center; gap: var(--mat-space-3); }
-
 /* ---- Upload ---- */
 .im-dropform { display: grid; gap: var(--mat-space-3); }
 .im-drop .mat-upload__zone { min-height: 7.5rem; }
@@ -155,6 +150,7 @@ a.im-note__title:hover { color: var(--mat-accent-text); }
 .mat-page__title > h1 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2) var(--mat-space-3); overflow-wrap: anywhere; }
 .mat-page__title > h1 > .mat-pill { font-weight: 500; letter-spacing: 0; }
 .mat-page__head > .im-linktabs { margin-inline-start: auto; max-width: 100%; }
+@media (max-width: 700px) { .mat-page__head > .im-linktabs { margin-inline-start: 0; } }
 .mat-page__actions { display: flex; flex-wrap: wrap; gap: var(--mat-space-2); margin-inline-start: auto; }
 .im-about { display: flex; align-items: center; gap: var(--mat-space-4); margin-bottom: var(--mat-space-5); }
 .im-about p { margin: 2px 0 0; }
