@@ -90,7 +90,7 @@ const out = path.resolve(process.argv[3] || path.join(__dirname, '..', 'docs', '
   await picture('validierung', `/Invoices/Validation?id=${wrong}`);
   await picture('files', `/Invoices/Files?id=${good}`);
   await picture('schema', '/Schemas/Edit?id=1');
-  await picture('mapping-regel', await page.getAttribute('.mat-main a[href*="/Schemas/Field?"]', 'href'));
+  await picture('mapping-regel', '/Schemas/Field?id=1&group=invoice&field=dueDate');
   await picture('mapping-vorschau', '/Schemas/Test?id=1');
   await picture('export', '/Exports');
   await picture('share', shared);
@@ -100,8 +100,11 @@ const out = path.resolve(process.argv[3] || path.join(__dirname, '..', 'docs', '
 
   // a value corrected on the page of the document: the field open, then the history that remembers it
   await open(`/Invoices/Details?id=${wrong}`);
-  const edit = await page.getAttribute('.mat-main a[href*="BT-112"]', 'href');
-  await picture('correct', edit);
+  await page.click('.im-task:has-text("Gesamtbetrag mit USt") .mat-item__main');
+  await page.waitForSelector('.im-edit input:not([type=hidden])');
+  await shot('correct');
+  await page.fill('.im-edit input:not([type=hidden])', '1243,50');
+  await submit('.im-edit button[type=submit]');
   await picture('history', `/Invoices/History?id=${wrong}`);
 
   const signedIn = await context.storageState();

@@ -50,8 +50,8 @@ public sealed class DefinitionService(ImDbContext db, TimeProvider clock)
 
         db.ExportProfile.AddRange(
             new ExportProfile { Name = "JSON (vollständig)", TargetSchemaId = schema.Id, Description = "Alle Gruppen, verschachtelt.", OptionsJson = CoreJson.Serialize(new ExportOptions { Format = ExportFormat.Json }) },
-            new ExportProfile { Name = "CSV je Rechnung", TargetSchemaId = schema.Id, Description = "Eine Zeile je Rechnung, für die Buchhaltung.", OptionsJson = CoreJson.Serialize(new ExportOptions { Format = ExportFormat.Csv, Groups = ["invoice", "seller", "buyer", "totals"], CsvLabels = true }) },
-            new ExportProfile { Name = "CSV je Position", TargetSchemaId = schema.Id, Description = "Eine Zeile je Rechnungsposition.", OptionsJson = CoreJson.Serialize(new ExportOptions { Format = ExportFormat.Csv, CsvLayout = CsvLayout.ItemPerRow, RowGroup = "lines", Groups = ["invoice", "seller", "lines"] }) },
+            new ExportProfile { Name = "CSV je Rechnung", TargetSchemaId = schema.Id, Description = "Eine Zeile je Rechnung, für die Buchhaltung.", OptionsJson = CoreJson.Serialize(new ExportOptions { Format = ExportFormat.Csv, Groups = ["invoice", "seller", "buyer", "totals"], CsvLabels = true, CsvDates = CsvDates.German }) },
+            new ExportProfile { Name = "CSV je Position", TargetSchemaId = schema.Id, Description = "Eine Zeile je Rechnungsposition.", OptionsJson = CoreJson.Serialize(new ExportOptions { Format = ExportFormat.Csv, CsvLayout = CsvLayout.ItemPerRow, RowGroup = "lines", Groups = ["invoice", "seller", "lines"], CsvLabels = true, CsvDates = CsvDates.German }) },
             new ExportProfile { Name = "XML", TargetSchemaId = schema.Id, Description = "Alle Gruppen als XML.", OptionsJson = CoreJson.Serialize(new ExportOptions { Format = ExportFormat.Xml }) });
         await db.SaveChangesAsync(ct);
     }
