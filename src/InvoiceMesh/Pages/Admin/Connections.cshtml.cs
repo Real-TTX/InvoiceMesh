@@ -34,5 +34,6 @@ public sealed class ConnectionsModel(MatPlatformSettings platform, ConfigStore c
         ]);
     }
 
-    private static IHtmlContent State(bool connected) => connected ? Ui.Pill("Verbunden", "ok") : Ui.Pill("Nicht verbunden", "plain");
+    // Nobody asks the other side here, so the word promises no more than what is known.
+    private static IHtmlContent State(bool isSet) => isSet ? Ui.Pill("Eingerichtet", "ok") : Ui.Pill("Nicht verbunden", "plain");
 }
