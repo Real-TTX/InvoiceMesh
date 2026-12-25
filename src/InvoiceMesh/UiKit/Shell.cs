@@ -130,7 +130,6 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
         new("Automatisierung",
         [
             new("Eingänge", "/Admin/Intake", "folder-open"),
-            new("Geplante Exporte", "/Admin/ExportPlans", "route"),
             new("API", "/Admin/ApiKeys", "key"),
         ]),
         new("System",

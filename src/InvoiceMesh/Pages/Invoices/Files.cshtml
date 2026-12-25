@@ -33,6 +33,10 @@
                     <button type="submit" asp-page-handler="XRechnung" asp-route-id="@doc.Id" asp-route-syntax="cii" class="mat-btn mat-btn--secondary" data-confirm="@Model.Warning(InvoiceMesh.Core.Formats.InvoiceSyntax.Cii)" data-confirm-ok="Erstellen">@Ui.Icon("file-code")<span>XRechnung (CII)</span></button>
                 }
                 <button type="submit" asp-page-handler="Pdf" asp-route-id="@doc.Id" class="mat-btn mat-btn--secondary">@Ui.Icon("file-text")<span>PDF-Ansicht</span></button>
+                @if (doc.CurrentRevisionId is not null)
+                {
+                    <a class="mat-btn mat-btn--ghost" href="/Exports?ids=@doc.Id">@Ui.Icon("download")<span>Exportieren</span></a>
+                }
             </form>
         }
     </section>

@@ -30,13 +30,13 @@ public sealed class IndexModel(ExportPlanService plans) : PageModelBase
     {
         Head("Exporte", null, ("Exporte", "/Exports"), ("Automatisch", null));
         ViewData["Tabs"] = ExportTabs.Of("plans", admin: true);
-        ViewData["ActiveHref"] = "/Admin/ExportPlans";
+        ViewData["ActiveHref"] = "/Exports";
 
         var spec = new ListSpec<ExportPlan>
         {
             Id = "exportplans",
             Action = "/Admin/ExportPlans",
-            Label = "Geplante Exporte",
+            Label = "Automatische Exporte",
             Noun = "Pläne",
             SearchPlaceholder = "Name oder Ziel ...",
             Search = (q, text) =>
@@ -61,7 +61,7 @@ public sealed class IndexModel(ExportPlanService plans) : PageModelBase
         var result = await ListBuilder.RunAsync(plans.Plans, Request, spec, HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
-        Table = TableModel.Of("exportplan-table", "Geplante Exporte", result.Items,
+        Table = TableModel.Of("exportplan-table", "Automatische Exporte", result.Items,
         [
             (new TableColumn("Name"), p => Ui.NameWithSub(p.Name, $"/Admin/ExportPlans/Edit?id={p.Id}", $"{p.ExportProfile?.Name} · {ExportPlanService.Describe(p)}")),
             (new TableColumn("Ziel", HideOnPhone: true), p => Ui.Text(ExportPlanService.Where(p))),
@@ -74,7 +74,7 @@ public sealed class IndexModel(ExportPlanService plans) : PageModelBase
         p => [new RowAction("edit", "Bearbeiten", $"/Admin/ExportPlans/Edit?id={p.Id}")]);
         Table = Table with
         {
-            EmptyTitle = Toolbar.Total == 0 ? "Noch kein geplanter Export" : "Nichts gefunden",
+            EmptyTitle = Toolbar.Total == 0 ? "Noch kein automatischer Export" : "Nichts gefunden",
             EmptyText = Toolbar.Total == 0 ? "Lege fest, was wann wohin geht." : "Ändere die Suche oder den Filter.",
             EmptyIcon = "route",
         };

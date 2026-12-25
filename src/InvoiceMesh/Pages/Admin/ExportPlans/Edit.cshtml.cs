@@ -328,7 +328,7 @@ public sealed class EditModel(ExportPlanService plans, ExportService exports, Se
         Profiles = [.. (await exports.ProfilesAsync(HttpContext.RequestAborted)).Select(e => new Choice(e.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), e.Name))];
         var title = Plan is null ? "Neuer Plan" : Plan.Name;
         Head(title, null, ("Exporte", "/Exports"), ("Automatisch", "/Admin/ExportPlans"), (title, null));
-        ViewData["ActiveHref"] = "/Admin/ExportPlans";
+        ViewData["ActiveHref"] = "/Exports";
         ViewData["Width"] = Plan is null ? "narrow" : null;
         return true;
     }
