@@ -89,6 +89,7 @@ builder.Services.AddScoped<SignInService>();
 builder.Services.AddScoped<SessionService>();
 builder.Services.AddScoped<SetupService>();
 builder.Services.AddScoped<ActivityService>();
+builder.Services.AddScoped<BackupCatalog>();
 builder.Services.AddScoped<TwoFactorService>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<ExternalSignInService>();

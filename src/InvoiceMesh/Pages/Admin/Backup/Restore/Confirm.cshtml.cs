@@ -1,12 +1,11 @@
-using System.ComponentModel.DataAnnotations;
-using InvoiceMesh.Services;
 using InvoiceMesh.Services.Backup;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace InvoiceMesh.Pages.Admin.Backup.Restore;
 
-/// <summary>Step two of a restore: what is in the backup, what to restore, and the second question ("type RESTORE") before anything is replaced.</summary>
-public sealed class ConfirmModel(BackupService backups) : PageModelBase
+/// <summary>Step two of a restore: the backup is checked completely, the page says what is in it, and the word has to be typed before anything is replaced.</summary>
+public sealed class ConfirmModel(BackupService backups, IMemoryCache cache) : BackupPage
 {
     public const string Phrase = "WIEDERHERSTELLEN";
 
@@ -16,7 +15,9 @@ public sealed class ConfirmModel(BackupService backups) : PageModelBase
 
         public bool Settings { get; set; }
 
-        [Display(Name = "Bestätigung")]
+        /// <summary>Go on without the damaged files.</summary>
+        public bool WithoutDamaged { get; set; }
+
         public string? Confirmation { get; set; }
     }
 
@@ -26,43 +27,46 @@ public sealed class ConfirmModel(BackupService backups) : PageModelBase
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    public BackupManifest? Manifest { get; private set; }
+    public BackupCheck Check { get; private set; } = null!;
+
+    public BackupManifest Manifest => Check.Manifest;
 
     public RestoreResult? Result { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync()
-    {
-        Prepare();
-        return await LoadAsync() ? Page() : RedirectToPage("/Admin/Backup/Restore/Index");
-    }
+    public async Task<IActionResult> OnGetAsync() => await LoadAsync() ? Page() : RedirectToPage("/Admin/Backup/Restore/Index");
 
     public async Task<IActionResult> OnPostAsync()
     {
-        Prepare();
         if (!await LoadAsync())
         {
             return RedirectToPage("/Admin/Backup/Restore/Index");
         }
 
+        if (Check.Damaged.Count > 0 && Input is { Files: true, WithoutDamaged: false })
+        {
+            ModelState.AddModelError("Input.WithoutDamaged", "Nimm eine andere Sicherung, oder lass die beschädigten Dateien aus.");
+        }
+
         if (!string.Equals(Input.Confirmation?.Trim(), Phrase, StringComparison.OrdinalIgnoreCase))
         {
-            ModelState.AddModelError("Input.Confirmation", $"Bitte tippe {Phrase}, um zu bestätigen.");
+            ModelState.AddModelError("Input.Confirmation", $"Bitte tippe {Phrase}.");
+        }
+
+        if (!ModelState.IsValid)
+        {
             return Page();
         }
 
         var path = backups.StagedPath(Staged)!;
         try
         {
-            Result = await backups.RestoreAsync(path, new RestoreOptions(Input.Files, Input.Settings), HttpContext.RequestAborted);
+            Result = await backups.RestoreAsync(path, new RestoreOptions(Input.Files, Input.Settings, Input.WithoutDamaged), HttpContext.RequestAborted);
+            backups.DeleteStaged(path);
         }
         catch (BackupException ex)
         {
-            ModelState.AddModelError("Input.Confirmation", ex.Message);
-            return Page();
-        }
-        finally
-        {
-            backups.DeleteStaged(path);
+            // The backup stays where it is: the person can change the choice, or try again.
+            ModelState.AddModelError(string.Empty, ex.Message);
         }
 
         return Page();
@@ -75,40 +79,34 @@ public sealed class ConfirmModel(BackupService backups) : PageModelBase
             backups.DeleteStaged(path);
         }
 
-        return RedirectToPage("/Admin/Backup/Index");
+        return RedirectToPage("/Admin/Backup/Restore/Index");
     }
 
     private async Task<bool> LoadAsync()
     {
-        var path = backups.StagedPath(Staged);
-        if (path is null)
+        if (backups.StagedPath(Staged) is not { } path)
         {
-            if (Result is null)
-            {
-                FlashError("Diese Auswahl ist abgelaufen. Bitte wähle die Sicherung noch einmal.");
-            }
-
+            FlashError("Die Zeit ist abgelaufen. Bitte wähle die Sicherung noch einmal.");
             return false;
         }
 
         try
         {
-            Manifest = await backups.ReadManifestAsync(path, HttpContext.RequestAborted);
+            // Reading a large backup takes a while: the answer is kept between showing the page and sending it (the restore itself checks once more).
+            Check = (await cache.GetOrCreateAsync("restore:" + Staged, entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(2);
+                return backups.CheckAsync(path, HttpContext.RequestAborted);
+            }))!;
         }
-        catch (Exception ex) when (ex is BackupException or InvalidDataException)
+        catch (BackupException ex)
         {
-            FlashError(ex is BackupException ? ex.Message : "Die Datei ist keine gültige Sicherung.");
+            FlashError(ex.Message);
             backups.DeleteStaged(path);
             return false;
         }
 
+        BackupHead("Sicherung vom " + Services.Fmt.Moment(Manifest.CreatedUtc), ("Wiederherstellen", "/Admin/Backup/Restore"), narrow: true);
         return true;
-    }
-
-    private void Prepare()
-    {
-        Head("Wiederherstellen", "Bitte prüfe, was zurückgespielt wird.", ("Einstellungen", null), ("Sicherung", "/Admin/Backup"), ("Wiederherstellen", "/Admin/Backup/Restore"), ("Bestätigen", null));
-        ViewData["ActiveHref"] = "/Admin/Backup/Restore";
-        ViewData["Width"] = "narrow";
     }
 }

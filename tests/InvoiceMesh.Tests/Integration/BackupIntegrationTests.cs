@@ -117,7 +117,7 @@ public sealed class BackupIntegrationTests : IClassFixture<AppFixture>
         string archive;
         await using (var scope = _app.Services.CreateAsyncScope())
         {
-            archive = await ServiceOf(scope.ServiceProvider, TimeProvider.System).CreateFileAsync(BackupScope.SystemAndFiles, "Geheim-2026");
+            archive = (await ServiceOf(scope.ServiceProvider, TimeProvider.System).CreateFileAsync(BackupScope.SystemAndFiles, "Geheim-2026")).Path;
         }
 
         await using (var stream = File.OpenRead(archive))
@@ -152,7 +152,8 @@ public sealed class BackupIntegrationTests : IClassFixture<AppFixture>
             await using var input = File.OpenRead(archive);
             staged = await backups.StageAsync(input, "Geheim-2026");
             var path = backups.StagedPath(staged)!;
-            var manifest = await backups.ReadManifestAsync(path);
+            var (manifest, damaged) = await backups.CheckAsync(path);
+            Assert.Empty(damaged);
             Assert.Equal(BackupScope.SystemAndFiles, manifest.Scope);
             Assert.True(manifest.Tables.Sum(t => t.Rows) > 0);
             Assert.NotEmpty(manifest.Files);
@@ -194,7 +195,7 @@ public sealed class BackupIntegrationTests : IClassFixture<AppFixture>
         string archive;
         await using (var scope = _app.Services.CreateAsyncScope())
         {
-            archive = await ServiceOf(scope.ServiceProvider, TimeProvider.System).CreateFileAsync(BackupScope.SystemOnly, null);
+            archive = (await ServiceOf(scope.ServiceProvider, TimeProvider.System).CreateFileAsync(BackupScope.SystemOnly, null)).Path;
         }
 
         // from the future: the manifest names a migration this version does not know
@@ -234,7 +235,7 @@ public sealed class BackupIntegrationTests : IClassFixture<AppFixture>
     {
         await _app.EnsureAdminAsync();
         await using var scope = _app.Services.CreateAsyncScope();
-        var archive = await ServiceOf(scope.ServiceProvider, TimeProvider.System).CreateFileAsync(BackupScope.SystemOnly, null);
+        var archive = (await ServiceOf(scope.ServiceProvider, TimeProvider.System).CreateFileAsync(BackupScope.SystemOnly, null)).Path;
 
         using var zip = ZipFile.OpenRead(archive);
         var settings = zip.GetEntry("settings/app.json");

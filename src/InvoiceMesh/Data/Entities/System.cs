@@ -73,7 +73,8 @@ public class BackupPlan : AuditedEntity, ISchedulePlan
 
     public BackupTarget? Target { get; set; }
 
-    public BackupScope Scope { get; set; } = BackupScope.SystemOnly;
+    /// <summary>A backup without the invoices is worth little, so a new plan takes them along.</summary>
+    public BackupScope Scope { get; set; } = BackupScope.SystemAndFiles;
 
     public ScheduleKind Schedule { get; set; } = ScheduleKind.Daily;
 
@@ -114,6 +115,8 @@ public enum BackupRunStatus
 {
     Success,
     Failed,
+    /// <summary>The backup is made, but files are missing in it (the message says which).</summary>
+    Warning,
 }
 
 public class BackupRun : AuditedEntity

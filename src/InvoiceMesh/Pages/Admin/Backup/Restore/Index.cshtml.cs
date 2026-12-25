@@ -1,117 +1,40 @@
-using InvoiceMesh.Configuration;
-using InvoiceMesh.Data;
-using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Backup;
-using InvoiceMesh.Storage;
+using InvoiceMesh.UiKit;
+using MatUi.Razor;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Admin.Backup.Restore;
 
 /// <summary>
-/// Step one of a restore: choose the backup (from a target, from a file on this computer, or one of the safety copies of earlier restores). The file is
-/// brought into the temporary folder (and decrypted there); step two shows what is in it and asks again.
+/// Step one of a restore: every backup there is (at all targets, and the copies made before earlier restores), the newest first. Choosing one opens its page
+/// (<see cref="OpenModel"/>); a backup that lies on this computer is uploaded there as well.
 /// </summary>
-[DisableRequestSizeLimit]
-[RequestFormLimits(MultipartBodyLengthLimit = long.MaxValue)]
-public sealed class IndexModel(ImDbContext db, BackupService backups, BackupStoreFactory stores, ConfigStore config) : PageModelBase
+public sealed class IndexModel(BackupCatalog catalog, BackupService backups) : BackupPage
 {
-    [BindProperty(SupportsGet = true)]
-    public long? TargetId { get; set; }
+    private const int PageSize = 20;
 
-    public List<SelectListItem> Targets { get; private set; } = [];
+    public TableModel Table { get; private set; } = null!;
 
-    public IReadOnlyList<BackupFileInfo> Files { get; private set; } = [];
+    public PagerModel Pager { get; private set; } = null!;
 
-    public IReadOnlyList<BackupFileInfo> SafetyCopies { get; private set; } = [];
-
-    public string? ListError { get; private set; }
-
-    private string SafetyFolder => Path.Combine(config.DataDir, "backups", "vor-wiederherstellung");
+    public IReadOnlyList<(string Place, string Reason)> Unreachable { get; private set; } = [];
 
     public async Task OnGetAsync()
     {
+        BackupHead("Wiederherstellen", ("Wiederherstellen", "/Admin/Backup/Restore"));
         backups.CleanStaged();
-        await PrepareAsync();
-        if (TargetId is { } id && await db.BackupTarget.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id) is { } target)
-        {
-            try
-            {
-                Files = [.. (await stores.Create(target).ListAsync(HttpContext.RequestAborted)).OrderByDescending(f => f.CreatedUtc)];
-            }
-            catch (Exception ex) when (ex is StorageException or IOException)
-            {
-                ListError = ex.Message;
-            }
-        }
-
-        SafetyCopies = await new LocalBackupStore(SafetyFolder).ListAsync(HttpContext.RequestAborted);
-    }
-
-    public async Task<IActionResult> OnPostUploadAsync(IFormFile? file, string? passphrase)
-    {
-        if (file is null || file.Length == 0)
-        {
-            FlashError("Bitte wähle die Datei der Sicherung aus.");
-            return RedirectToPage();
-        }
-
-        await using var stream = file.OpenReadStream();
-        return await StageAsync(stream, passphrase);
-    }
-
-    public async Task<IActionResult> OnPostFetchAsync(long targetId, string name, string? passphrase)
-    {
-        var target = await db.BackupTarget.AsNoTracking().FirstOrDefaultAsync(t => t.Id == targetId);
-        if (target is null || !BackupNames.IsBackup(name))
-        {
-            return NotFound();
-        }
-
-        try
-        {
-            await using var stream = await stores.Create(target).OpenReadAsync(name, HttpContext.RequestAborted);
-            return await StageAsync(stream, passphrase, targetId);
-        }
-        catch (Exception ex) when (ex is StorageException or IOException)
-        {
-            FlashError("Die Sicherung konnte nicht gelesen werden: " + ex.Message);
-            return RedirectToPage(new { targetId });
-        }
-    }
-
-    public async Task<IActionResult> OnPostSafetyAsync(string name)
-    {
-        if (!BackupNames.IsBackup(name))
-        {
-            return NotFound();
-        }
-
-        await using var stream = await new LocalBackupStore(SafetyFolder).OpenReadAsync(name, HttpContext.RequestAborted);
-        return await StageAsync(stream, null);
-    }
-
-    private async Task<IActionResult> StageAsync(Stream stream, string? passphrase, long? targetId = null)
-    {
-        try
-        {
-            var staged = await backups.StageAsync(stream, passphrase, HttpContext.RequestAborted);
-            return RedirectToPage("/Admin/Backup/Restore/Confirm", new { file = staged });
-        }
-        catch (BackupException ex)
-        {
-            FlashError(ex.Message);
-            return RedirectToPage(new { targetId });
-        }
-    }
-
-    private async Task PrepareAsync()
-    {
-        Head("Wiederherstellen", "Eine Sicherung zurückspielen.", ("Einstellungen", null), ("Sicherung", "/Admin/Backup"), ("Wiederherstellen", null));
-        ViewData["ActiveHref"] = "/Admin/Backup/Restore";
-        ViewData["Width"] = "narrow";
-        Targets = await db.BackupTarget.AsNoTracking().OrderBy(t => t.Name).Select(t => new SelectListItem(t.Name, t.Id.ToString(), t.Id == TargetId)).ToListAsync();
+        var shelf = await catalog.ShelfAsync(HttpContext.RequestAborted);
+        Unreachable = shelf.Unreachable;
+        var total = shelf.Backups.Count;
+        var page = Math.Clamp(ListQuery.Page(Request), 1, Math.Max(1, (total + PageSize - 1) / PageSize));
+        Pager = new PagerModel { Page = page, PageSize = PageSize, Total = total, Url = p => Url.Page("/Admin/Backup/Restore/Index", new { page = p })! };
+        Table = TableModel.Of("restore-table", "Vorhandene Sicherungen", shelf.Backups.Skip((page - 1) * PageSize).Take(PageSize),
+        [
+            (new TableColumn("Zeit"), b => Ui.NameWithSub(Fmt.Moment(b.CreatedUtc), Url.Page("/Admin/Backup/Restore/Open", new { targetId = b.TargetId, name = b.Name }), b.Label)),
+            (new TableColumn("Ort"), b => Ui.Text(b.Place)),
+            (new TableColumn("Größe", Numeric: true, HideOnPhone: true), b => Ui.Text(Fmt.FileSize(b.Size))),
+            (new TableColumn("Schutz", HideOnPhone: true), b => b.IsEncrypted ? Ui.Pill("Mit Passwort", "plain", "lock") : Ui.Text("")),
+        ]) with { EmptyTitle = "Keine Sicherung gefunden", EmptyText = "Du kannst eine Datei von diesem Gerät hochladen.", EmptyIcon = "archive" };
     }
 }

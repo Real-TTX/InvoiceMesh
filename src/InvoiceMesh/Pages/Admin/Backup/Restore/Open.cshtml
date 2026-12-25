@@ -1,0 +1,29 @@
+@page
+@model InvoiceMesh.Pages.Admin.Backup.Restore.OpenModel
+
+<form class="mat-form" method="post" enctype="multipart/form-data" novalidate>
+    <im-card>
+        <im-summary title="Das hat nicht geklappt." />
+        @if (Model.Backup is { } b)
+        {
+            <input type="hidden" name="TargetId" value="@b.TargetId" />
+            <input type="hidden" name="Name" value="@b.Name" />
+            <dl class="mat-kv">
+                <dt>Plan</dt><dd>@b.Label</dd>
+                <dt>Ort</dt><dd>@b.Place</dd>
+                <dt>Größe</dt><dd>@Fmt.FileSize(b.Size)</dd>
+                <dt>Datei</dt><dd class="mat-mono">@b.Name</dd>
+            </dl>
+            @if (b.IsEncrypted)
+            {
+                <im-input name="Passphrase" label="Passwort der Sicherung" type="password" autocomplete="off" required="true" />
+            }
+        }
+        else
+        {
+            <mat-field name="Upload" label="Sicherung" kind="file" accept=".imbackup,.enc" required="true" msg-required="Bitte wähle die Datei der Sicherung." />
+            <im-input name="Passphrase" label="Passwort (wenn sie eines hat)" type="password" autocomplete="off" />
+        }
+    </im-card>
+    <im-buttons save-text="Weiter" save-icon="arrow-right" back-href="/Admin/Backup/Restore" />
+</form>

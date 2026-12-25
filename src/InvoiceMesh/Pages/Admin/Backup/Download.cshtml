@@ -1,0 +1,12 @@
+@page
+@using MatUi.Razor
+@model InvoiceMesh.Pages.Admin.Backup.DownloadModel
+
+<form class="mat-form" method="post" novalidate>
+    <im-card>
+        <im-summary title="Das hat nicht geklappt." />
+        <mat-field name="Scope" label="Inhalt" kind="radios" value="@Model.Scope.ToString()" options="ScopeChoices.All" full="true" />
+        <im-input name="Passphrase" label="Passwort (optional)" type="password" autocomplete="new-password" hint="Damit kann nur öffnen, wer es kennt." />
+    </im-card>
+    <im-buttons save-text="Herunterladen" save-icon="download" back-href="/Admin/Backup" />
+</form>

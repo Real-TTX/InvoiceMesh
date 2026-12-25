@@ -1,51 +1,54 @@
 @page
+@using InvoiceMesh.Services.Backup
 @model InvoiceMesh.Pages.Admin.Backup.IndexModel
 @{
-    var scopes = Controls.Options.Of<BackupScope>(InvoiceMesh.Pages.Admin.Backup.Plans.IndexModel.Of);
+    var s = Model.Summary;
 }
 
 @if (Model.Running)
 {
-    <div class="mat-alert mat-alert--info" role="status">@Ui.Icon("refresh")<div class="mat-alert__body">Eine Sicherung läuft gerade. <a href="/Admin/Backup">Aktualisieren</a>, um das Ergebnis zu sehen.</div></div>
+    <div class="mat-alert mat-alert--info" role="status" data-ad-wait="/Admin/Backup?handler=State">@Ui.Icon("refresh")<div class="mat-alert__body">Eine Sicherung läuft.</div></div>
+}
+else if (s.State == BackupState.NotSetUp)
+{
+    <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body"><strong>Deine Belege werden noch nicht gesichert.</strong> @(s.Targets == 0 ? "Lege zuerst ein Ziel an, zum Beispiel dein NAS." : "Lege einen Plan an.")</div></div>
+}
+else if (s.State == BackupState.Paused)
+{
+    <div class="mat-alert mat-alert--warning">@Ui.Icon("pause")<div class="mat-alert__body"><strong>Die Pläne sind angehalten.</strong></div></div>
+}
+else if (s is { State: BackupState.Failed or BackupState.Incomplete, LastRun: { } bad })
+{
+    <div class="mat-alert mat-alert--@(s.State == BackupState.Failed ? "danger" : "warning")">@Ui.Icon("alert")<div class="mat-alert__body"><strong>@(s.State == BackupState.Failed ? "Die letzte Sicherung ist fehlgeschlagen." : "In der letzten Sicherung fehlen Dateien.")</strong> <a href="/Admin/Backup/Run?id=@bad.Id">Ansehen</a></div></div>
 }
 
-@if (Model.TargetCount == 0 || Model.Plans.Count == 0)
-{
-    <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">
-        <strong>Es wird noch nichts automatisch gesichert.</strong>
-        @(Model.TargetCount == 0 ? "Lege ein Ziel an (zum Beispiel dein NAS) und danach einen Plan." : "Lege einen Plan an, der festlegt, was wann gesichert wird.")
-    </div></div>
-}
-else if (!Model.Enabled)
-{
-    <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body"><strong>Die geplanten Sicherungen sind angehalten.</strong> Es läuft nichts von selbst, bis du sie wieder einschaltest.</div></div>
-}
-
-<div class="mat-grid im-stats">
-    @Ui.Kpi("Geplante Sicherung", Model.Enabled && Model.Plans.Any(p => p.IsEnabled) ? "an" : "aus", Ui.Plural(Model.Plans.Count(p => p.IsEnabled), "Plan aktiv", "Pläne aktiv"), "archive", Model.Enabled && Model.Plans.Any(p => p.IsEnabled) ? "ok" : "warn")
-    @Ui.Kpi("Zuletzt", Model.LastRun is null ? "noch nie" : Fmt.Date(Model.LastRun.StartDate), Model.LastRun is null ? null : Model.LastRun.Status == BackupRunStatus.Success ? "erfolgreich" : "fehlgeschlagen", "clock", Model.LastRun?.Status == BackupRunStatus.Failed ? "error" : "busy", bad: Model.LastRun?.Status == BackupRunStatus.Failed)
-    @Ui.Kpi("Als Nächstes", Model.Enabled && Model.NextRun is not null ? Fmt.Date(Model.NextRun) : "–", Model.Enabled && Model.NextRun is not null ? $"um {Fmt.Time(Model.NextRun)} Uhr" : null, "calendar", "info")
+<div class="mat-stats">
+    <div class="mat-stat"><span class="mat-stat__label">Letzte vollständige</span><span class="mat-stat__value">@(s.LastGood is null ? "Keine" : Fmt.Moment(s.LastGood))</span></div>
+    <div class="mat-stat"><span class="mat-stat__label">Nächste</span><span class="mat-stat__value">@(s.NextRun is null ? "Keine geplant" : Fmt.Moment(s.NextRun))</span></div>
+    <a class="mat-stat" href="/Admin/Backup/Plans"><span class="mat-stat__label">Aktive Pläne</span><span class="mat-stat__value">@s.ActivePlans</span></a>
+    <a class="mat-stat" href="/Admin/Backup/Targets"><span class="mat-stat__label">Ziele</span><span class="mat-stat__value">@s.Targets</span></a>
 </div>
 
-<im-card title="Sicherungen der letzten Zeit" icon="shield">
+<div class="mat-list">
     <partial name="_Table" model="Model.Runs" />
     <partial name="_MatPager" model="Model.Pager" />
-</im-card>
-
-<div class="mat-actions">
-    <a class="mat-btn mat-btn--primary" href="/Admin/Backup/Plans">@Ui.Icon("calendar")<span>Pläne</span></a>
-    <a class="mat-btn mat-btn--secondary" href="/Admin/Backup/Targets">@Ui.Icon("hard-drive")<span>Ziele</span></a>
-    <a class="mat-btn mat-btn--secondary" href="/Admin/Backup/Restore">@Ui.Icon("upload")<span>Wiederherstellen</span></a>
-    <form method="post"><button type="submit" asp-page-handler="Toggle" class="mat-btn mat-btn--ghost">@Ui.Icon(Model.Enabled ? "pause" : "play")<span>@(Model.Enabled ? "Geplante Sicherung anhalten" : "Geplante Sicherung fortsetzen")</span></button></form>
+    <div class="mat-actions">
+        @if (s.Targets == 0)
+        {
+            <a class="mat-btn mat-btn--primary" href="/Admin/Backup/Targets/Edit">@Ui.Icon("plus")<span>Ziel anlegen</span></a>
+        }
+        else if (s.State == BackupState.NotSetUp)
+        {
+            <a class="mat-btn mat-btn--primary" href="/Admin/Backup/Plans/Edit">@Ui.Icon("plus")<span>Plan anlegen</span></a>
+        }
+        <a class="mat-btn @(s.State == BackupState.NotSetUp ? "mat-btn--secondary" : "mat-btn--primary")" href="/Admin/Backup/Download">@Ui.Icon("download")<span>Jetzt herunterladen</span></a>
+        @if (s.State != BackupState.NotSetUp)
+        {
+            <form method="post" asp-page-handler="Toggle"><button type="submit" class="mat-btn mat-btn--secondary">@Ui.Icon(s.State == BackupState.Paused ? "play" : "pause")<span>@(s.State == BackupState.Paused ? "Pläne fortsetzen" : "Pläne anhalten")</span></button></form>
+        }
+    </div>
 </div>
 
-<im-card title="Jetzt eine Sicherung herunterladen" icon="download">
-    <form class="mat-form" method="post" asp-page-handler="Download">
-        <p class="mat-muted">Erstellt die Sicherung jetzt und lädt sie auf diesen Rechner herunter, zum Beispiel vor einem Update. Das Passwort ist optional.</p>
-        <div class="mat-form__grid">
-            <div class="mat-field"><label class="mat-label" for="scope">Umfang</label><select class="mat-select" id="scope" name="scope">@foreach (var s in scopes) { <option value="@s.Value">@s.Text</option> }</select></div>
-            <div class="mat-field"><label class="mat-label" for="passphrase">Passwort zum Verschlüsseln (optional)</label><input class="mat-input" id="passphrase" name="passphrase" type="password" autocomplete="new-password" /><span class="mat-error" aria-live="polite"></span></div>
-        </div>
-        <div class="mat-btn-row mat-btn-row--plain"><button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("download")<span>Sicherung herunterladen</span></button></div>
-    </form>
-</im-card>
+@section Scripts {
+    <script src="~/js/admin.js" asp-append-version="true"></script>
+}

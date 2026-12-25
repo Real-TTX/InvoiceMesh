@@ -1,17 +1,14 @@
 using System.ComponentModel.DataAnnotations;
 using InvoiceMesh.Configuration;
-using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Backup;
-using InvoiceMesh.Storage;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Admin.Backup.Targets;
 
-/// <summary>A target: a folder, or a share of a NAS with its sign-in. The password is kept protected. "Prüfen" writes and removes a small file to see that it works.</summary>
-public sealed class EditModel(ImDbContext db, SecretProtector secrets, BackupStoreFactory stores, ActivityLogger log) : PageModelBase
+/// <summary>A target: a share of a NAS with its sign-in, or a folder. The password is kept protected. "Prüfen" writes and removes a small file there.</summary>
+public sealed class EditModel(BackupCatalog catalog, SecretProtector secrets, ActivityLogger log) : BackupPage
 {
     public sealed class InputModel
     {
@@ -19,25 +16,22 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, BackupSto
         [Display(Name = "Name")]
         public string Name { get; set; } = "";
 
-        [Display(Name = "Art")]
         public BackupTargetKind Kind { get; set; } = BackupTargetKind.Smb;
 
-        [Display(Name = "Ordner")]
-        public string Path { get; set; } = "";
+        /// <summary>The folder inside the share.</summary>
+        public string? ShareFolder { get; set; } = "InvoiceMesh";
 
-        [Display(Name = "Server")]
+        /// <summary>The folder on the server.</summary>
+        public string? Folder { get; set; }
+
         public string? Host { get; set; }
 
-        [Display(Name = "Freigabe")]
         public string? Share { get; set; }
 
-        [Display(Name = "Domäne (optional)")]
         public string? Domain { get; set; }
 
-        [Display(Name = "Benutzername")]
         public string? UserName { get; set; }
 
-        [Display(Name = "Passwort")]
         public string? Password { get; set; }
     }
 
@@ -49,9 +43,8 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, BackupSto
 
     public BackupTarget? Target { get; private set; }
 
-    public string? Test { get; private set; }
-
-    public bool TestOk { get; private set; }
+    /// <summary>What "Prüfen" found out.</summary>
+    public (bool Ok, string Message)? Check { get; private set; }
 
     public bool HasPassword => !string.IsNullOrEmpty(Target?.PasswordProtected);
 
@@ -64,11 +57,11 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, BackupSto
 
         if (Target is { } t)
         {
-            Input = new InputModel { Name = t.Name, Kind = t.Kind, Path = t.Path, Host = t.Host, Share = t.Share, Domain = t.Domain, UserName = t.UserName };
-        }
-        else
-        {
-            Input.Path = "InvoiceMesh-Sicherungen";
+            var isShare = t.Kind == BackupTargetKind.Smb;
+            Input = new InputModel
+            {
+                Name = t.Name, Kind = t.Kind, ShareFolder = isShare ? t.Path : "InvoiceMesh", Folder = isShare ? null : t.Path, Host = t.Host, Share = t.Share, Domain = t.Domain, UserName = t.UserName,
+            };
         }
 
         return Page();
@@ -81,21 +74,20 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, BackupSto
             return NotFound();
         }
 
-        Validate();
-        if (!ModelState.IsValid)
+        if (!IsComplete())
         {
             return Page();
         }
 
-        var target = Target is { } existing ? await db.BackupTarget.FirstAsync(t => t.Id == existing.Id) : db.BackupTarget.Add(new BackupTarget()).Entity;
+        var target = Target ?? new BackupTarget();
         Apply(target);
-        await db.SaveChangesAsync();
-        await log.LogAsync("Sicherungsziel gespeichert", "BackupTarget", target.Id, target.Name);
-        Flash("Das Ziel ist gespeichert.");
+        await catalog.SaveTargetAsync(target, HttpContext.RequestAborted);
+        await log.LogAsync("Sicherungsziel gespeichert", nameof(BackupTarget), target.Id, target.Name);
+        Flash($"Das Ziel „{target.Name}“ ist gespeichert.");
         return RedirectToPage("/Admin/Backup/Targets/Index");
     }
 
-    /// <summary>Tries the settings in the form (not yet saved).</summary>
+    /// <summary>Tries what is in the form, without saving it.</summary>
     public async Task<IActionResult> OnPostTestAsync()
     {
         if (!await PrepareAsync())
@@ -103,21 +95,12 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, BackupSto
             return NotFound();
         }
 
-        Validate();
-        if (!ModelState.IsValid)
+        ModelState.Remove("Input.Name");
+        if (IsComplete())
         {
-            return Page();
-        }
-
-        var probe = new BackupTarget { PasswordProtected = Target?.PasswordProtected };
-        Apply(probe);
-        try
-        {
-            (TestOk, Test) = await stores.Create(probe).CheckAsync(HttpContext.RequestAborted);
-        }
-        catch (StorageException ex)
-        {
-            Test = ex.Message;
+            var probe = new BackupTarget { PasswordProtected = Target?.PasswordProtected };
+            Apply(probe);
+            Check = await catalog.CheckTargetAsync(probe, HttpContext.RequestAborted);
         }
 
         return Page();
@@ -125,48 +108,45 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, BackupSto
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        var target = await db.BackupTarget.FirstOrDefaultAsync(t => t.Id == Id);
-        if (target is null)
+        if (!await PrepareAsync() || Target is not { } target)
         {
             return RedirectToPage("/Admin/Backup/Targets/Index");
         }
 
-        if (await db.BackupPlan.AnyAsync(p => p.TargetId == target.Id))
+        if (await catalog.DeleteTargetAsync(target, HttpContext.RequestAborted) is { } problem)
         {
-            FlashError("Dieses Ziel wird von einem Plan benutzt. Ändere oder lösche zuerst den Plan.");
+            FlashError(problem);
             return RedirectToPage(new { id = Id });
         }
 
-        db.BackupTarget.Remove(target);
-        await db.SaveChangesAsync();
-        await log.LogAsync("Sicherungsziel gelöscht", "BackupTarget", target.Id, target.Name);
-        Flash("Das Ziel ist gelöscht. Die Sicherungen dort bleiben liegen.");
+        await log.LogAsync("Sicherungsziel gelöscht", nameof(BackupTarget), target.Id, target.Name);
+        Flash($"Das Ziel „{target.Name}“ ist gelöscht.");
         return RedirectToPage("/Admin/Backup/Targets/Index");
     }
 
-    private void Validate()
+    private bool IsComplete()
     {
-        if (Input.Kind == BackupTargetKind.Local)
+        if (Input.Kind == BackupTargetKind.Smb)
         {
-            return;
+            if (string.IsNullOrWhiteSpace(Input.Host))
+            {
+                ModelState.AddModelError("Input.Host", "Bitte gib den Namen oder die Adresse des NAS an.");
+            }
+
+            if (string.IsNullOrWhiteSpace(Input.Share))
+            {
+                ModelState.AddModelError("Input.Share", "Bitte gib die Freigabe an.");
+            }
         }
 
-        if (string.IsNullOrWhiteSpace(Input.Host))
-        {
-            ModelState.AddModelError("Input.Host", "Bitte gib den Server (Namen oder Adresse) des NAS an.");
-        }
-
-        if (string.IsNullOrWhiteSpace(Input.Share))
-        {
-            ModelState.AddModelError("Input.Share", "Bitte gib den Namen der Freigabe an.");
-        }
+        return ModelState.IsValid;
     }
 
     private void Apply(BackupTarget target)
     {
         target.Name = Input.Name?.Trim() ?? "";
         target.Kind = Input.Kind;
-        target.Path = (Input.Path ?? "").Trim();
+        target.Path = ((Input.Kind == BackupTargetKind.Smb ? Input.ShareFolder : Input.Folder) ?? "").Trim();
         if (Input.Kind == BackupTargetKind.Local)
         {
             return;
@@ -186,17 +166,14 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, BackupSto
     {
         if (Id is { } id)
         {
-            Target = await db.BackupTarget.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id);
+            Target = await catalog.GetTargetAsync(id, HttpContext.RequestAborted);
             if (Target is null)
             {
                 return false;
             }
         }
 
-        var title = Target is null ? "Neues Ziel" : Target.Name;
-        Head(title, null, ("Einstellungen", null), ("Sicherung", "/Admin/Backup"), ("Ziele", "/Admin/Backup/Targets"), (title, null));
-        ViewData["ActiveHref"] = "/Admin/Backup/Targets";
-        ViewData["Width"] = "narrow";
+        BackupHead(Target?.Name ?? "Neues Ziel", ("Ziele", "/Admin/Backup/Targets"), narrow: true);
         return true;
     }
 }
