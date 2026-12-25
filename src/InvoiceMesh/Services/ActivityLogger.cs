@@ -9,7 +9,8 @@ namespace InvoiceMesh.Services;
 /// </summary>
 public sealed class ActivityLogger(IServiceScopeFactory scopes, ICurrentUser user, TimeProvider clock, ILogger<ActivityLogger> logger)
 {
-    public async Task LogAsync(string action, string? entityType = null, long? entityId = null, string? summary = null)
+    /// <param name="by">Who did it, where the request does not say so yet (a sign-in, a one-time link). Without it: the person who is signed in.</param>
+    public async Task LogAsync(string action, string? entityType = null, long? entityId = null, string? summary = null, User? by = null)
     {
         try
         {
@@ -18,8 +19,8 @@ public sealed class ActivityLogger(IServiceScopeFactory scopes, ICurrentUser use
             db.ActivityLog.Add(new ActivityLog
             {
                 OccurredDate = clock.GetUtcNow().UtcDateTime,
-                UserId = user.UserId,
-                UserName = user.Name,
+                UserId = by?.Id ?? user.UserId,
+                UserName = by?.DisplayName ?? user.Name,
                 Action = action,
                 EntityType = entityType,
                 EntityId = entityId,

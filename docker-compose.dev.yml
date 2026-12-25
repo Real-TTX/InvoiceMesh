@@ -18,6 +18,7 @@ services:
         BuildDate: ${INVOICEMESH_BUILD_DATE:-}
     image: invoicemesh:dev
     restart: unless-stopped
+    mem_limit: 1g
     depends_on:
       db:
         condition: service_healthy
@@ -26,12 +27,15 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       TZ: Europe/Berlin
+      # Only for this stack on a PC of a developer; the release file asks for a password of its own.
+      INVOICEMESH__Database__Password: invoicemesh
     volumes:
       - invoicemesh-data:/data
 
   db:
     image: postgres:17
     restart: unless-stopped
+    mem_limit: 512m
     environment:
       POSTGRES_PASSWORD: invoicemesh
       POSTGRES_DB: invoicemesh

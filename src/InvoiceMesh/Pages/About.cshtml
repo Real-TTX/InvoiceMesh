@@ -6,18 +6,16 @@
         @Ui.Logo("lg")
         <div>
             <h2>InvoiceMesh</h2>
-            <p class="mat-muted">Rechnungen jedes Formats einlesen, vereinheitlichen, prüfen und als XRechnung ausgeben.</p>
+            <p class="mat-muted">Liest Rechnungen jedes Formats ein, prüft sie und gibt sie als XRechnung aus.</p>
         </div>
     </div>
     <dl class="mat-kv">
-        <dt>Version</dt><dd class="mat-mono">@AppVersion.Current</dd>
-        <dt>Kanal</dt><dd>@Model.Channel</dd>
-        <dt>Oberfläche</dt><dd>MatUi @AppVersion.Toolkit</dd>
+        <dt>Version</dt><dd>@AppVersion.Current@(Model.Channel is null ? "" : $" ({Model.Channel})")</dd>
         <dt>Quelltext</dt><dd><a href="https://github.com/Real-TTX/InvoiceMesh" rel="noopener" target="_blank">github.com/Real-TTX/InvoiceMesh</a></dd>
     </dl>
 </im-card>
 
-<im-card title="Freie Software in InvoiceMesh" icon="box">
+<im-card title="Verwendete Software" icon="box">
     <dl class="mat-kv">
         @foreach (var (name, use) in AboutModel.Parts)
         {

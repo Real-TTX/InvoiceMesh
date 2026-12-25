@@ -12,7 +12,11 @@ public sealed class InstanceSettings(ConfigStore config, MatPlatformSettings pla
     /// <summary>The address without a slash at the end; null when none is set (then the address of the request counts).</summary>
     public string? PublicUrl => platform.AppPublicUrl ?? (config.Current.Server.PublicUrl is { Length: > 0 } url ? url : null);
 
-    public bool PublicUrlFixed => platform.AppPublicUrl is not null || ConfigStore.FromEnvironment(nameof(ServerConfig.PublicUrl));
+    /// <summary>The environment variable that sets the address; null when it can be changed on the page.</summary>
+    public string? PublicUrlVariable => platform.AppPublicUrl is not null ? MatPlatformSettings.PublicUrlVariable
+        : ConfigStore.FromEnvironment(nameof(ServerConfig.PublicUrl)) ? "INVOICEMESH__Server__PublicUrl" : null;
+
+    public bool PublicUrlFixed => PublicUrlVariable is not null;
 
     /// <summary>Null when the text is an address (or empty), otherwise false.</summary>
     public static bool IsAddress(string? url)

@@ -6,9 +6,9 @@ using Microsoft.EntityFrameworkCore;
 namespace InvoiceMesh.Services;
 
 /// <summary>What was cleaned up: how many rows of each kind were removed.</summary>
-public sealed record MaintenanceResult(int Sessions, int ActivityEntries, int BackupRuns, int ExpiredLinks)
+public sealed record MaintenanceResult(int Sessions, int ActivityEntries, int BackupRuns, int ExpiredLinks, int SignInAttempts)
 {
-    public int Total => Sessions + ActivityEntries + BackupRuns + ExpiredLinks;
+    public int Total => Sessions + ActivityEntries + BackupRuns + ExpiredLinks + SignInAttempts;
 }
 
 /// <summary>
@@ -63,6 +63,7 @@ public sealed class MaintenanceService(IServiceScopeFactory scopes, ILogger<Main
         var activity = await db.ActivityLog.Where(a => a.OccurredDate < year).ExecuteDeleteAsync(ct);
         var runs = await db.BackupRun.Where(r => r.EndDate < year).ExecuteDeleteAsync(ct);
         var links = await db.ShareLink.Where(l => l.ExpiresDate < month || (l.RevokedDate != null && l.RevokedDate < month)).ExecuteDeleteAsync(ct);
-        return new MaintenanceResult(sessions, activity, runs, links);
+        var attempts = await db.SignInAttempt.Where(a => a.LastDate < day).ExecuteDeleteAsync(ct);
+        return new MaintenanceResult(sessions, activity, runs, links, attempts);
     }
 }

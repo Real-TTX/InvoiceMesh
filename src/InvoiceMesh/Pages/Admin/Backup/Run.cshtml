@@ -1,0 +1,32 @@
+@page
+@using InvoiceMesh.Services.Backup
+@model InvoiceMesh.Pages.Admin.Backup.RunModel
+@{
+    var r = Model.Run;
+}
+
+<im-card>
+    @if (r.Message is not null && r.Status != BackupRunStatus.Success)
+    {
+        <div class="mat-alert ad-alert mat-alert--@(r.Status == BackupRunStatus.Warning ? "warning" : "danger")">@Ui.Icon("alert")<div class="mat-alert__body">@r.Message</div></div>
+    }
+    <dl class="mat-kv">
+        <dt>Ergebnis</dt><dd>@BackupCatalog.Pill(r.Status)</dd>
+        <dt>Plan</dt><dd>@if (r.PlanId is { } plan) { <a href="/Admin/Backup/Plans/Edit?id=@plan">@r.PlanName</a> } else { @r.PlanName }</dd>
+        <dt>Ziel</dt><dd>@r.TargetName</dd>
+        <dt>Inhalt</dt><dd>@BackupCatalog.Of(r.Scope)</dd>
+        <dt>Gestartet</dt><dd>@(r.IsManual ? "Von Hand" : "Nach Plan")</dd>
+        <dt>Dauer</dt><dd>@Model.Duration</dd>
+        @if (r.FileName is not null)
+        {
+            <dt>Größe</dt><dd>@Fmt.FileSize(r.SizeBytes)</dd>
+            <dt>Datei</dt><dd class="mat-mono">@r.FileName</dd>
+        }
+        @if (r.Message is not null && r.Status == BackupRunStatus.Success)
+        {
+            <dt>Aufgeräumt</dt><dd>@r.Message</dd>
+        }
+    </dl>
+</im-card>
+
+<im-buttons no-save="true" back-href="/Admin/Backup" />

@@ -10,9 +10,6 @@ public static class AppVersion
 {
     public static string Current { get; } = Read();
 
-    /// <summary>The version of the toolkit the pages are drawn with (the assembly MatUi in lib/MatUi).</summary>
-    public static string Toolkit { get; } = typeof(MatUi.Razor.UiAssets).Assembly.GetName().Version?.ToString(3) ?? "";
-
     private static string Read()
     {
         var informational = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;

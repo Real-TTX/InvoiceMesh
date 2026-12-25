@@ -11,12 +11,23 @@ using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Services.Backup;
 
-public sealed record BackupFileEntry(long Id, string StorageKey, string Entry, string Sha256, long Size);
+/// <param name="Sha256">The checksum of the bytes that are in the backup.</param>
+/// <param name="Name">The name of the file; null in a backup made before 26 December 2026.</param>
+public sealed record BackupFileEntry(long Id, string StorageKey, string Entry, string Sha256, long Size, string? Name = null);
 
 /// <summary>What is inside a backup: the version of the application, the tables with their columns and the files with their checksums.</summary>
 public sealed record BackupManifest(int Format, string App, DateTime CreatedUtc, BackupScope Scope, string? Migration, List<TableInfo> Tables, List<BackupFileEntry> Files, bool HasSettings, List<string> Problems);
 
-public sealed record RestoreOptions(bool Files, bool Settings);
+/// <summary>A backup that was just made: the file (the caller deletes it) and what is in it.</summary>
+public sealed record BackupFile(string Path, BackupManifest Manifest);
+
+/// <summary>What the check of a backup found: the files in it that are missing or changed. The database of a backup that passes the check is whole.</summary>
+public sealed record BackupCheck(BackupManifest Manifest, IReadOnlyList<BackupFileEntry> Damaged);
+
+/// <param name="Files">The originals and the made files too.</param>
+/// <param name="Settings">The settings and the keys too.</param>
+/// <param name="WithoutDamaged">Go on although files in the backup are damaged or cannot be stored: they are left out. Without it nothing is replaced then.</param>
+public sealed record RestoreOptions(bool Files, bool Settings, bool WithoutDamaged = false);
 
 public sealed record RestoreResult(int Tables, long Rows, int Files, bool SettingsRestored, string? SafetyCopy, IReadOnlyList<string> Notes);
 
@@ -24,8 +35,9 @@ public sealed class BackupException(string message, Exception? inner = null) : E
 
 /// <summary>
 /// Makes backups and restores them. A backup is one zip: the tables of the database (binary COPY), the settings (without the database password) and the key
-/// ring that protects the secrets in them, and, when the plan says so, every stored file. It can be encrypted with a passphrase. A restore first makes a safety
-/// copy of the current system in the volume, then replaces the database in one transaction.
+/// ring that protects the secrets in them, and, when the plan says so, every stored file (pictures of pages are made again when they are needed). It can be
+/// encrypted with a passphrase. A restore reads the whole backup first (<see cref="CheckAsync"/>), makes a safety copy of the current system in the volume, brings
+/// the files back, and only then replaces the database in one transaction: until that moment nothing has changed.
 /// </summary>
 public sealed class BackupService(
     ConfigStore config, SecretProtector secrets, BackupStoreFactory stores, FileStoreService files, ImDbContext db, DatabaseArchive database,
@@ -55,16 +67,16 @@ public sealed class BackupService(
     // ------------------------------------------------------------------------------------------------ making a backup
 
     /// <summary>Writes the backup to a file in the temporary folder (encrypted when there is a passphrase). The caller deletes the file.</summary>
-    public async Task<string> CreateFileAsync(BackupScope scope, string? passphrase, CancellationToken ct = default)
+    public async Task<BackupFile> CreateFileAsync(BackupScope scope, string? passphrase, CancellationToken ct = default)
     {
         var zipPath = Path.Combine(TempDirectory, $"im-backup-{Guid.NewGuid():N}.zip");
         string? encryptedPath = null;
         try
         {
-            await WriteArchiveAsync(zipPath, scope, ct);
+            var manifest = await WriteArchiveAsync(zipPath, scope, ct);
             if (string.IsNullOrEmpty(passphrase))
             {
-                return zipPath;
+                return new BackupFile(zipPath, manifest);
             }
 
             encryptedPath = zipPath + ".enc";
@@ -75,7 +87,7 @@ public sealed class BackupService(
             }
 
             File.Delete(zipPath);
-            return encryptedPath;
+            return new BackupFile(encryptedPath, manifest);
         }
         catch
         {
@@ -89,7 +101,7 @@ public sealed class BackupService(
         }
     }
 
-    private async Task WriteArchiveAsync(string path, BackupScope scope, CancellationToken ct)
+    private async Task<BackupManifest> WriteArchiveAsync(string path, BackupScope scope, CancellationToken ct)
     {
         var problems = new List<string>();
         List<TableInfo> tables;
@@ -110,6 +122,7 @@ public sealed class BackupService(
             var entry = zip.CreateEntry("manifest.json", CompressionLevel.Optimal);
             await using var writer = entry.Open();
             await JsonSerializer.SerializeAsync(writer, manifest, Json, ct);
+            return manifest;
         }
     }
 
@@ -152,49 +165,67 @@ public sealed class BackupService(
                 await using var source = await files.OpenAsync(file, ct);
                 var entry = zip.CreateEntry($"files/{file.Id}", CompressionLevel.Optimal);
                 await using var target = entry.Open();
-                await source.CopyToAsync(target, ct);
-                entries.Add(new BackupFileEntry(file.Id, file.StorageKey, entry.FullName, file.Sha256, file.SizeBytes));
+                var (size, sha256) = await Checksum.CopyAsync(source, target, ct);
+                entries.Add(new BackupFileEntry(file.Id, file.StorageKey, entry.FullName, sha256, size, file.FileName));
+                if (!sha256.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    problems.Add($"{file.FileName}: Die Datei im Speicher ist beschädigt.");
+                    logger.LogWarning("The file {File} is not the one that was stored: its checksum differs.", file.FileName);
+                }
             }
             catch (Exception ex) when (ex is StorageException or IOException)
             {
-                problems.Add($"{file.FileName}: {ex.Message}");
-                logger.LogWarning(ex, "The file {File} could not be added to the backup.", file.FileName);
+                // A document that was deleted while the backup runs takes its files along: that is no gap.
+                if (await db.StoredFile.AnyAsync(f => f.Id == file.Id, ct))
+                {
+                    problems.Add($"{file.FileName}: {ex.Message}");
+                    logger.LogWarning(ex, "The file {File} could not be added to the backup.", file.FileName);
+                }
             }
         }
     }
 
     // ------------------------------------------------------------------------------------------------ plans
 
-    /// <summary>Runs a plan: makes the file, writes it to the target, applies the rules of retention and writes the run. A failure is a run too.</summary>
+    /// <summary>
+    /// Runs a plan: makes the file, writes it to the target, applies the rules of retention and writes the run. A failure is a run too, and a backup in which
+    /// files are missing says so (<see cref="BackupRunStatus.Warning"/>); only a whole one removes older ones.
+    /// </summary>
     public async Task<BackupRun> RunPlanAsync(BackupPlan plan, bool manual, CancellationToken ct = default)
     {
+        var started = clock.GetUtcNow().UtcDateTime;
+        var target = plan.Target ?? await db.BackupTarget.FirstOrDefaultAsync(t => t.Id == plan.TargetId, ct) ?? throw new BackupException("Das Ziel des Plans gibt es nicht mehr.");
         if (!await Busy.WaitAsync(0, ct))
         {
             throw new BackupException("Es läuft gerade schon eine Sicherung oder Wiederherstellung.");
         }
 
-        var started = clock.GetUtcNow().UtcDateTime;
-        var target = plan.Target ?? await db.BackupTarget.FirstOrDefaultAsync(t => t.Id == plan.TargetId, ct) ?? throw new BackupException("Das Ziel des Plans gibt es nicht mehr.");
         var run = new BackupRun { PlanId = plan.Id, PlanName = plan.Name, TargetName = target.Name, StartDate = started, IsManual = manual, Scope = plan.Scope };
-        string? file = null;
+        BackupFile? file = null;
         try
         {
             var passphrase = secrets.Unprotect(plan.PassphraseProtected);
+            if (passphrase.Length == 0 && !string.IsNullOrEmpty(plan.PassphraseProtected))
+            {
+                throw new BackupException("Das Passwort des Plans ist nicht mehr lesbar. Gib es im Plan neu ein.");
+            }
+
             file = await CreateFileAsync(plan.Scope, passphrase, ct);
             var name = BackupNames.Make(plan.Name, started, passphrase.Length > 0);
             var store = stores.Create(target);
-            await using (var input = File.OpenRead(file))
+            await using (var input = File.OpenRead(file.Path))
             {
                 run.SizeBytes = input.Length;
                 await store.WriteAsync(name, input, ct);
             }
 
             run.FileName = name;
-            var removed = await ApplyRetentionAsync(plan, store, ct);
-            run.Status = BackupRunStatus.Success;
-            run.Message = removed > 0 ? $"{removed} ältere Sicherung(en) entfernt." : null;
+            var problems = file.Manifest.Problems;
+            run.Status = problems.Count == 0 ? BackupRunStatus.Success : BackupRunStatus.Warning;
+            var removed = problems.Count == 0 ? await ApplyRetentionAsync(plan, store, ct) : 0;
+            run.Message = problems.Count > 0 ? MissingText(problems) : removed > 0 ? Ui.Plural(removed, "ältere Sicherung", "ältere Sicherungen") + " entfernt" : null;
             plan.FailedAttempts = 0;
-            plan.LastStatus = "Erfolgreich";
+            plan.LastStatus = problems.Count == 0 ? "Erfolgreich" : "Mit Fehlern: " + run.Message;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -208,7 +239,7 @@ public sealed class BackupService(
         {
             if (file is not null)
             {
-                TryDelete(file);
+                TryDelete(file.Path);
             }
 
             Busy.Release();
@@ -220,9 +251,14 @@ public sealed class BackupService(
         db.BackupRun.Add(run);
         db.BackupPlan.Update(plan);
         await db.SaveChangesAsync(ct);
-        await log.LogAsync(run.Status == BackupRunStatus.Success ? "Sicherung erstellt" : "Sicherung fehlgeschlagen", "Backup", run.Id, $"{plan.Name} → {target.Name}");
+        await log.LogAsync(run.Status switch { BackupRunStatus.Success => "Sicherung erstellt", BackupRunStatus.Warning => "Sicherung mit Fehlern", _ => "Sicherung fehlgeschlagen" },
+            "Backup", run.Id, $"{plan.Name} → {target.Name}");
         return run;
     }
+
+    /// <summary>"2 Dateien fehlen, zuerst rechnung.pdf": how many files are not (or not whole) in a backup, and the first of them.</summary>
+    public static string MissingText(IReadOnlyList<string> problems)
+        => (problems.Count == 1 ? "1 Datei fehlt oder ist beschädigt: " : $"{problems.Count} Dateien fehlen oder sind beschädigt, zuerst ") + problems[0];
 
     /// <summary>A failed run is tried again soon (three times); after that, or after a success, the plan goes on with its schedule.</summary>
     private DateTime NextRunAfterRun(BackupPlan plan, BackupRun run)
@@ -279,20 +315,70 @@ public sealed class BackupService(
 
     // ------------------------------------------------------------------------------------------------ restoring
 
-    /// <summary>Reads the manifest of a backup without changing anything: for the check before a restore. Decrypts into a temporary file when needed.</summary>
-    public async Task<BackupManifest> ReadManifestAsync(string zipPath, CancellationToken ct = default)
+    /// <summary>
+    /// Reads a whole backup without changing anything: is it from a version this one understands, is the database in it complete, and is every file there with the
+    /// checksum it was saved with. Throws when it cannot be restored at all.
+    /// </summary>
+    public async Task<BackupCheck> CheckAsync(string zipPath, CancellationToken ct = default)
     {
-        await using var stream = File.OpenRead(zipPath);
-        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
-        return await ReadManifestAsync(zip, ct);
+        try
+        {
+            await using var stream = File.OpenRead(zipPath);
+            using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+            var manifest = await ReadManifestAsync(zip, ct);
+            var latest = await database.LatestMigrationAsync(ct);
+            if (manifest.Migration is not null && latest is not null && string.CompareOrdinal(manifest.Migration, latest) > 0)
+            {
+                throw new BackupException("Diese Sicherung stammt aus einer neueren Version von InvoiceMesh. Aktualisiere InvoiceMesh zuerst.");
+            }
+
+            if (await database.FindDamageAsync(zip, manifest.Tables, ct) is { } table)
+            {
+                throw new BackupException($"Die Sicherung ist beschädigt: Die Daten von „{table}“ sind nicht vollständig. Nimm eine andere.");
+            }
+
+            var damaged = new List<BackupFileEntry>();
+            foreach (var file in manifest.Files)
+            {
+                if (!await IsWholeAsync(zip, file, ct))
+                {
+                    damaged.Add(file);
+                }
+            }
+
+            return new BackupCheck(manifest, damaged);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or EndOfStreamException)
+        {
+            throw new BackupException("Diese Datei ist keine gültige Sicherung von InvoiceMesh.", ex);
+        }
+    }
+
+    private static async Task<bool> IsWholeAsync(ZipArchive zip, BackupFileEntry file, CancellationToken ct)
+    {
+        if (zip.GetEntry(file.Entry) is not { } entry)
+        {
+            return false;
+        }
+
+        try
+        {
+            await using var source = entry.Open();
+            var (size, sha256) = await Checksum.CopyAsync(source, Stream.Null, ct);
+            return size == file.Size && sha256.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
+        {
+            return false;
+        }
     }
 
     private static async Task<BackupManifest> ReadManifestAsync(ZipArchive zip, CancellationToken ct)
     {
-        var entry = zip.GetEntry("manifest.json") ?? throw new BackupException("Das ist keine Sicherung von InvoiceMesh (die Beschreibung fehlt).");
+        var entry = zip.GetEntry("manifest.json") ?? throw new BackupException("Diese Datei ist keine Sicherung von InvoiceMesh.");
         await using var reader = entry.Open();
-        var manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(reader, Json, ct) ?? throw new BackupException("Die Beschreibung der Sicherung ist leer.");
-        return manifest.Format > FormatVersion ? throw new BackupException("Diese Sicherung stammt aus einer neueren Version von InvoiceMesh.") : manifest;
+        var manifest = await JsonSerializer.DeserializeAsync<BackupManifest>(reader, Json, ct) ?? throw new BackupException("Diese Datei ist keine Sicherung von InvoiceMesh.");
+        return manifest.Format > FormatVersion ? throw new BackupException("Diese Sicherung stammt aus einer neueren Version von InvoiceMesh. Aktualisiere InvoiceMesh zuerst.") : manifest;
     }
 
     /// <summary>
@@ -348,6 +434,9 @@ public sealed class BackupService(
 
     public const string StagedPrefix = "im-restore-";
 
+    /// <summary>The folder of the copies that are made before a restore, inside the backups of the volume.</summary>
+    public const string SafetyFolderName = "vor-wiederherstellung";
+
     /// <summary>The path of a staged file, from the name that was given out; null when the name is not one of ours (it comes from a request).</summary>
     public string? StagedPath(string? name)
     {
@@ -371,7 +460,10 @@ public sealed class BackupService(
 
     public void DeleteStaged(string path) => TryDelete(path);
 
-    /// <summary>Replaces the database (and, on request, the files and the settings) with the content of the backup at <paramref name="zipPath"/>.</summary>
+    /// <summary>
+    /// Replaces the database (and, on request, the files and the settings) with the content of the backup at <paramref name="zipPath"/>. Everything that can go
+    /// wrong comes before the database is replaced: the check, the safety copy, and storing the files (they get in beside the ones that are there).
+    /// </summary>
     public async Task<RestoreResult> RestoreAsync(string zipPath, RestoreOptions options, CancellationToken ct = default)
     {
         if (!await Busy.WaitAsync(0, ct))
@@ -381,45 +473,44 @@ public sealed class BackupService(
 
         try
         {
-            BackupManifest manifest;
-            try
+            var (manifest, damaged) = await CheckAsync(zipPath, ct);
+            if (options.Files && damaged.Count > 0 && !options.WithoutDamaged)
             {
-                manifest = await ReadManifestAsync(zipPath, ct);
-            }
-            catch (InvalidDataException ex)
-            {
-                throw new BackupException("Die Datei ist keine gültige Sicherung.", ex);
-            }
-
-            var latest = await database.LatestMigrationAsync(ct);
-            if (manifest.Migration is not null && latest is not null && string.CompareOrdinal(manifest.Migration, latest) > 0)
-            {
-                throw new BackupException("Diese Sicherung stammt aus einer neueren Version von InvoiceMesh. Aktualisiere zuerst die Anwendung.");
+                throw new BackupException($"In der Sicherung {(damaged.Count == 1 ? "ist 1 Datei" : $"sind {damaged.Count} Dateien")} beschädigt. Es wurde nichts verändert.");
             }
 
             var safety = await MakeSafetyCopyAsync(ct);
             var notes = new List<string>();
             await using var stream = File.OpenRead(zipPath);
             using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+            var stored = options.Files ? await RestoreFilesAsync(zip, manifest, damaged, options.WithoutDamaged, notes, ct) : [];
             try
             {
                 await database.RestoreAsync(zip, manifest.Tables, ct);
             }
+            catch (Exception ex) when (DatabaseArchive.IsBusy(ex))
+            {
+                throw new BackupException("InvoiceMesh verarbeitet gerade noch Belege. Es wurde nichts verändert: Versuche es gleich noch einmal.", ex);
+            }
             catch (Exception ex) when (ex is Npgsql.NpgsqlException or InvalidOperationException)
             {
-                throw new BackupException("Die Datenbank konnte nicht wiederhergestellt werden, es wurde nichts verändert: " + ex.Message, ex);
+                throw new BackupException("Die Sicherung passt nicht zu dieser Installation. Es wurde nichts verändert: " + ex.Message, ex);
             }
 
             sessions.InvalidateAll();
-            var restoredFiles = options.Files && manifest.Files.Count > 0 ? await RestoreFilesAsync(zip, manifest, notes, ct) : 0;
+            foreach (var (file, key) in stored.Where(s => s.Key != s.File.StorageKey))
+            {
+                await db.StoredFile.Where(x => x.Id == file.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.StorageKey, key), ct);
+            }
+
             if (options.Files && manifest.Scope == BackupScope.SystemOnly)
             {
-                notes.Add("Die Sicherung enthält keine Dateien (Umfang „nur System“). Originale und erzeugte Dateien, die nicht mehr im Speicher liegen, fehlen.");
+                notes.Add("Diese Sicherung enthält keine Belegdateien. Originale, die nicht mehr im Speicher liegen, fehlen.");
             }
 
             var settings = options.Settings && manifest.HasSettings && RestoreSettings(zip, notes);
             await log.LogAsync("Sicherung wiederhergestellt", "Backup", null, $"Stand {Fmt.Moment(manifest.CreatedUtc)}, Version {manifest.App}");
-            return new RestoreResult(manifest.Tables.Count, manifest.Tables.Sum(t => t.Rows), restoredFiles, settings, safety, notes);
+            return new RestoreResult(manifest.Tables.Count, manifest.Tables.Sum(t => t.Rows), stored.Count, settings, safety, notes);
         }
         finally
         {
@@ -427,34 +518,45 @@ public sealed class BackupService(
         }
     }
 
-    private async Task<int> RestoreFilesAsync(ZipArchive zip, BackupManifest manifest, List<string> notes, CancellationToken ct)
+    /// <summary>
+    /// Stores the files of the backup and returns where each of them is now. A key is used by one file for ever, so this only adds what is missing. When the store
+    /// does not take a file, nothing goes on (the database is still the old one), unless the person chose to go on without the files that do not work.
+    /// </summary>
+    private async Task<List<(BackupFileEntry File, string Key)>> RestoreFilesAsync(
+        ZipArchive zip, BackupManifest manifest, IReadOnlyList<BackupFileEntry> damaged, bool leaveOut, List<string> notes, CancellationToken ct)
     {
-        var count = 0;
-        foreach (var f in manifest.Files)
+        var stored = new List<(BackupFileEntry, string)>();
+        var left = damaged.Select(f => f.Name ?? $"Datei {f.Id}").ToList();
+        foreach (var file in manifest.Files.Except(damaged))
         {
-            var entry = zip.GetEntry(f.Entry);
-            if (entry is null)
+            try
             {
-                notes.Add($"Datei {f.Id} fehlt in der Sicherung.");
-                continue;
+                await using var source = zip.GetEntry(file.Entry)!.Open();
+                stored.Add((file, await files.RestoreAsync(file.StorageKey, source, ct)));
             }
-
-            await using var source = entry.Open();
-            var key = await files.RestoreAsync(f.StorageKey, source, ct);
-            if (key != f.StorageKey)
+            catch (Exception ex) when (ex is StorageException or IOException or UnauthorizedAccessException)
             {
-                await db.StoredFile.Where(x => x.Id == f.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.StorageKey, key), ct);
-            }
+                if (!leaveOut)
+                {
+                    throw new BackupException($"„{file.Name ?? file.Id.ToString()}“ konnte nicht gespeichert werden: {ex.Message} An der Datenbank wurde nichts verändert.", ex);
+                }
 
-            count++;
+                logger.LogWarning(ex, "The file {Id} of the backup could not be stored.", file.Id);
+                left.Add(file.Name ?? $"Datei {file.Id}");
+            }
+        }
+
+        if (left.Count > 0)
+        {
+            notes.Add((left.Count == 1 ? "1 Datei wurde ausgelassen: " : $"{left.Count} Dateien wurden ausgelassen, zuerst ") + left[0]);
         }
 
         if (manifest.Problems.Count > 0)
         {
-            notes.Add($"Beim Erstellen der Sicherung fehlten {manifest.Problems.Count} Datei(en): {manifest.Problems[0]}");
+            notes.Add("Schon beim Sichern: " + MissingText(manifest.Problems));
         }
 
-        return count;
+        return stored;
     }
 
     /// <summary>
@@ -480,7 +582,17 @@ public sealed class BackupService(
         if (zip.GetEntry("settings/app.json") is { } settings)
         {
             using var reader = new StreamReader(settings.Open());
-            var restoredConfig = JsonSerializer.Deserialize<AppConfig>(reader.ReadToEnd(), new JsonSerializerOptions(JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = true });
+            AppConfig? restoredConfig = null;
+            try
+            {
+                restoredConfig = JsonSerializer.Deserialize<AppConfig>(reader.ReadToEnd(), new JsonSerializerOptions(JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = true });
+            }
+            catch (JsonException ex)
+            {
+                logger.LogWarning(ex, "The settings in the backup cannot be read.");
+                notes.Add("Die Einstellungen in der Sicherung sind nicht lesbar. Deine bisherigen gelten weiter.");
+            }
+
             if (restoredConfig is not null)
             {
                 config.Update(c =>
@@ -497,7 +609,7 @@ public sealed class BackupService(
 
         if (restored)
         {
-            notes.Add("Die Einstellungen sind zurück. Starte den Container neu (docker compose restart), damit die gespeicherten Passwörter wieder entschlüsselt werden können.");
+            notes.Add("Starte InvoiceMesh neu, damit auch die gespeicherten Passwörter wieder gelten.");
         }
 
         return restored;
@@ -506,13 +618,13 @@ public sealed class BackupService(
     /// <summary>Before a restore the current system is saved into the volume, so that a restore of the wrong file can be taken back. The newest three are kept.</summary>
     private async Task<string?> MakeSafetyCopyAsync(CancellationToken ct)
     {
-        var folder = Path.Combine(config.DataDir, "backups", "vor-wiederherstellung");
+        var folder = Path.Combine(config.DataDir, "backups", SafetyFolderName);
         try
         {
             var file = await CreateFileAsync(BackupScope.SystemOnly, null, ct);
             Directory.CreateDirectory(folder);
-            var target = Path.Combine(folder, BackupNames.Make("vor-wiederherstellung", clock.GetUtcNow().UtcDateTime, false));
-            File.Move(file, target, overwrite: true);
+            var target = Path.Combine(folder, BackupNames.Make(SafetyFolderName, clock.GetUtcNow().UtcDateTime, false));
+            File.Move(file.Path, target, overwrite: true);
             foreach (var old in new DirectoryInfo(folder).GetFiles().Where(f => BackupNames.IsBackup(f.Name)).OrderByDescending(f => f.LastWriteTimeUtc).Skip(3))
             {
                 old.Delete();

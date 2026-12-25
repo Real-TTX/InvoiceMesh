@@ -1,0 +1,77 @@
+using InvoiceMesh.Services.Backup;
+using InvoiceMesh.Storage;
+using Microsoft.AspNetCore.Mvc;
+
+namespace InvoiceMesh.Pages.Admin.Backup.Restore;
+
+/// <summary>
+/// One backup: from a target, from the safety copies, or a file of this computer. It is brought into the temporary folder and decrypted there; the next page
+/// checks it and asks before anything is replaced.
+/// </summary>
+[DisableRequestSizeLimit]
+[RequestFormLimits(MultipartBodyLengthLimit = long.MaxValue)]
+public sealed class OpenModel(BackupCatalog catalog, BackupService backups) : BackupPage
+{
+    [BindProperty(SupportsGet = true)]
+    public long? TargetId { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public string? Name { get; set; }
+
+    [BindProperty]
+    public IFormFile? Upload { get; set; }
+
+    [BindProperty]
+    public string? Passphrase { get; set; }
+
+    /// <summary>The chosen backup; null when a file is uploaded.</summary>
+    public StoredBackup? Backup { get; private set; }
+
+    public async Task<IActionResult> OnGetAsync() => await PrepareAsync() ? Page() : RedirectToPage("/Admin/Backup/Restore/Index");
+
+    public async Task<IActionResult> OnPostAsync()
+    {
+        if (!await PrepareAsync())
+        {
+            return RedirectToPage("/Admin/Backup/Restore/Index");
+        }
+
+        if (Backup is null && Upload is not { Length: > 0 })
+        {
+            ModelState.AddModelError(nameof(Upload), "Bitte wähle die Datei der Sicherung.");
+            return Page();
+        }
+
+        try
+        {
+            await using var stream = Backup is { } backup ? await catalog.OpenAsync(backup, HttpContext.RequestAborted) : Upload!.OpenReadStream();
+            return RedirectToPage("/Admin/Backup/Restore/Confirm", new { file = await backups.StageAsync(stream, Passphrase, HttpContext.RequestAborted) });
+        }
+        catch (BackupException ex)
+        {
+            ModelState.AddModelError(nameof(Passphrase), ex.Message);
+        }
+        catch (Exception ex) when (ex is StorageException or IOException)
+        {
+            ModelState.AddModelError(string.Empty, "Die Sicherung ist nicht lesbar: " + ex.Message);
+        }
+
+        return Page();
+    }
+
+    private async Task<bool> PrepareAsync()
+    {
+        if (Name is not null)
+        {
+            Backup = await catalog.FindAsync(TargetId, Name, HttpContext.RequestAborted);
+            if (Backup is null)
+            {
+                FlashError("Diese Sicherung ist nicht mehr da.");
+                return false;
+            }
+        }
+
+        BackupHead(Backup is null ? "Datei hochladen" : "Sicherung vom " + Services.Fmt.Moment(Backup.CreatedUtc), ("Wiederherstellen", "/Admin/Backup/Restore"), narrow: true);
+        return true;
+    }
+}

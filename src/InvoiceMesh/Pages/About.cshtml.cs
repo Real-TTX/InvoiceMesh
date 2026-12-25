@@ -18,7 +18,8 @@ public sealed class AboutModel : PageModelBase
         ("QRCoder", "QR-Code der Zwei-Faktor-Anmeldung · MIT"),
     ];
 
-    public string Channel => AppVersion.Current.StartsWith("nightly", StringComparison.Ordinal) ? "Entwicklung" : AppVersion.Current.StartsWith("local", StringComparison.Ordinal) ? "Lokal gebaut" : "Release";
+    /// <summary>What kind of build this is; null for a release.</summary>
+    public string? Channel => AppVersion.Current.StartsWith("nightly", StringComparison.Ordinal) ? "Entwicklungsstand" : AppVersion.Current.StartsWith("local", StringComparison.Ordinal) ? "selbst gebaut" : null;
 
     public void OnGet()
     {

@@ -1,5 +1,12 @@
 @page
 @model InvoiceMesh.Pages.Admin.ConnectionsModel
 
-@* The connections area of MatPlatform, the same in every app: its forms post to /api/connections/form and come back here. *@
-<mat-connections />
+<partial name="_Table" model="Model.Connections" />
+
+@* The connections area of MatPlatform, the same in every app: which variables make the connection and what InvoiceMesh adds to a home screen. *@
+<im-card>
+    <details class="im-details ad-details">
+        <summary>Technische Angaben</summary>
+        <mat-connections />
+    </details>
+</im-card>

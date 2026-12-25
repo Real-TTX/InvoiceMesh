@@ -265,7 +265,7 @@ public sealed class ProcessingTests : IClassFixture<AppFixture>
         await PreviewAsync(doc.Id);
         var names = await _app.WithScopeAsync(async sp =>
         {
-            var path = await sp.GetRequiredService<BackupService>().CreateFileAsync(BackupScope.SystemAndFiles, null);
+            var path = (await sp.GetRequiredService<BackupService>().CreateFileAsync(BackupScope.SystemAndFiles, null)).Path;
             try
             {
                 using var zip = System.IO.Compression.ZipFile.OpenRead(path);

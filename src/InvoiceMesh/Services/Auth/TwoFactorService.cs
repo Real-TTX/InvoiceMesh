@@ -10,6 +10,14 @@ namespace InvoiceMesh.Services.Auth;
 
 public sealed record TwoFactorEnrollment(string Secret, string Uri, string QrSvg);
 
+public enum CodeOutcome
+{
+    Accepted,
+    Wrong,
+    /// <summary>Too many wrong codes: none is checked for a while, not even a right one.</summary>
+    Locked,
+}
+
 /// <summary>
 /// The second factor (TOTP): enrolment with a QR code, the check at sign-in, ten recovery codes (shown once, kept as hashes).
 /// A code works once: the time step of the last accepted code is stored.
@@ -72,39 +80,52 @@ public sealed class TwoFactorService(ImDbContext db, SecretProtector secrets, Ti
         return codes;
     }
 
-    /// <summary>Checks a code of the app or a recovery code. A wrong one counts against the lock-out like a wrong password.</summary>
-    public async Task<bool> VerifyAsync(User user, string? input, CancellationToken ct = default)
+    /// <summary>Checks a code of the app or a recovery code. After five wrong ones none is checked for a while (<see cref="SignInService.TryEnterCodeAsync"/>).</summary>
+    public async Task<CodeOutcome> VerifyAsync(User user, string? input, CancellationToken ct = default)
+    {
+        var outcome = await CheckAsync(user, input, ct);
+        if (outcome == CodeOutcome.Accepted)
+        {
+            await signIn.CodeAcceptedAsync(user, ct);
+        }
+
+        return outcome;
+    }
+
+    private async Task<CodeOutcome> CheckAsync(User user, string? input, CancellationToken ct)
     {
         var totp = await db.UserTotp.Include(t => t.RecoveryCodes).FirstOrDefaultAsync(t => t.UserId == user.Id && t.IsConfirmed, ct);
         if (totp is null)
         {
-            return true;
+            return CodeOutcome.Accepted;
         }
 
-        if (signIn.IsLockedOut(user))
+        if (!await signIn.TryEnterCodeAsync(user, ct))
         {
-            return false;
+            return CodeOutcome.Locked;
         }
 
         var step = Totp.Verify(secrets.Unprotect(totp.Secret), input, clock.GetUtcNow(), totp.LastUsedStep);
         if (step is not null)
         {
-            totp.LastUsedStep = step.Value;
-            await db.SaveChangesAsync(ct);
-            return true;
+            // One statement, so that the same code sent twice at the same moment opens one session.
+            var used = totp.LastUsedStep;
+            return await db.UserTotp.Where(t => t.Id == totp.Id && t.LastUsedStep == used).ExecuteUpdateAsync(s => s.SetProperty(t => t.LastUsedStep, step.Value), ct) > 0
+                ? CodeOutcome.Accepted
+                : CodeOutcome.Wrong;
         }
 
         var hash = PasswordHasher.HashToken(NormalizeRecovery(input), RecoveryContext(user));
         var recovery = totp.RecoveryCodes.FirstOrDefault(r => r.UsedDate is null && r.CodeHash == hash);
         if (recovery is not null)
         {
-            recovery.UsedDate = clock.GetUtcNow().UtcDateTime;
-            await db.SaveChangesAsync(ct);
-            return true;
+            var now = clock.GetUtcNow().UtcDateTime;
+            return await db.UserRecoveryCode.Where(r => r.Id == recovery.Id && r.UsedDate == null).ExecuteUpdateAsync(s => s.SetProperty(r => r.UsedDate, now), ct) > 0
+                ? CodeOutcome.Accepted
+                : CodeOutcome.Wrong;
         }
 
-        await signIn.RegisterFailureAsync(user, ct);
-        return false;
+        return CodeOutcome.Wrong;
     }
 
     public async Task DisableAsync(User user, CancellationToken ct = default)

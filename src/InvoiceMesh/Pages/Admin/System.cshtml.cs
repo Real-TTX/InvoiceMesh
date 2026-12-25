@@ -2,65 +2,53 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using InvoiceMesh.Configuration;
 using InvoiceMesh.Services;
-using InvoiceMesh.Services.Backup;
 using InvoiceMesh.UiKit;
+using Microsoft.AspNetCore.Html;
 using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages.Admin;
 
-/// <summary>What the installation is made of and how it is doing: version, runtime, data volume, database, and the tables that are cleaned up by the maintenance.</summary>
-public sealed class SystemModel(SystemService system, ConfigStore config, ActivityLogger log, DemoData demo) : PageModelBase
+/// <summary>How the installation is doing: what works, what does not and where it is set right; the technical figures are folded away below.</summary>
+public sealed class SystemModel(SystemService system, SystemStatusService status, ConfigStore config, ActivityLogger log, DemoData demo) : PageModelBase
 {
-    public sealed record Folder(string Name, string Hint, long Bytes, int Files);
+    public SystemStatus Status { get; private set; } = null!;
 
-    public string Version => AppVersion.Current;
+    public TableModel Checks { get; private set; } = null!;
 
-    public string Runtime => RuntimeInformation.FrameworkDescription;
+    public DatabaseInfo Database { get; private set; } = null!;
 
-    public string Os => RuntimeInformation.OSDescription;
+    public StoredFiles Files { get; private set; } = null!;
 
-    public string Architecture => RuntimeInformation.OSArchitecture.ToString();
-
-    public DateTime Started => Process.GetCurrentProcess().StartTime.ToUniversalTime();
-
-    public long Memory => Process.GetCurrentProcess().WorkingSet64;
-
-    public string DataDir => config.DataDir;
+    /// <summary>The technical figures: the runtime, the folders, the rows of the database.</summary>
+    public IReadOnlyList<(string Name, string Value)> Facts { get; private set; } = [];
 
     public bool CanCreateDemo { get; private set; }
 
-    public string? DatabaseVersion { get; private set; }
-
-    public long DatabaseBytes { get; private set; }
-
-    public List<Folder> Folders { get; private set; } = [];
-
-    public Dictionary<string, int> Counts { get; private set; } = [];
-
-    public string TimeZone => Fmt.Zone.Id;
-
-    public StorageMode Storage => config.Current.Storage.Mode;
-
-    public bool BackupBusy => BackupService.IsBusy;
-
     public async Task OnGetAsync()
     {
-        Head("System", "Version, Speicher und Datenbank.", ("Einstellungen", null), ("System", null));
+        Head("System", null, ("Einstellungen", null), ("System", null));
         var ct = HttpContext.RequestAborted;
-
-        var database = await system.GetDatabaseAsync(ct);
-        DatabaseVersion = database.Version;
-        DatabaseBytes = database.Bytes;
-        Counts = await system.CountRowsAsync(ct);
+        Status = await status.GetAsync(ct);
+        Database = await system.GetDatabaseAsync(ct);
+        Files = await system.GetFilesAsync(ct);
         CanCreateDemo = await demo.IsEmptyAsync(ct);
-
-        Folders =
+        Checks = TableModel.Of("check-table", "Zustand", Status.Checks,
         [
-            Measure("files", "Dateien", "Originale und erzeugte Dateien (bei Speicher auf dem NAS leer)"),
-            Measure("keys", "Schlüssel", "Schutz der Cookies und der gespeicherten Passwörter"),
-            Measure("config", "Einstellungen", "app.json"),
-            Measure("backups", "Sicherungen im Volume", "Lokale Ziele und Sicherheitskopien"),
-            Measure("tmp", "Temporär", "Zwischenablage für Sicherungen"),
+            (new TableColumn("Bereich", Primary: true), c => Ui.NameWithSub(c.Title, c.Url, c.Text)),
+            (new TableColumn("Zustand"), c => Pill(c.Level)),
+        ]);
+
+        var process = Process.GetCurrentProcess();
+        Facts =
+        [
+            ("Gestartet", Fmt.Moment(process.StartTime.ToUniversalTime())),
+            ("Arbeitsspeicher", Fmt.FileSize(process.WorkingSet64)),
+            ("Laufzeit", $"{RuntimeInformation.FrameworkDescription}, {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})"),
+            ("Datenbank", Database.Version ?? ""),
+            ("Zeitzone", Fmt.Zone.Id),
+            ("Datenordner", config.DataDir),
+            .. (await system.MeasureFoldersAsync(ct)).Select(f => ("Ordner „" + f.Title + "“", $"{Ui.CountNoun(f.Size.Files, "Dateien")}, {Fmt.FileSize(f.Size.Bytes)}")),
+            .. (await system.CountRowsAsync(ct)).Select(c => (c.Key, Fmt.Integer(c.Value))),
         ];
     }
 
@@ -78,7 +66,7 @@ public sealed class SystemModel(SystemService system, ConfigStore config, Activi
     {
         if (!await demo.CreateAsync(HttpContext.RequestAborted))
         {
-            FlashError("Beispieldaten gibt es nur für eine leere Installation: es gibt schon Belege.");
+            FlashError("Beispieldaten gehen nur, solange es noch keine Belege gibt.");
             return RedirectToPage();
         }
 
@@ -87,22 +75,10 @@ public sealed class SystemModel(SystemService system, ConfigStore config, Activi
         return RedirectToPage("/Index");
     }
 
-    private Folder Measure(string name, string title, string hint)
+    private static IHtmlContent Pill(CheckLevel level) => level switch
     {
-        var path = Path.Combine(config.DataDir, name);
-        if (!Directory.Exists(path))
-        {
-            return new Folder(title, hint, 0, 0);
-        }
-
-        long bytes = 0;
-        var count = 0;
-        foreach (var f in new DirectoryInfo(path).EnumerateFiles("*", SearchOption.AllDirectories))
-        {
-            bytes += f.Length;
-            count++;
-        }
-
-        return new Folder(title, hint, bytes, count);
-    }
+        CheckLevel.Ok => Ui.Pill("In Ordnung", "ok", "check"),
+        CheckLevel.Warning => Ui.Pill("Achtung", "warn", "alert"),
+        _ => Ui.Pill("Fehler", "error", "alert"),
+    };
 }

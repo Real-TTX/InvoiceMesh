@@ -48,7 +48,8 @@ public sealed class SessionCookieEvents(SessionCache sessions) : CookieAuthentic
             return Task.CompletedTask;
         }
 
-        context.Response.Redirect(context.RedirectUri);
+        // Only the path: the full address would repeat the host name of the request, whoever wrote it there.
+        context.Response.Redirect(Uri.TryCreate(context.RedirectUri, UriKind.Absolute, out var full) ? full.PathAndQuery : context.RedirectUri);
         return Task.CompletedTask;
     }
 

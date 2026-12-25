@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text.RegularExpressions;
 using InvoiceMesh.Configuration;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Processing;
@@ -8,12 +7,13 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace InvoiceMesh.Pages.Admin;
 
-/// <summary>How documents are processed: the languages of the text recognition, what is made by itself (XRechnung, PDF view), the tolerance of the sum checks, the size of uploads.</summary>
-public sealed partial class ProcessingModel(ConfigStore config, ActivityLogger log, TesseractOcr ocr) : PageModelBase
+/// <summary>How documents are processed: what is taken in, the languages of the text recognition, what is made by itself (XRechnung, PDF view), the tolerance of the sums.</summary>
+public sealed class ProcessingModel(ConfigStore config, ActivityLogger log, TesseractOcr ocr) : PageModelBase
 {
     public sealed class InputModel
     {
-        [Required(ErrorMessage = "Bitte gib mindestens eine Sprache an.")]
+        /// <summary>The codes of the languages, joined by the picker with commas.</summary>
+        [Required(ErrorMessage = "Bitte wähle mindestens eine Sprache.")]
         public string OcrLanguages { get; set; } = "";
 
         public bool AutoXRechnung { get; set; }
@@ -22,50 +22,47 @@ public sealed partial class ProcessingModel(ConfigStore config, ActivityLogger l
 
         public bool AutoPdf { get; set; }
 
-        [Range(0, 1, ErrorMessage = "Zwischen 0 und 1.")]
+        [Range(0, 1, ErrorMessage = "Bitte gib einen Betrag von 0 bis 1 ein.")]
         public decimal Tolerance { get; set; }
 
-        [Range(1, 200, ErrorMessage = "Zwischen 1 und 200 MB.")]
+        [Range(1, 200, ErrorMessage = "Bitte gib 1 bis 200 MB ein.")]
         public int MaxUploadMb { get; set; }
 
-        public bool WarnDuplicates { get; set; }
+        /// <summary>A file that is already there is taken in once more (with a note); false refuses it.</summary>
+        public bool TakeDuplicates { get; set; }
     }
-
-    [GeneratedRegex("^[a-z_]+(\\+[a-z_]+)*$")]
-    private static partial Regex LanguagesRegex();
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
     public bool OcrAvailable => ocr.IsAvailable;
 
-    public string? OcrVersion => ocr.EngineVersion;
+    public List<SelectListItem> Languages => [.. OcrLanguages.Available.Union(OcrLanguages.Split(config.Current.Processing.OcrLanguages)).Select(c => new SelectListItem(OcrLanguages.NameOf(c), c))];
 
-    public static List<SelectListItem> Syntaxes =>
-    [
-        new("Wie die Quelle (UBL bleibt UBL, CII bleibt CII; PDF und Scans: UBL)", nameof(XRechnungSyntaxChoice.Auto)),
-        new("Immer UBL", nameof(XRechnungSyntaxChoice.Ubl)),
-        new("Immer CII", nameof(XRechnungSyntaxChoice.Cii)),
-    ];
+    public static readonly List<SelectListItem> Syntaxes =
+        [new("Wie das Original", nameof(XRechnungSyntaxChoice.Auto)), new("Immer UBL", nameof(XRechnungSyntaxChoice.Ubl)), new("Immer CII", nameof(XRechnungSyntaxChoice.Cii))];
+
+    public static readonly List<SelectListItem> Duplicates = [new("Annehmen", "true"), new("Ablehnen", "false")];
 
     public void OnGet()
     {
-        Head("Verarbeitung", "Was beim Eingang eines Belegs von selbst passiert.", ("Einstellungen", null), ("Verarbeitung", null));
+        Prepare();
         var p = config.Current.Processing;
         Input = new InputModel
         {
-            OcrLanguages = p.OcrLanguages, AutoXRechnung = p.AutoXRechnung, XRechnungSyntax = p.XRechnungSyntax, AutoPdf = p.AutoPdf, Tolerance = p.Tolerance,
-            MaxUploadMb = p.MaxUploadMb, WarnDuplicates = p.WarnDuplicates,
+            OcrLanguages = string.Join(", ", OcrLanguages.Split(p.OcrLanguages)), AutoXRechnung = p.AutoXRechnung, XRechnungSyntax = p.XRechnungSyntax, AutoPdf = p.AutoPdf,
+            Tolerance = p.Tolerance, MaxUploadMb = p.MaxUploadMb, TakeDuplicates = p.WarnDuplicates,
         };
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
-        Head("Verarbeitung", "Was beim Eingang eines Belegs von selbst passiert.", ("Einstellungen", null), ("Verarbeitung", null));
-        var languages = (Input.OcrLanguages ?? "").Trim().ToLowerInvariant().Replace(" ", "", StringComparison.Ordinal);
-        if (!LanguagesRegex().IsMatch(languages))
+        Prepare();
+        var allowed = Languages.Select(l => l.Value).ToHashSet(StringComparer.Ordinal);
+        var languages = (Input.OcrLanguages ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(allowed.Contains).Distinct().ToList();
+        if (languages.Count == 0 && ModelState.GetFieldValidationState("Input.OcrLanguages") != Microsoft.AspNetCore.Mvc.ModelBinding.ModelValidationState.Invalid)
         {
-            ModelState.AddModelError("Input.OcrLanguages", "Sprachcodes von Tesseract, verbunden mit +, z. B. deu+eng+fra.");
+            ModelState.AddModelError("Input.OcrLanguages", "Bitte wähle mindestens eine Sprache.");
         }
 
         if (!ModelState.IsValid)
@@ -75,16 +72,22 @@ public sealed partial class ProcessingModel(ConfigStore config, ActivityLogger l
 
         config.Update(c =>
         {
-            c.Processing.OcrLanguages = languages;
+            c.Processing.OcrLanguages = string.Join('+', languages);
             c.Processing.AutoXRechnung = Input.AutoXRechnung;
             c.Processing.XRechnungSyntax = Input.XRechnungSyntax;
             c.Processing.AutoPdf = Input.AutoPdf;
             c.Processing.Tolerance = Input.Tolerance;
             c.Processing.MaxUploadMb = Input.MaxUploadMb;
-            c.Processing.WarnDuplicates = Input.WarnDuplicates;
+            c.Processing.WarnDuplicates = Input.TakeDuplicates;
         });
         await log.LogAsync("Verarbeitung eingestellt", "Settings");
         Flash("Gespeichert. Es gilt für die nächsten Belege.");
         return RedirectToPage();
+    }
+
+    private void Prepare()
+    {
+        Head("Verarbeitung", null, ("Einstellungen", null), ("Verarbeitung", null));
+        ViewData["Width"] = "narrow";
     }
 }

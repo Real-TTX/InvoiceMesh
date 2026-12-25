@@ -1,20 +1,23 @@
-using System.Security.Claims;
-using InvoiceMesh.Core.Security;
+using InvoiceMesh.Configuration;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Account;
 
-/// <summary>The second factor (authenticator app, recovery codes) and the devices that are signed in.</summary>
-public sealed class SecurityModel(ImDbContext db, ICurrentUser current, TwoFactorService twoFactor, SignInService signIn, TimeProvider clock, ActivityLogger log) : PageModelBase
+/// <summary>The second factor: setting up the authenticator app, new recovery codes, removing it. Changing it needs the password (or a code, for an account without one).</summary>
+public sealed class SecurityModel(UserService users, ICurrentUser current, TwoFactorService twoFactor, SignInService signIn, ConfigStore config, ActivityLogger log) : AccountPage(users, current)
 {
-    public sealed record SessionRow(long Id, string Device, string? Ip, DateTime LastSeen, DateTime Created, bool IsThis);
+    protected override string TabKey => "security";
 
-    public bool Enabled { get; private set; }
+    public bool Enabled => Me.Totp is { IsConfirmed: true };
+
+    public bool HasPassword => Me.PasswordHash is not null;
+
+    /// <summary>The administration demands it, so the rest of the application waits for it (<see cref="RequiredSecondFactor"/>).</summary>
+    public bool RequiredButMissing => !Enabled && Me.Role == UserRole.Admin && config.Current.Security.RequireTotpForAdmins;
 
     public TwoFactorEnrollment? Enrollment { get; private set; }
 
@@ -23,158 +26,102 @@ public sealed class SecurityModel(ImDbContext db, ICurrentUser current, TwoFacto
 
     public int RemainingCodes { get; private set; }
 
-    public List<SessionRow> Sessions { get; private set; } = [];
-
-    public bool RequiredButMissing { get; private set; }
-
     [BindProperty]
     public string? Code { get; set; }
 
     [BindProperty]
     public string? Confirm { get; set; }
 
-    public async Task OnGetAsync() => await LoadAsync();
+    public async Task OnGetAsync()
+    {
+        await LoadAsync();
+        await CountCodesAsync();
+    }
 
     public async Task<IActionResult> OnPostBeginAsync()
     {
-        var user = await LoadUserAsync();
-        if (user.Totp is { IsConfirmed: false } || user.Totp is null)
+        await LoadAsync();
+        if (Enabled)
         {
-            Enrollment = await twoFactor.BeginEnrollmentAsync(user);
+            return RedirectToPage();
         }
 
-        await LoadAsync(user);
+        Enrollment = await twoFactor.BeginEnrollmentAsync(Me, HttpContext.RequestAborted);
         return Page();
     }
 
     public async Task<IActionResult> OnPostConfirmAsync()
     {
-        var user = await LoadUserAsync();
-        var codes = await twoFactor.ConfirmEnrollmentAsync(user, Code);
-        if (codes is null)
+        await LoadAsync();
+        RecoveryCodes = await twoFactor.ConfirmEnrollmentAsync(Me, Code, HttpContext.RequestAborted);
+        if (RecoveryCodes is null)
         {
-            ModelState.AddModelError(nameof(Code), "Der Code stimmt nicht. Prüfe die Uhrzeit deines Handys und versuche es noch einmal.");
-            await LoadAsync(user);
-            Enrollment = await twoFactor.PendingAsync(user);
+            if (await twoFactor.PendingAsync(Me, HttpContext.RequestAborted) is not { } pending)
+            {
+                return RedirectToPage();
+            }
+
+            Enrollment = pending;
+            ModelState.AddModelError(nameof(Code), "Der Code stimmt nicht. Prüfe die Uhrzeit deines Handys.");
             return Page();
         }
 
-        await log.LogAsync("Zweiter Faktor eingerichtet", "User", user.Id);
-        await LoadAsync(user);
-        RecoveryCodes = codes;
+        await log.LogAsync("Zweiter Faktor eingerichtet", "User", Me.Id, Me.Email);
         return Page();
     }
 
     public async Task<IActionResult> OnPostNewCodesAsync()
     {
-        var user = await LoadUserAsync();
-        if (!await VerifyOwnerAsync(user))
+        await LoadAsync();
+        if (!Enabled)
         {
-            await LoadAsync(user);
-            return Page();
+            return RedirectToPage();
         }
 
-        var codes = await twoFactor.NewRecoveryCodesAsync(user);
-        await LoadAsync(user);
-        RecoveryCodes = codes;
+        if (await IsOwnerAsync())
+        {
+            RecoveryCodes = await twoFactor.NewRecoveryCodesAsync(Me, HttpContext.RequestAborted);
+            await log.LogAsync("Neue Wiederherstellungscodes", "User", Me.Id, Me.Email);
+        }
+
+        await CountCodesAsync();
         return Page();
     }
 
     public async Task<IActionResult> OnPostDisableAsync()
     {
-        var user = await LoadUserAsync();
-        if (!await VerifyOwnerAsync(user))
+        await LoadAsync();
+        if (!Enabled)
         {
-            await LoadAsync(user);
+            return RedirectToPage();
+        }
+
+        if (!await IsOwnerAsync())
+        {
+            await CountCodesAsync();
             return Page();
         }
 
-        await twoFactor.DisableAsync(user);
-        await log.LogAsync("Zweiter Faktor entfernt", "User", user.Id);
+        await twoFactor.DisableAsync(Me, HttpContext.RequestAborted);
+        await log.LogAsync("Zweiter Faktor entfernt", "User", Me.Id, Me.Email);
         Flash("Der zweite Faktor ist entfernt.");
         return RedirectToPage();
     }
 
-    public async Task<IActionResult> OnPostEndSessionAsync(long id)
+    private async Task CountCodesAsync() => RemainingCodes = Enabled ? await twoFactor.RemainingRecoveryCodesAsync(Me, HttpContext.RequestAborted) : 0;
+
+    /// <summary>The person at the keyboard has to prove that the account is theirs: with the password, or with a code of the app for an account without one.</summary>
+    private async Task<bool> IsOwnerAsync()
     {
-        var session = await db.UserSession.FirstOrDefaultAsync(s => s.Id == id && s.UserId == current.UserId);
-        if (session is not null)
-        {
-            session.RevokedDate = clock.GetUtcNow().UtcDateTime;
-            await db.SaveChangesAsync();
-            HttpContext.RequestServices.GetRequiredService<SessionCache>().InvalidateUser(session.UserId);
-            Flash("Das Gerät ist abgemeldet.");
-        }
-
-        return RedirectToPage();
-    }
-
-    public async Task<IActionResult> OnPostEndOthersAsync()
-    {
-        await signIn.EndAllSessionsAsync(current.UserId!.Value, ThisSession());
-        Flash("Alle anderen Geräte sind abgemeldet.");
-        return RedirectToPage();
-    }
-
-    private Guid? ThisSession() => Guid.TryParse(User.FindFirstValue(AppClaims.Session), out var token) ? token : null;
-
-    /// <summary>Changing the security of the account needs proof that the person at the keyboard is the owner: the password, or the code of the app for accounts without one.</summary>
-    private async Task<bool> VerifyOwnerAsync(User user)
-    {
-        if (user.PasswordHash is not null)
-        {
-            if (PasswordHasher.Verify(Confirm ?? string.Empty, user.PasswordHash))
-            {
-                return true;
-            }
-
-            ModelState.AddModelError(nameof(Confirm), "Das Passwort stimmt nicht.");
-            return false;
-        }
-
-        if (await twoFactor.VerifyAsync(user, Confirm))
+        var proof = HasPassword
+            ? await signIn.ConfirmPasswordAsync(Me, Confirm, HttpContext.Connection.RemoteIpAddress, HttpContext.RequestAborted)
+            : await twoFactor.VerifyAsync(Me, Confirm, HttpContext.RequestAborted);
+        if (proof == CodeOutcome.Accepted)
         {
             return true;
         }
 
-        ModelState.AddModelError(nameof(Confirm), "Der Code stimmt nicht.");
+        ModelState.AddModelError(nameof(Confirm), proof == CodeOutcome.Locked ? "Zu viele Fehlversuche. Versuche es in 15 Minuten wieder." : HasPassword ? "Das Passwort stimmt nicht." : "Der Code stimmt nicht.");
         return false;
-    }
-
-    private Task<User> LoadUserAsync() => db.User.Include(u => u.Totp).FirstAsync(u => u.Id == current.UserId);
-
-    private async Task LoadAsync(User? user = null)
-    {
-        user ??= await LoadUserAsync();
-        Enabled = user.Totp is { IsConfirmed: true };
-        Head("Sicherheit", "Zweiter Faktor und angemeldete Geräte.", ("Mein Konto", "/Account/Profile"), ("Sicherheit", null));
-        if (Enabled)
-        {
-            RemainingCodes = await twoFactor.RemainingRecoveryCodesAsync(user);
-        }
-
-        RequiredButMissing = !Enabled && user.Role == UserRole.Admin && HttpContext.RequestServices.GetRequiredService<Configuration.ConfigStore>().Current.Security.RequireTotpForAdmins;
-        var token = ThisSession();
-        var now = clock.GetUtcNow().UtcDateTime;
-        Sessions = (await db.UserSession.AsNoTracking()
-                .Where(s => s.UserId == user.Id && s.RevokedDate == null && s.ExpiresDate > now)
-                .OrderByDescending(s => s.LastSeenDate).ToListAsync())
-            .Select(s => new SessionRow(s.Id, DeviceName(s.UserAgent), s.IpAddress, s.LastSeenDate, s.CreateDate, s.Token == token))
-            .ToList();
-    }
-
-    /// <summary>A readable name from a user-agent string: "Edge auf Windows".</summary>
-    public static string DeviceName(string? agent)
-    {
-        if (string.IsNullOrWhiteSpace(agent))
-        {
-            return "Unbekanntes Gerät";
-        }
-
-        var browser = agent.Contains("Edg/") ? "Edge" : agent.Contains("OPR/") ? "Opera" : agent.Contains("Firefox/") ? "Firefox"
-            : agent.Contains("Chrome/") ? "Chrome" : agent.Contains("Safari/") ? "Safari" : "Browser";
-        var os = agent.Contains("Windows") ? "Windows" : agent.Contains("Android") ? "Android" : agent.Contains("iPhone") || agent.Contains("iPad") ? "iOS"
-            : agent.Contains("Mac OS") ? "macOS" : agent.Contains("Linux") ? "Linux" : "unbekanntem System";
-        return $"{browser} auf {os}";
     }
 }

@@ -1,68 +1,57 @@
 using System.ComponentModel.DataAnnotations;
-using InvoiceMesh.Configuration;
-using InvoiceMesh.Data;
+using System.Globalization;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Backup;
-using InvoiceMesh.UiKit;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Admin.Backup.Plans;
 
-/// <summary>One plan. The passphrase (optional) encrypts every backup of the plan; it is kept protected so that the plan can run by itself.</summary>
-public sealed class EditModel(ImDbContext db, SecretProtector secrets, ActivityLogger log, TimeProvider clock, IServiceScopeFactory scopes) : PageModelBase
+/// <summary>One plan. The password (optional) encrypts every backup of the plan; it is kept protected so that the plan can run by itself.</summary>
+public sealed class EditModel(BackupCatalog catalog, ActivityLogger log) : BackupPage
 {
     public sealed class InputModel
     {
         [Required(ErrorMessage = "Bitte gib dem Plan einen Namen.")]
         [Display(Name = "Name")]
-        public string Name { get; set; } = "";
+        public string Name { get; set; } = "Jede Nacht";
 
+        [Required(ErrorMessage = "Bitte wähle ein Ziel.")]
         [Display(Name = "Ziel")]
         public long? TargetId { get; set; }
 
-        [Display(Name = "Umfang")]
-        public BackupScope Scope { get; set; } = BackupScope.SystemOnly;
+        public BackupScope Scope { get; set; } = BackupScope.SystemAndFiles;
 
-        [Display(Name = "Wie oft")]
         public ScheduleKind Schedule { get; set; } = ScheduleKind.Daily;
 
-        [Range(1, 168, ErrorMessage = "Das Intervall liegt zwischen 1 und 168 Stunden.")]
-        [Display(Name = "Alle … Stunden")]
+        [Range(1, 168, ErrorMessage = "Bitte gib 1 bis 168 Stunden an.")]
         public int IntervalHours { get; set; } = 6;
 
-        [Display(Name = "Uhrzeit")]
         public string TimeOfDay { get; set; } = "02:30";
 
-        [Display(Name = "Wochentag")]
         public DayOfWeek DayOfWeek { get; set; } = DayOfWeek.Sunday;
 
-        [Range(1, 31, ErrorMessage = "Der Tag liegt zwischen 1 und 31.")]
-        [Display(Name = "Tag im Monat")]
+        [Range(1, 31, ErrorMessage = "Bitte gib einen Tag von 1 bis 31 an.")]
         public int DayOfMonth { get; set; } = 1;
 
         [Range(0, 1000, ErrorMessage = "Bitte gib eine Zahl ab 0 ein.")]
-        [Display(Name = "Die neuesten")]
         public int KeepLast { get; set; } = 7;
 
         [Range(0, 1000, ErrorMessage = "Bitte gib eine Zahl ab 0 ein.")]
-        [Display(Name = "Eine pro Tag für")]
         public int KeepDaily { get; set; }
 
         [Range(0, 1000, ErrorMessage = "Bitte gib eine Zahl ab 0 ein.")]
-        [Display(Name = "Eine pro Woche für")]
         public int KeepWeekly { get; set; }
 
         [Range(0, 1000, ErrorMessage = "Bitte gib eine Zahl ab 0 ein.")]
-        [Display(Name = "Eine pro Monat für")]
         public int KeepMonthly { get; set; }
 
-        [Display(Name = "Passwort zum Verschlüsseln")]
-        public string? Passphrase { get; set; }
+        public bool Encrypt { get; set; }
 
-        public bool RemovePassphrase { get; set; }
+        [Display(Name = "Passwort")]
+        public string? Passphrase { get; set; }
 
         public bool IsEnabled { get; set; } = true;
     }
@@ -77,7 +66,7 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ActivityL
 
     public List<SelectListItem> Targets { get; private set; } = [];
 
-    public bool Encrypted => !string.IsNullOrEmpty(Plan?.PassphraseProtected);
+    public bool HasPassphrase => !string.IsNullOrEmpty(Plan?.PassphraseProtected);
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -90,13 +79,14 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ActivityL
         {
             Input = new InputModel
             {
-                Name = p.Name, TargetId = p.TargetId, Scope = p.Scope, Schedule = p.Schedule, IntervalHours = p.IntervalHours, TimeOfDay = p.TimeOfDay.ToString("HH\\:mm"), DayOfWeek = p.DayOfWeek,
-                DayOfMonth = p.DayOfMonth, KeepLast = p.KeepLast, KeepDaily = p.KeepDaily, KeepWeekly = p.KeepWeekly, KeepMonthly = p.KeepMonthly, IsEnabled = p.IsEnabled,
+                Name = p.Name, TargetId = p.TargetId, Scope = p.Scope, Schedule = p.Schedule, IntervalHours = p.IntervalHours, TimeOfDay = p.TimeOfDay.ToString("HH\\:mm", CultureInfo.InvariantCulture),
+                DayOfWeek = p.DayOfWeek, DayOfMonth = p.DayOfMonth, KeepLast = p.KeepLast, KeepDaily = p.KeepDaily, KeepWeekly = p.KeepWeekly, KeepMonthly = p.KeepMonthly,
+                Encrypt = HasPassphrase, IsEnabled = p.IsEnabled,
             };
         }
-        else
+        else if (Targets.Count > 0)
         {
-            Input.TargetId = Targets.Count > 0 ? long.Parse(Targets[0].Value) : null;
+            Input.TargetId = long.Parse(Targets[0].Value, CultureInfo.InvariantCulture);
         }
 
         return Page();
@@ -109,14 +99,19 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ActivityL
             return NotFound();
         }
 
-        if (Input.TargetId is null || !Targets.Any(t => t.Value == Input.TargetId.ToString()))
+        if (Input.TargetId is { } chosen && Targets.All(t => t.Value != chosen.ToString(CultureInfo.InvariantCulture)))
         {
-            ModelState.AddModelError("Input.TargetId", "Bitte wähle ein Ziel. Ein Ziel legst du unter „Ziele“ an.");
+            ModelState.AddModelError("Input.TargetId", "Bitte wähle ein Ziel.");
         }
 
-        if (!TimeOnly.TryParseExact(Input.TimeOfDay, "HH:mm", out var time) && !TimeOnly.TryParse(Input.TimeOfDay, out time))
+        if (!TimeOnly.TryParse(Input.TimeOfDay, CultureInfo.InvariantCulture, out var time))
         {
             ModelState.AddModelError("Input.TimeOfDay", "Bitte gib die Uhrzeit so ein: 02:30.");
+        }
+
+        if (Input.Encrypt && !HasPassphrase && string.IsNullOrEmpty(Input.Passphrase))
+        {
+            ModelState.AddModelError("Input.Passphrase", "Bitte vergib ein Passwort.");
         }
 
         if (!ModelState.IsValid)
@@ -124,9 +119,10 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ActivityL
             return Page();
         }
 
-        var plan = Plan is { } existing ? await db.BackupPlan.FirstAsync(p => p.Id == existing.Id) : db.BackupPlan.Add(new BackupPlan()).Entity;
+        var plan = Plan ?? new BackupPlan();
         plan.Name = Input.Name.Trim();
         plan.TargetId = Input.TargetId!.Value;
+        plan.Target = null;
         plan.Scope = Input.Scope;
         plan.Schedule = Input.Schedule;
         plan.IntervalHours = Input.IntervalHours;
@@ -138,65 +134,38 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ActivityL
         plan.KeepWeekly = Input.KeepWeekly;
         plan.KeepMonthly = Input.KeepMonthly;
         plan.IsEnabled = Input.IsEnabled;
-        if (!string.IsNullOrEmpty(Input.Passphrase))
-        {
-            plan.PassphraseProtected = secrets.Protect(Input.Passphrase);
-        }
-        else if (Input.RemovePassphrase)
-        {
-            plan.PassphraseProtected = null;
-        }
-
-        plan.NextRunDate = BackupSchedule.Next(plan, clock.GetUtcNow().UtcDateTime, Fmt.Zone);
-        await db.SaveChangesAsync();
-        await log.LogAsync("Sicherungsplan gespeichert", "BackupPlan", plan.Id, plan.Name);
-        Flash("Der Plan ist gespeichert.");
+        await catalog.SavePlanAsync(plan, !Input.Encrypt ? "" : string.IsNullOrEmpty(Input.Passphrase) ? null : Input.Passphrase, HttpContext.RequestAborted);
+        await log.LogAsync("Sicherungsplan gespeichert", nameof(BackupPlan), plan.Id, plan.Name);
+        Flash($"Der Plan „{plan.Name}“ ist gespeichert.");
         return RedirectToPage("/Admin/Backup/Plans/Index");
     }
 
-    /// <summary>Starts the plan now, in the background (a backup of many files takes a while); the overview shows when it is done.</summary>
+    /// <summary>Starts the plan now, in the background; the overview shows when it is done.</summary>
     public async Task<IActionResult> OnPostRunAsync()
     {
-        var plan = await db.BackupPlan.AsNoTracking().FirstOrDefaultAsync(p => p.Id == Id);
-        if (plan is null)
+        if (!await PrepareAsync() || Plan is null)
         {
             return NotFound();
         }
 
         if (BackupService.IsBusy)
         {
-            FlashError("Es läuft gerade schon eine Sicherung oder Wiederherstellung.");
-            return RedirectToPage("/Admin/Backup/Index");
+            FlashError(Busy);
+            return RedirectToPage(new { id = Id });
         }
 
-        var planId = plan.Id;
-        _ = Task.Run(async () =>
-        {
-            using var scope = scopes.CreateScope();
-            var scoped = scope.ServiceProvider;
-            var p = await scoped.GetRequiredService<ImDbContext>().BackupPlan.Include(x => x.Target).FirstAsync(x => x.Id == planId);
-            try
-            {
-                await scoped.GetRequiredService<BackupService>().RunPlanAsync(p, manual: true);
-            }
-            catch (BackupException)
-            {
-                // somebody else started a backup in the meantime
-            }
-        });
-        Flash("Die Sicherung läuft. Das Ergebnis erscheint in der Übersicht.");
+        await catalog.StartAsync(Plan.Id);
+        Flash("Die Sicherung läuft.");
         return RedirectToPage("/Admin/Backup/Index");
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        var plan = await db.BackupPlan.FirstOrDefaultAsync(p => p.Id == Id);
-        if (plan is not null)
+        if (await PrepareAsync() && Plan is { } plan)
         {
-            db.BackupPlan.Remove(plan);
-            await db.SaveChangesAsync();
-            await log.LogAsync("Sicherungsplan gelöscht", "BackupPlan", plan.Id, plan.Name);
-            Flash("Der Plan ist gelöscht. Die Sicherungen am Ziel bleiben liegen.");
+            await catalog.DeletePlanAsync(plan, HttpContext.RequestAborted);
+            await log.LogAsync("Sicherungsplan gelöscht", nameof(BackupPlan), plan.Id, plan.Name);
+            Flash($"Der Plan „{plan.Name}“ ist gelöscht.");
         }
 
         return RedirectToPage("/Admin/Backup/Plans/Index");
@@ -206,18 +175,15 @@ public sealed class EditModel(ImDbContext db, SecretProtector secrets, ActivityL
     {
         if (Id is { } id)
         {
-            Plan = await db.BackupPlan.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+            Plan = await catalog.GetPlanAsync(id, HttpContext.RequestAborted);
             if (Plan is null)
             {
                 return false;
             }
         }
 
-        Targets = await db.BackupTarget.AsNoTracking().OrderBy(t => t.Name).Select(t => new SelectListItem(t.Name, t.Id.ToString())).ToListAsync();
-        var title = Plan is null ? "Neuer Plan" : Plan.Name;
-        Head(title, null, ("Einstellungen", null), ("Sicherung", "/Admin/Backup"), ("Pläne", "/Admin/Backup/Plans"), (title, null));
-        ViewData["ActiveHref"] = "/Admin/Backup/Plans";
-        ViewData["Width"] = "narrow";
+        Targets = await catalog.Targets().OrderBy(t => t.Name).Select(t => new SelectListItem(t.Name, t.Id.ToString())).ToListAsync(HttpContext.RequestAborted);
+        BackupHead(Plan?.Name ?? "Neuer Plan", ("Pläne", "/Admin/Backup/Plans"), narrow: true);
         return true;
     }
 }

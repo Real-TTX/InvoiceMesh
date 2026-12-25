@@ -30,6 +30,12 @@ RUN BUILD_DATE="${BuildDate:-$(date -u +%Y%m%d)}" && \
 # Runtime stage (ASP.NET Core base image)
 # ---------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+
+# The workflow adds the version, the commit and the date (.github/workflows/build.yml).
+LABEL org.opencontainers.image.title="InvoiceMesh" \
+      org.opencontainers.image.description="Rechnungen jedes Formats einlesen, vereinheitlichen, prüfen und als XRechnung ausgeben" \
+      org.opencontainers.image.source="https://github.com/Real-TTX/InvoiceMesh"
+
 WORKDIR /app
 
 # libfontconfig1: the PDF renderer (QuestPDF, Skia) asks fontconfig for fonts; fonts-dejavu-core: a font with every letter of the European languages.
@@ -39,13 +45,18 @@ RUN apt-get update \
        tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr-spa tesseract-ocr-ita tesseract-ocr-nld \
     && rm -rf /var/lib/apt/lists/*
 
+# The three MALLOC values keep the memory outside .NET small (pictures, PDFs): two pools instead of eight per processor core, and large blocks go back to the
+# system at once. Without them the container grows with every scan and does not shrink again.
 ENV ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_HTTP_PORTS="" \
     INVOICEMESH_PORT=2308 \
     INVOICEMESH_DATA=/data \
     TZ=Europe/Berlin \
     DOTNET_gcServer=0 \
-    DOTNET_TieredPGO=1
+    DOTNET_TieredPGO=1 \
+    MALLOC_ARENA_MAX=2 \
+    MALLOC_MMAP_THRESHOLD_=131072 \
+    MALLOC_TRIM_THRESHOLD_=131072
 
 # Configuration (JSON), the keys of the cookies and secrets, the originals and generated files, scratch space of the backup: one volume.
 RUN mkdir -p /data && chown -R $APP_UID:$APP_UID /data
@@ -56,7 +67,7 @@ EXPOSE 2308
 COPY --from=build /app/publish .
 USER $APP_UID
 
-# The app checks itself, so the image needs no extra tools.
+# The app checks itself (/api/health: "down" while the database does not answer), so the image needs no extra tools.
 HEALTHCHECK --interval=30s --timeout=8s --start-period=40s --retries=3 \
     CMD ["dotnet", "InvoiceMesh.dll", "--healthcheck"]
 

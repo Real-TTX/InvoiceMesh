@@ -1,37 +1,31 @@
 @page
+@using Microsoft.AspNetCore.Mvc.Rendering
 @model InvoiceMesh.Pages.Admin.Backup.Targets.EditModel
-@{
-    var kinds = new List<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>
-    {
-        new("NAS (SMB-Freigabe)", nameof(BackupTargetKind.Smb)),
-        new("Ordner im Container oder Volume", nameof(BackupTargetKind.Local)),
-    };
-}
 
 <form class="mat-form" method="post" asp-page-handler="" novalidate>
     <input type="hidden" name="Id" value="@Model.Id" />
-    <im-summary />
-    @if (Model.Test is not null)
-    {
-        <div class="mat-alert mat-alert--@(Model.TestOk ? "success" : "danger")" role="status">@Ui.Icon(Model.TestOk ? "check-circle" : "alert")<div class="mat-alert__body">@Model.Test</div></div>
-    }
-
-    <im-card title="Ziel" icon="hard-drive">
+    <im-card>
+        <im-summary />
+        @if (Model.Check is var (ok, message))
+        {
+            <div class="mat-alert ad-alert mat-alert--@(ok ? "success" : "danger")" role="status">@Ui.Icon(ok ? "check-circle" : "alert")<div class="mat-alert__body">@message</div></div>
+        }
         <div class="mat-form__grid">
-            <im-input for="Input.Name" label="Name" required="true" hint="Zum Beispiel „NAS im Büro“." />
-            <im-select for="Input.Kind" label="Art" items="kinds" />
-            <im-input for="Input.Host" label="Server" hint="Name oder Adresse des NAS, zum Beispiel nas.local (SMB, Port 445)" show-if="Input.Kind" show-value="Smb" />
-            <im-input for="Input.Share" label="Freigabe" hint="Der Name des freigegebenen Ordners, zum Beispiel Sicherungen" show-if="Input.Kind" show-value="Smb" />
-            <im-input for="Input.Path" label="Ordner" full="true" hint="@("Bei einem NAS: ein Ordner in der Freigabe. Bei „Ordner“: ein Pfad relativ zum Daten-Volume (leer: backups) oder ein eingehängter Ordner wie /backups.")" />
-            <im-input for="Input.Domain" label="Domäne (optional)" autocomplete="off" show-if="Input.Kind" show-value="Smb" />
+            <im-radios for="Input.Kind" label="Art" items="Kinds" full="true" />
+            <im-input for="Input.Name" label="Name" required="true" placeholder="Büro-NAS" full="true" />
+            <im-input for="Input.Host" label="NAS" placeholder="nas.local" show-if="Input.Kind" show-value="Smb" required="true" />
+            <im-input for="Input.Share" label="Freigabe" placeholder="Sicherungen" show-if="Input.Kind" show-value="Smb" required="true" />
+            <im-input for="Input.ShareFolder" label="Ordner in der Freigabe" show-if="Input.Kind" show-value="Smb" full="true" />
             <im-input for="Input.UserName" label="Benutzername" autocomplete="off" show-if="Input.Kind" show-value="Smb" />
-            <im-input for="Input.Password" label="Passwort" type="password" autocomplete="new-password" show-if="Input.Kind" show-value="Smb" hint="@(Model.HasPassword ? "Leer lassen, um das gespeicherte Passwort zu behalten." : "Wird verschlüsselt gespeichert.")" />
+            <im-input for="Input.Password" label="Passwort" type="password" autocomplete="new-password" show-if="Input.Kind" show-value="Smb" hint="@(Model.HasPassword ? "Leer lassen, um es zu behalten." : null)" />
+            <im-input for="Input.Domain" label="Domäne (optional)" autocomplete="off" show-if="Input.Kind" show-value="Smb" />
+            <im-input for="Input.Folder" label="Ordner" placeholder="/backups" show-if="Input.Kind" show-value="Local" full="true" hint="Leer: im Datenordner, auf derselben Platte wie die Belege." />
         </div>
     </im-card>
 
-    @if (Model.Target is not null)
+    @if (Model.Target is { } target)
     {
-        <im-buttons back-href="/Admin/Backup/Targets" delete-url="@Url.Page("/Admin/Backup/Targets/Edit", "Delete", new { id = Model.Id })" delete-confirm="Dieses Ziel löschen? Die Sicherungen dort bleiben liegen.">
+        <im-buttons back-href="/Admin/Backup/Targets" delete-url="@Url.Page("/Admin/Backup/Targets/Edit", "Delete", new { id = Model.Id })" delete-confirm="@($"Das Ziel „{target.Name}“ löschen? Die Sicherungen dort bleiben.")">
             <button type="submit" formnovalidate asp-page-handler="Test" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>Prüfen</span></button>
         </im-buttons>
     }
@@ -42,3 +36,7 @@
         </im-buttons>
     }
 </form>
+
+@functions {
+    private static readonly List<SelectListItem> Kinds = [new("NAS", nameof(BackupTargetKind.Smb)), new("Ordner auf dem Server", nameof(BackupTargetKind.Local))];
+}

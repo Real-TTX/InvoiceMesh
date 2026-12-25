@@ -1,14 +1,12 @@
-using MatUi.Razor;
-using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
-using InvoiceMesh.Services;
+using InvoiceMesh.Services.Backup;
 using InvoiceMesh.UiKit;
-using Microsoft.EntityFrameworkCore;
+using MatUi.Razor;
 
 namespace InvoiceMesh.Pages.Admin.Backup.Targets;
 
-/// <summary>The places backups are written to: a folder in the volume or on the machine, or a share of a NAS.</summary>
-public sealed class IndexModel(ImDbContext db) : PageModelBase
+/// <summary>The places backups are written to: a share of a NAS, or a folder.</summary>
+public sealed class IndexModel(BackupCatalog catalog) : BackupPage
 {
     public ToolbarModel Toolbar { get; private set; } = null!;
 
@@ -16,27 +14,17 @@ public sealed class IndexModel(ImDbContext db) : PageModelBase
 
     public TableModel Table { get; private set; } = null!;
 
-    public static string Where(BackupTarget t) => t.Kind == BackupTargetKind.Local
-        ? (string.IsNullOrWhiteSpace(t.Path) ? "Volume: backups" : t.Path)
-        : $"\\\\{t.Host}\\{t.Share}\\{t.Path}".TrimEnd('\\');
-
     public async Task OnGetAsync()
     {
-        Head("Sicherungsziele", "Wohin die Sicherungen geschrieben werden.", ("Einstellungen", null), ("Sicherung", "/Admin/Backup"), ("Ziele", null));
-        ViewData["ActiveHref"] = "/Admin/Backup/Targets";
-
+        BackupHead("Ziele", ("Ziele", "/Admin/Backup/Targets"));
         var spec = new ListSpec<BackupTarget>
         {
             Id = "targets",
             Action = "/Admin/Backup/Targets",
             Label = "Ziele",
             Noun = "Ziele",
-            SearchPlaceholder = "Name oder Ort ...",
-            Search = (q, text) =>
-            {
-                var like = Like.Contains(text);
-                return q.Where(t => EF.Functions.ILike(t.Name, like) || EF.Functions.ILike(t.Path, like) || EF.Functions.ILike(t.Host ?? "", like));
-            },
+            SearchPlaceholder = "Name oder Ort",
+            Search = BackupCatalog.SearchTargets,
             Sorts = new Dictionary<string, (string, Func<IQueryable<BackupTarget>, bool, IOrderedQueryable<BackupTarget>>)>
             {
                 ["name"] = ("Name", (q, d) => d ? q.OrderByDescending(t => t.Name) : q.OrderBy(t => t.Name)),
@@ -44,15 +32,17 @@ public sealed class IndexModel(ImDbContext db) : PageModelBase
             DefaultSort = "name",
         };
 
-        var result = await ListBuilder.RunAsync(db.BackupTarget.AsNoTracking(), Request, spec, HttpContext.RequestAborted);
+        var result = await ListBuilder.RunAsync(catalog.Targets(), Request, spec, HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
         Table = TableModel.Of("target-table", "Sicherungsziele", result.Items,
         [
-            (new TableColumn("Name"), t => Ui.NameWithSub(t.Name, $"/Admin/Backup/Targets/Edit?id={t.Id}", t.Kind == BackupTargetKind.Local ? "Ordner" : "NAS (SMB)")),
-            (new TableColumn("Ort", Mono: true, HideOnPhone: true), t => Ui.Text(Where(t))),
-        ],
-        t => [new RowAction("edit", "Bearbeiten", $"/Admin/Backup/Targets/Edit?id={t.Id}")]);
-        Table = Table with { EmptyTitle = Toolbar.Total == 0 ? "Noch kein Ziel" : "Nichts gefunden", EmptyText = Toolbar.Total == 0 ? "Lege einen Ordner oder ein NAS an, auf dem Sicherungen liegen sollen." : "Ändere die Suche.", EmptyIcon = "hard-drive" };
+            (new TableColumn("Name", Primary: true), t => Ui.NameWithSub(t.Name, $"/Admin/Backup/Targets/Edit?id={t.Id}", BackupCatalog.PlaceOf(t))),
+            (new TableColumn("Art"), t => Ui.Text(t.Kind == BackupTargetKind.Local ? "Ordner" : "NAS")),
+        ]);
+        if (Toolbar.Total == 0)
+        {
+            Table = Table with { EmptyTitle = "Noch kein Ziel", EmptyText = "Lege dein NAS oder einen Ordner an.", EmptyIcon = "hard-drive" };
+        }
     }
 }

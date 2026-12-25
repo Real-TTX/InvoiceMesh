@@ -1,13 +1,14 @@
-# InvoiceMesh - the published image and a PostgreSQL. Copy this file, then:
+# InvoiceMesh - the published image and a PostgreSQL. Copy this file and .env.example (as .env), then:
 #
-#   echo "INVOICEMESH_DB_PASSWORD=$(openssl rand -hex 24)" > .env    # once, before the first start
+#   echo "INVOICEMESH_DB_PASSWORD=$(openssl rand -hex 24)" >> .env    # once, before the first start
 #   docker compose up -d
 #
-# Web: http://localhost:2308 - the first visit creates the administrator (there is no default password).
+# Web: http://localhost:2308 - whoever opens it first becomes the administrator (see INVOICEMESH_SETUP_CODE in .env.example).
 # Update: docker compose pull && docker compose up -d (the database migrates itself on start).
 #
 # The database password from ".env" is used by both services. PostgreSQL keeps it in its volume after the first start,
 # so changing it later means changing it in the database as well (ALTER USER postgres PASSWORD '...').
+# An installation from before it was required ran with the password "invoicemesh": write that into .env, or change it in the database.
 name: invoicemesh
 
 services:
@@ -15,21 +16,31 @@ services:
     image: ghcr.io/real-ttx/invoicemesh:latest   # :nightly = the newest state of the branch dev
     container_name: invoicemesh
     restart: unless-stopped
+    mem_limit: 1g   # reading a large scan takes some hundred MB for a moment
     depends_on:
       db:
         condition: service_healthy
     ports:
-      - "2308:2308"   # plain HTTP: for anything beyond the local network put a reverse proxy with TLS in front
+      # Plain HTTP. Behind a reverse proxy on this host write "127.0.0.1:2308:2308"; when the proxy is in the same Docker network, remove the port:
+      # nobody should reach InvoiceMesh past the proxy.
+      - "2308:2308"
     environment:
       TZ: Europe/Berlin
-      INVOICEMESH__Database__Password: ${INVOICEMESH_DB_PASSWORD:-invoicemesh}
-      # Behind a reverse proxy with HTTPS - the share links carry this address, and the cookie is only sent over HTTPS:
-      # INVOICEMESH__Server__PublicUrl: https://invoices.example.com
-      # INVOICEMESH__Server__ForceSecureCookie: "true"
+      INVOICEMESH__Database__Password: ${INVOICEMESH_DB_PASSWORD:?Set INVOICEMESH_DB_PASSWORD in .env}
+      # All of these are optional and come from .env; what they do is written in .env.example.
+      INVOICEMESH_SETUP_CODE: ${INVOICEMESH_SETUP_CODE:-}
+      INVOICEMESH__Server__TrustedProxies: ${INVOICEMESH_TRUSTED_PROXIES:-}
+      MAT_PUBLIC_URL: ${MAT_PUBLIC_URL:-}
+      MAT_API_KEY: ${MAT_API_KEY:-}
+      MAT_FRAME_ANCESTORS: ${MAT_FRAME_ANCESTORS:-}
+      MATIDENTITY_AUTHORITY: ${MATIDENTITY_AUTHORITY:-}
+      MATIDENTITY_CLIENT_ID: ${MATIDENTITY_CLIENT_ID:-invoicemesh}
+      MATIDENTITY_CLIENT_SECRET: ${MATIDENTITY_CLIENT_SECRET:-}
+      MATIDENTITY_INTERNAL_URL: ${MATIDENTITY_INTERNAL_URL:-}
     volumes:
       - invoicemesh-data:/data
-      # Backups to a NAS: either over SMB from the app (Einstellungen > Backup > Ziele, nothing to mount),
-      # or a folder of the NAS mounted here and entered as "/backups" in a target of the kind "Ordner im Container oder Volume".
+      # Backups to a NAS: either over SMB from the app (Einstellungen > Sicherung > Ziele, nothing to mount),
+      # or a folder of the NAS mounted here and entered as "/backups" in a target of the kind "Ordner auf dem Server".
       # The app runs as UID 1654, so that folder must be writable for it.
       # - /volume1/backups/invoicemesh:/backups
       # A folder a scanner writes to, taken in by itself (Einstellungen > Eingänge, kind "Ordner", path /eingang); writable for UID 1654 as well:
@@ -39,8 +50,9 @@ services:
     image: postgres:17
     container_name: invoicemesh-db
     restart: unless-stopped
+    mem_limit: 512m
     environment:
-      POSTGRES_PASSWORD: ${INVOICEMESH_DB_PASSWORD:-invoicemesh}
+      POSTGRES_PASSWORD: ${INVOICEMESH_DB_PASSWORD:?Set INVOICEMESH_DB_PASSWORD in .env}
       POSTGRES_DB: invoicemesh
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d invoicemesh"]

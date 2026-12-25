@@ -6,7 +6,6 @@ using MatPlatform;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 
 namespace InvoiceMesh.Pages.Account;
 
@@ -16,7 +15,6 @@ namespace InvoiceMesh.Pages.Account;
 /// <c>?local=1&amp;link=1</c>: the person signed in at MatIdentity has the address of an account that is not linked yet; the password of that account links it.
 /// </summary>
 [AllowAnonymous]
-[EnableRateLimiting("signin")]
 public sealed class LoginModel(SignInService signIn, PasswordSignIn finish, TwoFactorTicket ticket, SetupState setup, MatPlatformSettings platform, ActivityLogger log, ILogger<LoginModel> logger)
     : PageModelBase
 {
@@ -94,7 +92,7 @@ public sealed class LoginModel(SignInService signIn, PasswordSignIn finish, TwoF
             return Page();
         }
 
-        var result = await signIn.CheckPasswordAsync(Input.Email, Input.Password, HttpContext.RequestAborted);
+        var result = await signIn.CheckPasswordAsync(Input.Email, Input.Password, HttpContext.Connection.RemoteIpAddress, HttpContext.RequestAborted);
         switch (result.Outcome)
         {
             case SignInOutcome.SecondFactor:
@@ -107,11 +105,11 @@ public sealed class LoginModel(SignInService signIn, PasswordSignIn finish, TwoF
                     Flash("Dein Konto ist jetzt mit MatIdentity verbunden.");
                 }
 
-                await log.LogAsync("Anmeldung", "User", result.User!.Id, result.User.Email);
+                await log.LogAsync("Anmeldung", "User", result.User!.Id, result.User.Email, result.User);
                 return LocalRedirect(Landing());
 
             case SignInOutcome.LockedOut:
-                ModelState.AddModelError(string.Empty, "Zu viele Fehlversuche. Das Konto ist für einige Minuten gesperrt.");
+                ModelState.AddModelError(string.Empty, "Zu viele Fehlversuche. Versuche es in 15 Minuten wieder.");
                 return Page();
 
             case SignInOutcome.Inactive:

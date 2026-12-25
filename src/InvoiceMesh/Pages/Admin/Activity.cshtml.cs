@@ -1,14 +1,12 @@
-using MatUi.Razor;
-using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.UiKit;
-using Microsoft.EntityFrameworkCore;
+using MatUi.Razor;
 
 namespace InvoiceMesh.Pages.Admin;
 
-/// <summary>What was done here and by whom: sign-ins, changes of settings, invoices issued, exports. For the administrator, and for the question "who did that?".</summary>
-public sealed class ActivityModel(ImDbContext db, TimeProvider clock) : PageModelBase
+/// <summary>Who did what, and when: sign-ins, changed settings, documents, exports.</summary>
+public sealed class ActivityModel(ActivityService activity, TimeProvider clock) : PageModelBase
 {
     public ToolbarModel Toolbar { get; private set; } = null!;
 
@@ -18,38 +16,25 @@ public sealed class ActivityModel(ImDbContext db, TimeProvider clock) : PageMode
 
     public async Task OnGetAsync()
     {
-        Head("Aktivität", "Was in InvoiceMesh getan wurde.", ("Einstellungen", null), ("Aktivität", null));
+        Head("Aktivität", null, ("Einstellungen", null), ("Aktivität", null));
         var now = clock.GetUtcNow().UtcDateTime;
-
         var spec = new ListSpec<ActivityLog>
         {
             Id = "activity",
             Action = "/Admin/Activity",
             Label = "Aktivität",
             Noun = "Einträge",
-            SearchPlaceholder = "Aktion, Person oder Inhalt ...",
-            Search = (q, text) =>
-            {
-                var like = Like.Contains(text);
-                return q.Where(a => EF.Functions.ILike(a.Action, like) || EF.Functions.ILike(a.UserName ?? "", like) || EF.Functions.ILike(a.Summary ?? "", like) || EF.Functions.ILike(a.EntityType ?? "", like));
-            },
+            SearchPlaceholder = "Aktion, Person oder Inhalt",
+            Search = ActivityService.Search,
             Filters =
             [
-                new FilterSpec<ActivityLog>("zeit", "Zeitraum", [new("heute", "Heute"), new("woche", "Letzte 7 Tage"), new("monat", "Letzte 30 Tage")],
+                new FilterSpec<ActivityLog>("zeit", "Zeitraum", [new("heute", "Letzte 24 Stunden"), new("woche", "Letzte 7 Tage"), new("monat", "Letzte 30 Tage")],
                     (q, v) =>
                     {
-                        var from = v switch { "heute" => now.AddDays(-1), "woche" => now.AddDays(-7), _ => now.AddDays(-30) };
+                        var from = now.AddDays(v switch { "heute" => -1, "woche" => -7, _ => -30 });
                         return q.Where(a => a.OccurredDate >= from);
                     }),
-                new FilterSpec<ActivityLog>("art", "Bereich", [new("login", "Anmeldung"), new("user", "Benutzer"), new("work", "Belege, Schemas, Mappings, Exporte"), new("share", "Freigaben"), new("backup", "Sicherung")],
-                    (q, v) => v switch
-                    {
-                        "login" => q.Where(a => a.Action.StartsWith("Anmeldung") || a.Action.StartsWith("Abmeldung") || a.Action.Contains("Zwei-Faktor") || a.Action.Contains("Passwort")),
-                        "user" => q.Where(a => a.EntityType == "User"),
-                        "work" => q.Where(a => a.EntityType == "Invoice" || a.EntityType == "InvoiceDocument" || a.EntityType == "TargetSchema" || a.EntityType == "MappingSet" || a.EntityType == "ExportProfile"),
-                        "share" => q.Where(a => a.EntityType == "ShareLink" || a.Action.StartsWith("Freigabe")),
-                        _ => q.Where(a => a.EntityType != null && a.EntityType.StartsWith("Backup")),
-                    }),
+                new FilterSpec<ActivityLog>("art", "Bereich", [.. ActivityService.Areas.Select(a => new FilterOption(a.Key, a.Label))], ActivityService.OfArea),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<ActivityLog>, bool, IOrderedQueryable<ActivityLog>>)>
             {
@@ -62,17 +47,15 @@ public sealed class ActivityModel(ImDbContext db, TimeProvider clock) : PageMode
             PageSize = 30,
         };
 
-        var result = await ListBuilder.RunAsync(db.ActivityLog.AsNoTracking(), Request, spec, HttpContext.RequestAborted);
+        var result = await ListBuilder.RunAsync(activity.Query(), Request, spec, HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
         Table = TableModel.Of("activity-table", "Aktivität", result.Items,
         [
-            (new TableColumn("Wann"), a => Ui.Text(Fmt.Moment(a.OccurredDate))),
-            (new TableColumn("Person"), a => Ui.Text(a.UserName ?? "System")),
-            (new TableColumn("Aktion"), a => Ui.NameWithSub(a.Action, null, a.Summary)),
+            (new TableColumn("Aktion", Primary: true), a => Ui.NameWithSub(a.Action, null, a.Summary)),
+            (new TableColumn("Person"), a => Ui.Text(a.UserName ?? "InvoiceMesh")),
+            (new TableColumn("Zeit"), a => Ui.Text(Fmt.Moment(a.OccurredDate))),
             (new TableColumn("Adresse", HideOnPhone: true, Mono: true), a => Ui.Text(a.IpAddress)),
-        ],
-        a => []);
-        Table = Table with { EmptyTitle = Toolbar.Total == 0 ? "Noch nichts protokolliert" : "Nichts gefunden", EmptyText = Toolbar.Total == 0 ? "Sobald etwas geschieht, erscheint es hier." : "Ändere die Suche oder den Filter.", EmptyIcon = "activity" };
+        ]) with { EmptyIcon = "activity" };
     }
 }

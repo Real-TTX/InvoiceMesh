@@ -198,6 +198,7 @@ jobs:
             echo "tags<<EOF"
             echo "$tags"
             echo "EOF"
+            echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
 
       - name: Build and push image
@@ -210,5 +211,10 @@ jobs:
             BuildNumber=${{ steps.ver.outputs.build }}
             BuildDate=${{ steps.ver.outputs.date }}
           tags: ${{ steps.tags.outputs.tags }}
+          # The title, the description and the address of the source are in the Dockerfile.
+          labels: |
+            org.opencontainers.image.version=${{ steps.appver.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ steps.tags.outputs.created }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

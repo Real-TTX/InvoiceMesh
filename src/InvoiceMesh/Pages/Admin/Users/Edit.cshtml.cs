@@ -1,17 +1,15 @@
 using System.ComponentModel.DataAnnotations;
-using InvoiceMesh.Data;
+using System.Security.Claims;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Auth;
 using InvoiceMesh.UiKit;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Admin.Users;
 
-/// <summary>One account: name, address, job, department, role, whether it may sign in, a new password, the second factor and the sessions.</summary>
-public sealed class EditModel(ImDbContext db, UserService users, SignInService signIn, TwoFactorService twoFactor, SessionCache cache, ICurrentUser current, ActivityLogger log, TimeProvider clock) : PageModelBase
+/// <summary>One account: who it is, what it may do, and its sign-in (a link for a new password, the second factor, the lock, the devices).</summary>
+public sealed class EditModel(UserService users, SignInService signIn, TwoFactorService twoFactor, PublicUrl publicUrl, ICurrentUser current, ActivityLogger log) : PageModelBase
 {
     public sealed class InputModel
     {
@@ -21,7 +19,7 @@ public sealed class EditModel(ImDbContext db, UserService users, SignInService s
 
         [Required(ErrorMessage = "Bitte gib die E-Mail-Adresse ein.")]
         [EmailAddress(ErrorMessage = "Das ist keine gültige E-Mail-Adresse.")]
-        [Display(Name = "E-Mail-Adresse")]
+        [Display(Name = "E-Mail")]
         public string Email { get; set; } = "";
 
         [Display(Name = "Telefon")]
@@ -48,10 +46,10 @@ public sealed class EditModel(ImDbContext db, UserService users, SignInService s
 
     public bool HasTotp => Account?.Totp is { IsConfirmed: true };
 
-    public bool IsLocked => Account is { } a && a.LockoutEndDate > clock.GetUtcNow().UtcDateTime;
+    public UserSignInState Access { get; private set; } = new(0, 0, null);
 
-    public int Sessions { get; private set; }
-
+    /// <summary>The one-time link that was just made: shown once, to be handed on.</summary>
+    public string? ResetLink { get; private set; }
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -60,11 +58,7 @@ public sealed class EditModel(ImDbContext db, UserService users, SignInService s
             return NotFound();
         }
 
-        if (Account is { } a)
-        {
-            Input = new InputModel { DisplayName = a.DisplayName, Email = a.Email, Phone = a.Phone, Role = a.Role, IsActive = a.IsActive };
-        }
-
+        Fill();
         return Page();
     }
 
@@ -75,165 +69,124 @@ public sealed class EditModel(ImDbContext db, UserService users, SignInService s
             return NotFound();
         }
 
-        var email = SignInService.NormalizeEmail(Input.Email);
-        if (ModelState.IsValid && await users.EmailTakenAsync(email, Id))
+        if (ModelState.IsValid)
         {
-            ModelState.AddModelError("Input.Email", "Zu dieser E-Mail-Adresse gibt es schon ein Konto.");
+            var before = Account?.Role;
+            var saved = await users.SaveAsync(Id, new UserData(Input.DisplayName, Input.Email, Input.Phone, Input.Role, Input.IsActive, Input.Password), current.UserId, HttpContext.RequestAborted);
+            if (saved.User is { } user)
+            {
+                await log.LogAsync(Id is null ? "Benutzer angelegt" : "Benutzer geändert", nameof(User), user.Id, before == user.Role ? user.Email : $"{user.Email} ({Labels.Of(user.Role)})");
+                Flash(Id is null ? $"{user.DisplayName} ist angelegt." : $"{user.DisplayName} ist gespeichert.");
+                return RedirectToPage("/Admin/Users/Index");
+            }
+
+            foreach (var (field, message) in saved.Problems)
+            {
+                ModelState.AddModelError("Input." + field, message);
+            }
         }
 
-        if (!string.IsNullOrEmpty(Input.Password) && UserService.CheckPassword(Input.Password, email) is { } weak)
-        {
-            ModelState.AddModelError("Input.Password", weak);
-        }
-
-        if (Id is null && string.IsNullOrEmpty(Input.Password))
-        {
-            ModelState.AddModelError("Input.Password", "Bitte vergib ein Passwort. ");
-        }
-
-        if (Account is { Role: UserRole.Admin } && (Input.Role != UserRole.Admin || !Input.IsActive) && !await OtherAdminExistsAsync())
-        {
-            ModelState.AddModelError("Input.Role", "Das ist der einzige aktive Administrator. Es muss immer einen geben.");
-        }
-
-        if (IsMe && (!Input.IsActive || Input.Role != UserRole.Admin))
-        {
-            ModelState.AddModelError("Input.Role", "Du kannst dir nicht selbst die Rechte nehmen oder dich sperren.");
-        }
-
-        if (!ModelState.IsValid)
-        {
-            return Page();
-        }
-
-        if (Account is null)
-        {
-            var created = await users.CreateAsync(email, Input.DisplayName.Trim(), Input.Role, Input.Password!);
-            created.Phone = string.IsNullOrWhiteSpace(Input.Phone) ? null : Input.Phone.Trim();
-            created.IsActive = Input.IsActive;
-            await db.SaveChangesAsync();
-            await log.LogAsync("Benutzer angelegt", "User", created.Id, $"{created.Email} ({Labels.Of(created.Role)})");
-            Flash("Der Benutzer ist angelegt.");
-            return RedirectToPage("/Admin/Users/Edit", new { id = created.Id });
-        }
-
-        var user = await db.User.FirstAsync(u => u.Id == Account.Id);
-        var roleChanged = user.Role != Input.Role;
-        user.DisplayName = Input.DisplayName.Trim();
-        user.Email = email;
-        user.Phone = string.IsNullOrWhiteSpace(Input.Phone) ? null : Input.Phone.Trim();
-        user.Role = Input.Role;
-        await db.SaveChangesAsync();
-        if (user.IsActive != Input.IsActive)
-        {
-            await users.SetActiveAsync(user, Input.IsActive);
-        }
-
-        if (!string.IsNullOrEmpty(Input.Password))
-        {
-            await users.ChangePasswordAsync(user, Input.Password);
-        }
-
-        cache.InvalidateUser(user.Id);
-        await log.LogAsync("Benutzer geändert", "User", user.Id, roleChanged ? $"{user.Email}, neue Rolle: {Labels.Of(user.Role)}" : user.Email);
-        Flash("Der Benutzer ist gespeichert.");
-        return RedirectToPage("/Admin/Users/Edit", new { id = user.Id });
+        return Page();
     }
 
-    public async Task<IActionResult> OnPostResetTotpAsync()
+    public async Task<IActionResult> OnPostLinkAsync()
     {
-        var user = await db.User.Include(u => u.Totp).FirstOrDefaultAsync(u => u.Id == Id);
-        if (user is null)
+        if (!await LoadAsync() || Account is null)
         {
             return NotFound();
         }
 
-        await twoFactor.DisableAsync(user);
-        await log.LogAsync("Zwei-Faktor-Anmeldung zurückgesetzt", "User", user.Id, user.Email);
-        Flash("Die Zwei-Faktor-Anmeldung ist abgeschaltet. Die Person kann sie neu einrichten.");
+        ResetLink = publicUrl.Absolute("/Account/Reset?token=" + await users.CreateResetTokenAsync(Account, HttpContext.RequestAborted));
+        await log.LogAsync("Einmal-Link für ein neues Passwort erstellt", nameof(User), Account.Id, Account.Email);
+        ModelState.Clear();
+        Fill();
+        return Page();
+    }
+
+    public async Task<IActionResult> OnPostResetTotpAsync()
+    {
+        if (!await LoadAsync() || Account is null)
+        {
+            return NotFound();
+        }
+
+        await twoFactor.DisableAsync(Account, HttpContext.RequestAborted);
+        await log.LogAsync("Zweiter Faktor entfernt", nameof(User), Account.Id, Account.Email);
+        Flash("Der zweite Faktor ist entfernt.");
         return RedirectToPage(new { id = Id });
     }
 
     public async Task<IActionResult> OnPostEndSessionsAsync()
     {
-        if (Id is not { } id)
+        if (!await LoadAsync() || Account is null)
         {
             return NotFound();
         }
 
-        // An administrator who ends their own sessions would lock themselves out in the middle of the click; keep the one in use.
-        var keep = id == current.UserId ? Guid.TryParse(User.FindFirst(AppClaims.Session)?.Value, out var token) ? token : (Guid?)null : null;
-        await signIn.EndAllSessionsAsync(id, keep);
-        await log.LogAsync("Sitzungen beendet", "User", id);
-        Flash("Alle Sitzungen sind beendet. Die Person muss sich neu anmelden.");
-        return RedirectToPage(new { id });
+        // An administrator who signs out all of their own devices keeps the one in use.
+        Guid? keep = IsMe && Guid.TryParse(User.FindFirstValue(AppClaims.Session), out var token) ? token : null;
+        await signIn.EndAllSessionsAsync(Account.Id, keep, HttpContext.RequestAborted);
+        await log.LogAsync("Geräte abgemeldet", nameof(User), Account.Id, Account.Email);
+        Flash("Alle Geräte sind abgemeldet.");
+        return RedirectToPage(new { id = Id });
     }
 
     public async Task<IActionResult> OnPostUnlockAsync()
     {
-        var user = await db.User.FirstOrDefaultAsync(u => u.Id == Id);
-        if (user is null)
+        if (!await LoadAsync() || Account is null)
         {
             return NotFound();
         }
 
-        user.FailedLogins = 0;
-        user.LockoutEndDate = null;
-        await db.SaveChangesAsync();
-        cache.InvalidateUser(user.Id);
-        Flash("Die Sperre nach falschen Anmeldungen ist aufgehoben.");
+        await users.UnlockAsync(Account, HttpContext.RequestAborted);
+        await log.LogAsync("Sperre aufgehoben", nameof(User), Account.Id, Account.Email);
+        Flash("Die Sperre ist aufgehoben.");
         return RedirectToPage(new { id = Id });
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        var user = await db.User.FirstOrDefaultAsync(u => u.Id == Id);
-        if (user is null)
+        if (!await LoadAsync() || Account is null)
         {
             return RedirectToPage("/Admin/Users/Index");
         }
 
-        if (user.Id == current.UserId)
+        if (await users.DeleteAsync(Account, current.UserId, HttpContext.RequestAborted) is { } problem)
         {
-            FlashError("Du kannst dich nicht selbst löschen.");
+            FlashError(problem);
             return RedirectToPage(new { id = Id });
         }
 
-        if (user.Role == UserRole.Admin && user.IsActive && !await db.User.AnyAsync(u => u.Id != user.Id && u.Role == UserRole.Admin && u.IsActive))
-        {
-            FlashError("Das ist der einzige aktive Administrator.");
-            return RedirectToPage(new { id = Id });
-        }
-
-        await signIn.EndAllSessionsAsync(user.Id, null);
-        db.User.Remove(user);
-        await db.SaveChangesAsync();
-        cache.InvalidateUser(user.Id);
-        await log.LogAsync("Benutzer gelöscht", "User", user.Id, user.Email);
-        Flash("Der Benutzer ist gelöscht. Seine Einträge bleiben erhalten.");
+        await log.LogAsync("Benutzer gelöscht", nameof(User), Account.Id, Account.Email);
+        Flash($"{Account.DisplayName} ist gelöscht.");
         return RedirectToPage("/Admin/Users/Index");
     }
 
-    private Task<bool> OtherAdminExistsAsync() => db.User.AnyAsync(u => u.Id != Id && u.Role == UserRole.Admin && u.IsActive);
+    private void Fill()
+    {
+        if (Account is { } a)
+        {
+            Input = new InputModel { DisplayName = a.DisplayName, Email = a.Email, Phone = a.Phone, Role = a.Role, IsActive = a.IsActive };
+        }
+    }
 
     private async Task<bool> LoadAsync()
     {
         if (Id is { } id)
         {
-            Account = await db.User.AsNoTracking().Include(u => u.Totp).FirstOrDefaultAsync(u => u.Id == id);
+            Account = await users.GetAsync(id, HttpContext.RequestAborted);
             if (Account is null)
             {
                 return false;
             }
 
-            var now = clock.GetUtcNow().UtcDateTime;
-            Sessions = await db.UserSession.CountAsync(s => s.UserId == id && s.RevokedDate == null && s.ExpiresDate > now);
+            Access = await users.SignInStateAsync(Account, HttpContext.RequestAborted);
         }
 
-        var title = Id is null ? "Neuer Benutzer" : Account!.DisplayName;
+        var title = Account?.DisplayName ?? "Neuer Benutzer";
         Head(title, null, ("Einstellungen", null), ("Benutzer", "/Admin/Users"), (title, null));
-        ViewData["Width"] = "narrow";
         ViewData["ActiveHref"] = "/Admin/Users";
+        ViewData["Width"] = "narrow";
         return true;
     }
 }

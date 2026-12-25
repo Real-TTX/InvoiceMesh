@@ -63,11 +63,15 @@ public sealed class LocalBackupStore(string folder) : IBackupStore
             await File.WriteAllTextAsync(probe, "probe", ct);
             File.Delete(probe);
             var free = new DriveInfo(Path.GetFullPath(folder)).AvailableFreeSpace;
-            return (true, $"Der Ordner „{folder}“ ist da und beschreibbar. Frei: {Fmt.FileSize(free)}.");
+            return (true, $"Der Ordner funktioniert. {Fmt.FileSize(free)} sind frei.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (UnauthorizedAccessException)
         {
-            return (false, $"Der Ordner „{folder}“ kann nicht benutzt werden: {ex.Message}");
+            return (false, $"InvoiceMesh darf in „{folder}“ nicht schreiben. Gib dem Ordner Schreibrechte.");
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException)
+        {
+            return (false, $"Der Ordner „{folder}“ ist nicht benutzbar: {ex.Message}");
         }
     }
 
@@ -96,7 +100,7 @@ public sealed class SmbBackupStore(SmbShare share) : IBackupStore
     public async Task<(bool Ok, string Message)> CheckAsync(CancellationToken ct = default)
     {
         var check = await share.CheckAsync(ct);
-        return (check.Ok, check.Ok && check.FreeBytes is { } free ? $"{check.Message} Frei: {Fmt.FileSize(free)}." : check.Message);
+        return (check.Ok, check.Ok && check.FreeBytes is { } free ? $"{check.Message} {Fmt.FileSize(free)} sind frei." : check.Message);
     }
 
     private static string Checked(string name)

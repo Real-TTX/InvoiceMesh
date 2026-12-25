@@ -65,6 +65,11 @@ public sealed class InvoiceService(
         var kind = InvoiceReader.Sniff(bytes, out var mediaType, out _);
         var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         var duplicate = await db.Invoice.AsNoTracking().FirstOrDefaultAsync(i => i.Sha256 == sha, ct);
+        if (duplicate is not null && !config.Current.Processing.WarnDuplicates)
+        {
+            throw new InvoiceException($"„{fileName}“ gibt es schon als Beleg #{duplicate.Id}.");
+        }
+
         var safeName = FileStoreService.SafeFileName(fileName);
         var original = await files.SaveAsync(bytes, safeName, mediaType, ct);
         var doc = new InvoiceDocument

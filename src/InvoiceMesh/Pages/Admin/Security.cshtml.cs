@@ -5,55 +5,49 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages.Admin;
 
-/// <summary>Sign-in rules, how long share links live, and the address the installation is reached at (for the links that are handed on).</summary>
+/// <summary>How people sign in, and the links that are handed on: how long they live and which address they carry.</summary>
 public sealed class SecurityModel(ConfigStore config, InstanceSettings instance, ActivityLogger log, PublicUrl urls) : PageModelBase
 {
     public sealed class InputModel
     {
-        [Range(1, 365, ErrorMessage = "Eine Sitzung dauert zwischen 1 und 365 Tagen.")]
-        [Display(Name = "Sitzung bleibt gültig für Tage")]
+        [Range(1, 365, ErrorMessage = "Bitte gib 1 bis 365 Tage ein.")]
         public int SessionDays { get; set; } = 14;
 
         public bool RequireTotpForAdmins { get; set; }
 
-        [Range(1, 365, ErrorMessage = "Ein Link gilt zwischen 1 und 365 Tagen.")]
-        [Display(Name = "Freigabe-Link gilt für Tage")]
+        [Range(1, 365, ErrorMessage = "Bitte gib 1 bis 365 Tage ein.")]
         public int ShareLinkDays { get; set; } = 14;
 
-        [Display(Name = "Öffentliche Adresse")]
         public string? PublicUrl { get; set; }
-
-        public bool ForceSecureCookie { get; set; }
     }
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    /// <summary>The address that is used now, so that the field can say what happens when it is empty.</summary>
-    public string CurrentBase => urls.Absolute("/");
+    /// <summary>The address that is used while the field is empty.</summary>
+    public string CurrentBase => urls.Absolute("/").TrimEnd('/');
 
-    public bool UrlFromEnvironment => instance.PublicUrlFixed;
-
-    public bool SecureCookieFromEnvironment => ConfigStore.FromEnvironment(nameof(ServerConfig.ForceSecureCookie));
+    /// <summary>The variable that sets the address, or null when it can be changed here.</summary>
+    public string? AddressVariable => instance.PublicUrlVariable;
 
     public void OnGet()
     {
         Prepare();
         var s = config.Current.Security;
-        Input = new InputModel
-        {
-            SessionDays = s.SessionDays, RequireTotpForAdmins = s.RequireTotpForAdmins,
-            ShareLinkDays = s.ShareLinkDays, PublicUrl = instance.PublicUrl, ForceSecureCookie = config.Current.Server.ForceSecureCookie,
-        };
+        Input = new InputModel { SessionDays = s.SessionDays, RequireTotpForAdmins = s.RequireTotpForAdmins, ShareLinkDays = s.ShareLinkDays, PublicUrl = instance.PublicUrl };
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
         Prepare();
-        var url = Input.PublicUrl?.Trim().TrimEnd('/');
-        if (!UrlFromEnvironment && !InstanceSettings.IsAddress(url))
+        if (AddressVariable is not null)
         {
-            ModelState.AddModelError("Input.PublicUrl", "Das ist keine Adresse. Sie beginnt mit https:// oder http://.");
+            // The field is shown and not sent: the address of the deployment stays.
+            Input.PublicUrl = instance.PublicUrl;
+        }
+        else if (!InstanceSettings.IsAddress(Input.PublicUrl))
+        {
+            ModelState.AddModelError("Input.PublicUrl", "Bitte gib die ganze Adresse ein, mit https:// am Anfang.");
         }
 
         if (!ModelState.IsValid)
@@ -63,21 +57,19 @@ public sealed class SecurityModel(ConfigStore config, InstanceSettings instance,
 
         config.Update(c =>
         {
-            var s = c.Security;
-            s.SessionDays = Input.SessionDays;
-            s.RequireTotpForAdmins = Input.RequireTotpForAdmins;
-            s.ShareLinkDays = Input.ShareLinkDays;
-            if (!UrlFromEnvironment) { c.Server.PublicUrl = url ?? ""; }
-            if (!SecureCookieFromEnvironment) { c.Server.ForceSecureCookie = Input.ForceSecureCookie; }
+            c.Security.SessionDays = Input.SessionDays;
+            c.Security.RequireTotpForAdmins = Input.RequireTotpForAdmins;
+            c.Security.ShareLinkDays = Input.ShareLinkDays;
         });
+        instance.SetPublicUrl(Input.PublicUrl);
         await log.LogAsync("Sicherheitseinstellungen geändert", "Security");
-        Flash("Die Einstellungen sind gespeichert. Die Dauer der Sitzung gilt für neue Anmeldungen.");
+        Flash("Gespeichert.");
         return RedirectToPage();
     }
 
     private void Prepare()
     {
-        Head("Sicherheit", "Anmeldung, Gültigkeit von Freigabe-Links und die Adresse dieser Installation.", ("Einstellungen", null), ("Sicherheit", null));
+        Head("Sicherheit", null, ("Einstellungen", null), ("Sicherheit", null));
         ViewData["Width"] = "narrow";
     }
 }

@@ -5,8 +5,11 @@ using Npgsql;
 
 namespace InvoiceMesh.Services.Backup;
 
-/// <summary>A table in a backup: its columns (the order of the data), how many rows, and where its data is in the archive.</summary>
-public sealed record TableInfo(string Name, string[] Columns, long Rows, string Entry);
+/// <summary>
+/// A table in a backup: its columns (the order of the data), how many rows, where its data is in the archive, and the checksum of that data (null in a backup made
+/// before 26 December 2026).
+/// </summary>
+public sealed record TableInfo(string Name, string[] Columns, long Rows, string Entry, string? Sha256 = null);
 
 /// <summary>
 /// The database as a set of files in a zip: for every table the raw binary COPY of Postgres (fast, exact, keeps every type), read in one
@@ -16,6 +19,12 @@ public sealed record TableInfo(string Name, string[] Columns, long Rows, string 
 public sealed class DatabaseArchive(ConfigStore config)
 {
     private const string History = "__EFMigrationsHistory";
+
+    /// <summary>How long a restore waits for others that are just using a table (a document that is being processed). After that it gives up; nothing has changed then.</summary>
+    public static TimeSpan LockWait { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>The error means that others were using the database, so that trying again helps: they held a table for too long, or both waited for each other.</summary>
+    public static bool IsBusy(Exception ex) => ex is PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.DeadlockDetected };
 
     public static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
@@ -36,17 +45,46 @@ public sealed class DatabaseArchive(ConfigStore config)
 
             var entryName = $"database/{name}.bin";
             var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
+            string sha256;
             await using (var target = entry.Open())
             await using (var copy = await conn.BeginRawBinaryCopyAsync($"COPY (SELECT {list} FROM {Quote(name)} ORDER BY {Quote("Id")}) TO STDOUT (FORMAT BINARY)", ct))
             {
-                await copy.CopyToAsync(target, ct);
+                (_, sha256) = await Checksum.CopyAsync(copy, target, ct);
             }
 
-            result.Add(new TableInfo(name, columns, rows, entryName));
+            result.Add(new TableInfo(name, columns, rows, entryName, sha256));
         }
 
         await tx.CommitAsync(ct);
         return result;
+    }
+
+    /// <summary>Reads the data of every table to its end: the name of the first one that is missing, cut off or changed, or null when all of it is whole.</summary>
+    public async Task<string?> FindDamageAsync(ZipArchive zip, IReadOnlyList<TableInfo> tables, CancellationToken ct)
+    {
+        foreach (var table in tables)
+        {
+            if (zip.GetEntry(table.Entry) is not { } entry)
+            {
+                return table.Name;
+            }
+
+            try
+            {
+                await using var source = entry.Open();
+                var (size, sha256) = await Checksum.CopyAsync(source, Stream.Null, ct);
+                if (size == 0 || (table.Sha256 is not null && !sha256.Equals(table.Sha256, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return table.Name;
+                }
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException)
+            {
+                return table.Name;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The newest migration the database has applied, for the check that a backup is not from a newer version than the application.</summary>
@@ -81,6 +119,7 @@ public sealed class DatabaseArchive(ConfigStore config)
         }
 
         var replica = await TryReplicaRoleAsync(conn, tx, ct);
+        await Exec(conn, tx, $"SET LOCAL lock_timeout = {(int)LockWait.TotalMilliseconds}", ct);
         await Exec(conn, tx, "TRUNCATE TABLE " + string.Join(", ", current.Keys.Select(Quote)) + " RESTART IDENTITY CASCADE", ct);
 
         var ordered = replica ? tables.ToList() : await InDependencyOrderAsync(conn, tx, tables, ct);

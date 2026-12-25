@@ -26,7 +26,8 @@ public sealed record ExternalSignInResult(User? User, long? LinkUserId, string? 
 /// How a person signed in by MatIdentity becomes an account of InvoiceMesh (MatDesign docs/PLATFORM.md, "Sign-in with MatIdentity"): found by
 /// <see cref="User.ExternalSubject"/>; else, when an account has the same address, that account is <b>not</b> entered: it is linked only after its own sign-in with
 /// its password (<see cref="LinkAsync"/>); else a new account is made. The claim <c>role</c> (<c>admin</c> or <c>user</c>) sets the role at every sign-in, except
-/// that the last active administrator is never demoted; without the claim InvoiceMesh keeps its own roles (the first account of all is the administrator).
+/// that the last active administrator is never demoted; without the claim InvoiceMesh keeps its own roles. The first person of a new installation is the
+/// administrator; with a setup code (<see cref="SetupService.NeedsCode"/>) only when MatIdentity says so, else the setup page still asks for the code.
 /// </summary>
 public sealed class ExternalSignInService(ImDbContext db, SessionCache cache, SetupState setup, ILogger<ExternalSignInService> logger)
 {
@@ -94,24 +95,25 @@ public sealed class ExternalSignInService(ImDbContext db, SessionCache cache, Se
     private async Task<User> CreateAsync(string subject, string email, ExternalIdentity identity, CancellationToken ct)
     {
         var name = new[] { identity.Name, identity.PreferredUserName, email.Split('@')[0] }.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim() ?? "MatIdentity";
+        await using var tx = await SetupService.LockAsync(db, ct);
         var user = new User
         {
             Email = email.Length > 0 ? email : PlaceholderEmail(subject),
             DisplayName = name.Length > 120 ? name[..120] : name,
             // No password: this person signs in through MatIdentity.
             PasswordHash = null,
-            Role = await db.User.AnyAsync(u => u.Role == UserRole.Admin, ct) ? UserRole.User : UserRole.Admin,
+            Role = SetupService.NeedsCode || await db.User.AnyAsync(u => u.Role == UserRole.Admin, ct) ? UserRole.User : UserRole.Admin,
             ExternalSubject = subject,
         };
-        var wasFirst = user.Role == UserRole.Admin;
-        if (!wasFirst)
+        if (user.Role != UserRole.Admin)
         {
             await ApplyRoleAsync(user, identity.Role, ct);
         }
 
         db.User.Add(user);
         await db.SaveChangesAsync(ct);
-        if (wasFirst)
+        await tx.CommitAsync(ct);
+        if (user.Role == UserRole.Admin)
         {
             setup.MarkDone();
         }

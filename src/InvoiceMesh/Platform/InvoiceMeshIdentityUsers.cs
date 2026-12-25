@@ -29,7 +29,7 @@ public sealed class InvoiceMeshIdentityUsers(ExternalSignInService external, Sig
         }
 
         await signIn.StartSessionAsync(http, user, ct, person.IdToken, person.SessionId);
-        await log.LogAsync("Anmeldung über MatIdentity", nameof(User), user.Id, user.Email);
+        await log.LogAsync("Anmeldung über MatIdentity", nameof(User), user.Id, user.Email, user);
         return MatIdentitySignInResult.Success();
     }
 

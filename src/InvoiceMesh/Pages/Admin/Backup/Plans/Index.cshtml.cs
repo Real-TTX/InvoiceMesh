@@ -1,15 +1,13 @@
-using MatUi.Razor;
-using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Backup;
 using InvoiceMesh.UiKit;
-using Microsoft.EntityFrameworkCore;
+using MatUi.Razor;
 
 namespace InvoiceMesh.Pages.Admin.Backup.Plans;
 
-/// <summary>The backup plans: what is saved, where to, how often, how long the old ones are kept.</summary>
-public sealed class IndexModel(ImDbContext db) : PageModelBase
+/// <summary>The backup plans: what is saved, where to and when.</summary>
+public sealed class IndexModel(BackupCatalog catalog) : BackupPage
 {
     public ToolbarModel Toolbar { get; private set; } = null!;
 
@@ -17,26 +15,18 @@ public sealed class IndexModel(ImDbContext db) : PageModelBase
 
     public TableModel Table { get; private set; } = null!;
 
-    public static string Of(BackupScope s) => s == BackupScope.SystemOnly ? "Nur das System" : "System und Dateien";
-
     public async Task OnGetAsync()
     {
-        Head("Sicherungspläne", "Was gesichert wird, wohin und wann.", ("Einstellungen", null), ("Sicherung", "/Admin/Backup"), ("Pläne", null));
-        ViewData["ActiveHref"] = "/Admin/Backup/Plans";
-
+        BackupHead("Pläne", ("Pläne", "/Admin/Backup/Plans"));
         var spec = new ListSpec<BackupPlan>
         {
             Id = "plans",
             Action = "/Admin/Backup/Plans",
             Label = "Pläne",
             Noun = "Pläne",
-            SearchPlaceholder = "Name ...",
-            Search = (q, text) => q.Where(p => EF.Functions.ILike(p.Name, Like.Contains(text))),
-            Filters =
-            [
-                new FilterSpec<BackupPlan>("umfang", "Umfang", ListBuilder.EnumOptions<BackupScope>(Of), (q, v) => q.Where(p => p.Scope == Enum.Parse<BackupScope>(v))),
-                new FilterSpec<BackupPlan>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Ausgeschaltet")], (q, v) => v == "aus" ? q.Where(p => !p.IsEnabled) : q.Where(p => p.IsEnabled)),
-            ],
+            SearchPlaceholder = "Name",
+            Search = BackupCatalog.SearchPlans,
+            Filters = [new FilterSpec<BackupPlan>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Aus")], (q, v) => v == "aus" ? q.Where(p => !p.IsEnabled) : q.Where(p => p.IsEnabled))],
             Sorts = new Dictionary<string, (string, Func<IQueryable<BackupPlan>, bool, IOrderedQueryable<BackupPlan>>)>
             {
                 ["name"] = ("Name", (q, d) => d ? q.OrderByDescending(p => p.Name) : q.OrderBy(p => p.Name)),
@@ -45,19 +35,26 @@ public sealed class IndexModel(ImDbContext db) : PageModelBase
             DefaultSort = "name",
         };
 
-        var result = await ListBuilder.RunAsync(db.BackupPlan.AsNoTracking().Include(p => p.Target), Request, spec, HttpContext.RequestAborted);
+        var result = await ListBuilder.RunAsync(catalog.Plans(), Request, spec, HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
         Table = TableModel.Of("plan-table", "Sicherungspläne", result.Items,
         [
-            (new TableColumn("Name"), p => Ui.NameWithSub(p.Name, $"/Admin/Backup/Plans/Edit?id={p.Id}", Of(p.Scope) + (string.IsNullOrEmpty(p.PassphraseProtected) ? "" : " · verschlüsselt"))),
+            (new TableColumn("Name", Primary: true), p => Ui.NameWithSub(p.Name, $"/Admin/Backup/Plans/Edit?id={p.Id}", BackupSchedule.Describe(p))),
             (new TableColumn("Ziel", HideOnPhone: true), p => Ui.Text(p.Target?.Name)),
-            (new TableColumn("Zeitplan", HideOnPhone: true), p => Ui.Text(BackupSchedule.Describe(p))),
+            (new TableColumn("Inhalt", HideOnPhone: true), p => Ui.Text(BackupCatalog.Of(p.Scope))),
             (new TableColumn("Nächste", HideOnPhone: true), p => Ui.Text(p.IsEnabled ? Fmt.Moment(p.NextRunDate) : "")),
-            (new TableColumn("Zuletzt"), p => p.LastRunDate is null ? Ui.Text("noch nie") : p.LastStatus?.StartsWith("Fehl", StringComparison.Ordinal) == true ? Ui.Pill("fehlgeschlagen", "error") : Ui.Pill("ok", "ok")),
-            (new TableColumn("Status"), p => p.IsEnabled ? Ui.Pill("aktiv", "ok") : Ui.Pill("aus", "plain")),
-        ],
-        p => [new RowAction("edit", "Bearbeiten", $"/Admin/Backup/Plans/Edit?id={p.Id}")]);
-        Table = Table with { EmptyTitle = Toolbar.Total == 0 ? "Noch kein Plan" : "Nichts gefunden", EmptyText = Toolbar.Total == 0 ? "Lege fest, was wann gesichert wird." : "Ändere die Suche oder den Filter.", EmptyIcon = "calendar" };
+            (new TableColumn("Status"), Status),
+        ]);
+        if (Toolbar.Total == 0)
+        {
+            Table = Table with { EmptyTitle = "Noch kein Plan", EmptyText = "Ein Plan sichert deine Belege jede Nacht von selbst.", EmptyIcon = "calendar" };
+        }
     }
+
+    private static Microsoft.AspNetCore.Html.IHtmlContent Status(BackupPlan plan)
+        => !plan.IsEnabled ? Ui.Pill("Aus", "plain")
+            : plan.LastStatus?.StartsWith("Fehl", StringComparison.Ordinal) == true ? Ui.Pill("Fehlgeschlagen", "error", "alert")
+            : plan.LastStatus?.StartsWith("Mit Fehlern", StringComparison.Ordinal) == true ? Ui.Pill("Mit Fehlern", "warn", "alert")
+            : Ui.Pill("Aktiv", "ok");
 }

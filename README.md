@@ -40,7 +40,7 @@ That correction is stored next to the original, which is never touched.
 - **Scans, PNG, JPEG, TIFF** go through **OCR** (Tesseract: German, English, French, Spanish, Italian, Dutch).
 - **Multilingual text heuristics** find the number, dates, parties, VAT IDs, the IBAN (check digits verified),
   totals, taxes and line items. Every value carries its **source and confidence**.
-- **New formats without new code:** register your own specification identifiers under *Einstellungen › Formate*.
+- **New formats without new code:** register your own specification identifiers under *Formate*.
 
 **Getting invoices in and out**
 - **Upload** in the browser: many files at once, drag and drop, **ZIP files** unpacked.
@@ -197,6 +197,7 @@ services:
     image: ghcr.io/real-ttx/invoicemesh:latest
     container_name: invoicemesh
     restart: unless-stopped
+    mem_limit: 1g
     depends_on:
       db:
         condition: service_healthy
@@ -204,7 +205,10 @@ services:
       - "2308:2308"
     environment:
       TZ: Europe/Berlin
-      INVOICEMESH__Database__Password: ${INVOICEMESH_DB_PASSWORD:-invoicemesh}
+      INVOICEMESH__Database__Password: ${INVOICEMESH_DB_PASSWORD:?Set INVOICEMESH_DB_PASSWORD in .env}
+      INVOICEMESH_SETUP_CODE: ${INVOICEMESH_SETUP_CODE:-}
+      MAT_PUBLIC_URL: ${MAT_PUBLIC_URL:-}
+      # the file in the repository also passes on the optional variables for proxies and MatIdentity
     volumes:
       - invoicemesh-data:/data
 
@@ -212,8 +216,9 @@ services:
     image: postgres:17
     container_name: invoicemesh-db
     restart: unless-stopped
+    mem_limit: 512m
     environment:
-      POSTGRES_PASSWORD: ${INVOICEMESH_DB_PASSWORD:-invoicemesh}
+      POSTGRES_PASSWORD: ${INVOICEMESH_DB_PASSWORD:?Set INVOICEMESH_DB_PASSWORD in .env}
       POSTGRES_DB: invoicemesh
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d invoicemesh"]
@@ -233,14 +238,19 @@ echo "INVOICEMESH_DB_PASSWORD=$(openssl rand -hex 24)" > .env   # your own datab
 docker compose up -d
 ```
 
-1. Open **http://localhost:2308**. The first visit creates the **administrator**; there is no default password.
+1. Open **http://localhost:2308**. The first visitor becomes the **administrator**; there is no default password. If others can
+   reach the address before you, set `INVOICEMESH_SETUP_CODE` in `.env`: then the page asks for that code.
 2. To try it out, go to *Einstellungen › System › Beispieldaten anlegen*. This creates seven invoices and processes
    them like an upload:
    - an XRechnung, a Factur-X PDF and a Peppol credit note;
    - a text PDF and a scan;
    - a broken XRechnung and a file that is no invoice at all.
 
-**Health check:** `/health`, also called by the image's `HEALTHCHECK`.
+**Health check:** `/api/health` (database, storage, text recognition, last backup), also called by the image's `HEALTHCHECK`.
+`/health` is the short form.
+
+**Forgot the password?** `docker exec invoicemesh dotnet InvoiceMesh.dll --reset-password you@example.com` prints a link that
+works once.
 
 **Updating:** run `docker compose pull && docker compose up -d`. The database migrates itself on start.
 
@@ -249,22 +259,22 @@ docker compose up -d
 
 ### 2. With backups on your NAS
 
-Backups are set up in the app, under *Einstellungen › Backup*:
+Backups are set up in the app, under *Einstellungen › Sicherung*:
 
 - **Target (Ziel):** where backups go.
 - **Plan:**
   - hourly to monthly;
-  - *system only* or *system and files*;
+  - *everything* (the default) or *without the document files*;
   - optionally encrypted with a passphrase.
 - **Retention:** keep the last N, plus one per day, week and month for as long as you choose.
 
 You can reach the NAS in either of two ways.
 
-**a) Over SMB, nothing to mount.** Create a target of the kind *NAS (SMB-Freigabe)* with the host, share, folder and an account
+**a) Over SMB, nothing to mount.** Create a target of the kind *NAS* with the host, share, folder and an account
 of the NAS. *Prüfen* tests the connection before you save, and the password is stored encrypted. This works the same
 on every NAS that speaks SMB.
 
-**b) A mounted folder.** Hand a folder of the NAS to the container and create a target of the kind *Ordner im Container oder Volume* with the
+**b) A mounted folder.** Hand a folder of the NAS to the container and create a target of the kind *Ordner auf dem Server* with the
 path **inside the container**, so `/backups`:
 
 ```yaml
@@ -290,15 +300,16 @@ Worth knowing:
 
 - **The container runs as UID 1654, not as root.** The mounted folder must be writable for it, for example
   `chown 1654 /volume1/backups/invoicemesh`. Otherwise *Prüfen* on the target will say so.
-- **Originals can live on the NAS as well.** *Einstellungen › Speicher (NAS)* moves originals and generated files to
+- **Originals can live on the NAS as well.** *Einstellungen › Speicher* moves originals and generated files to
   an SMB share instead of the `/data` volume.
 - **A backup holds everything needed to start over:**
   - the database;
   - the settings, without the database password;
   - the keys, so stored passwords and sessions keep working;
-  - with *system and files*, the documents as well.
-- **Restoring** happens under *Einstellungen › Backup › Wiederherstellung*. It makes a safety copy of the current state
-  first.
+  - the documents, unless the plan leaves them out.
+- **A backup in which a document is missing says so** (*Mit Fehlern*), and does not push out older, whole ones.
+- **Restoring** happens under *Einstellungen › Sicherung › Wiederherstellen*. The backup is checked completely before anything
+  is replaced, and a safety copy of the current state is made first.
 
 ### 3. Invoices from a scanner, a mailbox or another system
 
@@ -339,14 +350,10 @@ The full API reference is in [docs/OPERATIONS.md](docs/OPERATIONS.md#api).
 ### 4. Behind a reverse proxy
 
 InvoiceMesh speaks plain HTTP on port 2308. Anything beyond your own network needs TLS in front. Tell InvoiceMesh
-its public address, because share links carry it, and only send the cookie over HTTPS:
+its public address in `.env`. Share links carry it, and with `https://` the cookies are only sent over HTTPS:
 
-```yaml
-    environment:
-      TZ: Europe/Berlin
-      INVOICEMESH__Database__Password: ${INVOICEMESH_DB_PASSWORD:-invoicemesh}
-      INVOICEMESH__Server__PublicUrl: https://invoices.example.com
-      INVOICEMESH__Server__ForceSecureCookie: "true"
+```bash
+MAT_PUBLIC_URL=https://invoices.example.com
 ```
 
 With Caddy, that is the whole configuration:
@@ -357,7 +364,8 @@ invoices.example.com {
 }
 ```
 
-If the proxy runs in the same Docker network, drop the `ports:` section so port 2308 is not open to the outside.
+Only the proxy should reach the port. If it runs in the same Docker network, drop the `ports:` section; if it runs on the
+same host, write `127.0.0.1:2308:2308`.
 
 ### 5. From source
 
@@ -372,10 +380,12 @@ Most settings live in the interface. These are set from outside:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `INVOICEMESH__Database__Password` | `invoicemesh` | Password of the database user. **Set your own.** |
+| `INVOICEMESH__Database__Password` | – | Password of the database user (`INVOICEMESH_DB_PASSWORD` in `.env`) |
 | `INVOICEMESH__Database__Host` / `__Port` / `__Database` / `__Username` | `db` / `5432` / `invoicemesh` / `postgres` | For a PostgreSQL somewhere else |
-| `INVOICEMESH__Server__PublicUrl` | – | The public address, used in share links |
-| `INVOICEMESH__Server__ForceSecureCookie` | `false` | Only send the sign-in cookie over HTTPS |
+| `INVOICEMESH_SETUP_CODE` | – | The setup page asks for this code |
+| `MAT_PUBLIC_URL` | – | The public address, used in share links; with `https://` cookies are only sent over HTTPS |
+| `INVOICEMESH__Server__TrustedProxies` | private networks | The reverse proxies whose forwarded headers count |
+| `MATIDENTITY_AUTHORITY` / `_CLIENT_ID` / `_CLIENT_SECRET` | – | Sign-in through MatIdentity |
 | `INVOICEMESH__Server__TimeZone` | `Europe/Berlin` | Time zone for dates and backup schedules |
 | `INVOICEMESH_PORT` | `2308` | Port inside the container |
 | `INVOICEMESH_DATA` | `/data` | Data directory |
@@ -392,17 +402,17 @@ The **settings menu** (*Einstellungen*, bottom left) holds the administration:
 |---|---|
 | **Benutzer** | Users and roles |
 | **Freigaben** | All share links, with the option to revoke them |
-| **Verarbeitung** | OCR languages, automatic XRechnung and PDF, which XRechnung syntax, the tolerance for totals, the maximum upload size, duplicate warnings |
-| **Formate** | Your own specification identifiers, for formats InvoiceMesh does not know yet |
+| **Verarbeitung** | OCR languages, automatic XRechnung and PDF, which XRechnung syntax, the tolerance for totals, the maximum upload size, whether a file is taken twice |
 | **Eingänge** | Folders, NAS shares and mailboxes invoices come from by themselves |
 | **Geplante Exporte** | Exports on a schedule, delivered into a folder, onto the NAS or to a webhook |
 | **API** | Keys for other systems, and how to call the API |
-| **Speicher (NAS)** | Where originals and generated files live |
-| **Backup** | Targets, plans, restoring |
-| **Sicherheit** | Session length, whether TOTP is mandatory for administrators, how long share links stay valid |
-| **Aktivität** and **System** | The activity log, the version, the database, sample data |
+| **Speicher** | Where originals and generated files live |
+| **Sicherung** | Targets, plans, restoring |
+| **Sicherheit** | Session length, whether TOTP is mandatory for administrators, how long share links stay valid and which address they carry |
+| **Verbindungen** | MatIdentity and other Mat apps |
+| **Aktivität** and **System** | The activity log; what works and what does not, the version, sample data |
 
-Every user can turn on **TOTP** under their account (*Sicherheit*). For production, enforce it for administrators.
+Every user can turn on **TOTP** under their account (*Zweiter Faktor*). For production, enforce it for administrators.
 
 The **data model** (*Zielschemas*, *Mappings*) comes with a default schema and a mapping for every EN 16931 format, so
 invoices are normalised from the first upload. Change them as drafts and activate them when the preview looks right.
@@ -418,6 +428,7 @@ Invoices already processed keep their versions until you normalise them again.
 ├─ backups/   local backup targets and the safety copies made before a restore
 ├─ eingang/   the default folder of a folder intake (taken files move to verarbeitet/, failed ones to fehler/)
 ├─ exporte/   the default folder of planned exports
+├─ cache/     drawn pages for the preview, made again when they are missing (not part of a backup)
 └─ tmp/       scratch space for backups
 ```
 
