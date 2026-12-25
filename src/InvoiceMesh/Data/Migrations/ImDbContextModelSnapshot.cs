@@ -336,7 +336,7 @@ namespace InvoiceMesh.Data.Migrations
                     b.ToTable("BackupTarget");
                 });
 
-            modelBuilder.Entity("InvoiceMesh.Data.Entities.ExportPlan", b =>
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.ExportDelivery", b =>
                 {
                     b.Property<long>("Id")
                         .ValueGeneratedOnAdd()
@@ -344,8 +344,50 @@ namespace InvoiceMesh.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
-                    b.Property<DateTime?>("CoveredUntil")
+                    b.Property<DateTime>("CreateDate")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CreateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DataHash")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("DeliveredDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("ExportPlanId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("InvoiceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("RevisionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("UpdateUserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("ExportPlanId", "InvoiceId")
+                        .IsUnique();
+
+                    b.ToTable("ExportDelivery");
+                });
+
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.ExportPlan", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("timestamp with time zone");
@@ -430,6 +472,9 @@ namespace InvoiceMesh.Data.Migrations
                     b.Property<string>("Share")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("SinceDate")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("SkipEmpty")
                         .HasColumnType("boolean");
 
@@ -455,6 +500,61 @@ namespace InvoiceMesh.Data.Migrations
                     b.ToTable("ExportPlan");
                 });
 
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.ExportPlanRun", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("ChangedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CreateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ExportPlanId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FileName")
+                        .HasColumnType("text");
+
+                    b.Property<int>("InvalidCount")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsManual")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Ok")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("StartedDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("UpdateUserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExportPlanId", "StartedDate");
+
+                    b.ToTable("ExportPlanRun");
+                });
+
             modelBuilder.Entity("InvoiceMesh.Data.Entities.ExportProfile", b =>
                 {
                     b.Property<long>("Id")
@@ -471,6 +571,9 @@ namespace InvoiceMesh.Data.Migrations
 
                     b.Property<string>("Description")
                         .HasColumnType("text");
+
+                    b.Property<DateTime?>("LastExportDate")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -548,6 +651,70 @@ namespace InvoiceMesh.Data.Migrations
                     b.HasIndex("InvoiceId", "Kind");
 
                     b.ToTable("GeneratedFile");
+                });
+
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.IntakeItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CreateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("DocumentCount")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("IntakeSourceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("InvoiceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ItemKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Message")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Origin")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("SeenDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("UpdateUserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("IntakeSourceId", "ItemKey");
+
+                    b.HasIndex("IntakeSourceId", "SeenDate");
+
+                    b.ToTable("IntakeItem");
                 });
 
             modelBuilder.Entity("InvoiceMesh.Data.Entities.IntakeSource", b =>
@@ -1658,6 +1825,25 @@ namespace InvoiceMesh.Data.Migrations
                     b.Navigation("Plan");
                 });
 
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.ExportDelivery", b =>
+                {
+                    b.HasOne("InvoiceMesh.Data.Entities.ExportPlan", "ExportPlan")
+                        .WithMany()
+                        .HasForeignKey("ExportPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("InvoiceMesh.Data.Entities.InvoiceDocument", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ExportPlan");
+
+                    b.Navigation("Invoice");
+                });
+
             modelBuilder.Entity("InvoiceMesh.Data.Entities.ExportPlan", b =>
                 {
                     b.HasOne("InvoiceMesh.Data.Entities.ExportProfile", "ExportProfile")
@@ -1667,6 +1853,17 @@ namespace InvoiceMesh.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("ExportProfile");
+                });
+
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.ExportPlanRun", b =>
+                {
+                    b.HasOne("InvoiceMesh.Data.Entities.ExportPlan", "ExportPlan")
+                        .WithMany()
+                        .HasForeignKey("ExportPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ExportPlan");
                 });
 
             modelBuilder.Entity("InvoiceMesh.Data.Entities.ExportProfile", b =>
@@ -1697,6 +1894,24 @@ namespace InvoiceMesh.Data.Migrations
                     b.Navigation("Invoice");
 
                     b.Navigation("StoredFile");
+                });
+
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.IntakeItem", b =>
+                {
+                    b.HasOne("InvoiceMesh.Data.Entities.IntakeSource", "IntakeSource")
+                        .WithMany()
+                        .HasForeignKey("IntakeSourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("InvoiceMesh.Data.Entities.InvoiceDocument", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("IntakeSource");
+
+                    b.Navigation("Invoice");
                 });
 
             modelBuilder.Entity("InvoiceMesh.Data.Entities.InvoiceCorrection", b =>
