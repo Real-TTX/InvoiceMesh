@@ -134,6 +134,42 @@ jobs:
         shell: bash
         run: echo "name=$(echo "${IMAGE_NAME}" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
+      # The finished image is started once and a browser goes through it: first start, sample documents (with text recognition), every page at the width of a
+      # computer, a phone and a tablet. Only an image that passes is published.
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          build-args: |
+            Channel=${{ steps.ver.outputs.channel }}
+            BuildNumber=${{ steps.ver.outputs.build }}
+            BuildDate=${{ steps.ver.outputs.date }}
+          tags: invoicemesh:e2e
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Browser flow
+        shell: bash
+        env:
+          BROWSER: chrome
+        run: |
+          docker run -d --name im-e2e --network host -e INVOICEMESH__Database__Host=localhost -e INVOICEMESH__Database__Port=5432 \
+            -e INVOICEMESH__Database__Database=invoicemesh_e2e -e INVOICEMESH__Database__Password=invoicemesh invoicemesh:e2e
+          for _ in $(seq 1 60); do curl -sf -m 3 http://localhost:2308/health > /dev/null && break; sleep 1; done
+          npm ci --prefix tests/e2e --no-audit --no-fund
+          node tests/e2e/flow.js http://localhost:2308 || { docker logs --tail 100 im-e2e; exit 1; }
+          MOBILE=1 node tests/e2e/flow.js http://localhost:2308 & phone=$!
+          TABLET=1 node tests/e2e/flow.js http://localhost:2308 & tablet=$!
+          code=0; wait $phone || code=1; wait $tablet || code=1
+          [ $code -eq 0 ] || docker logs --tail 100 im-e2e
+          docker rm -f im-e2e > /dev/null
+          exit $code
+
       - name: Log in to GHCR
         if: github.event_name == 'push'
         uses: docker/login-action@v3
