@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using InvoiceMesh.Core.Extraction;
 using InvoiceMesh.Core.Formats;
 using InvoiceMesh.Core.Validation;
@@ -61,6 +62,29 @@ public class OfficialRulesTests
             Assert.DoesNotMatch(@"\b(shall|must|should|MUST|SHALL)\b", f.Message);
             Assert.EndsWith(".", f.Message);
         });
+    }
+
+    /// <summary>Not only the rules our samples break: whoever breaks another one is told in German as well. Names of elements stand in quotes and stay what they are.</summary>
+    [Fact]
+    public void Every_rule_of_the_files_is_said_in_German()
+    {
+        var assembly = typeof(OfficialRules).Assembly;
+        var english = new List<string>();
+        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.EndsWith(".sch", StringComparison.Ordinal)))
+        {
+            using var stream = assembly.GetManifestResourceStream(name)!;
+            foreach (var rule in XDocument.Load(stream).Descendants().Where(e => e.Name.LocalName is "assert" or "report" && e.Attribute("id") is not null))
+            {
+                var id = (string)rule.Attribute("id")!;
+                var said = RuleTexts.Of(id, rule.Value.ReplaceLineEndings(" ")).Text;
+                if (Regex.IsMatch(Regex.Replace(said, "„[^“]*“", ""), @"\b(shall|must|should|the|is|are|allowed|not|with|only|may|and|or|of|a|be|to)\b", RegexOptions.IgnoreCase) || !said.EndsWith('.'))
+                {
+                    english.Add($"{id}: {said}");
+                }
+            }
+        }
+
+        Assert.True(english.Count == 0, string.Join(Environment.NewLine, english.Distinct()));
     }
 
     [Theory]

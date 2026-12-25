@@ -241,6 +241,19 @@ public static partial class RuleTexts
         CII-SR-009 CII-SR-010|BT-24|Die Spezifikationskennung (BT-24) fehlt oder steht mehrfach in der Rechnung.
         CII-SR-014||Der Typ fehlt oder steht mehrfach.
         CII-SR-046||Zu einer Kennung fehlt ihre Art.
+        CII-SR-119|BT-147|Auf den Preis ist nur ein Nachlass erlaubt.
+        CII-SR-449|BT-71|Der Lieferort darf nur eine Kennung (BT-71) haben.
+        CII-SR-450|BT-46|Der Käufer darf nur eine Kennung (BT-46) haben.
+        CII-SR-451|BT-60|Der Zahlungsempfänger darf nur eine Kennung (BT-60) haben.
+        CII-SR-452|BT-20|Die Zahlungsbedingungen dürfen nur einmal vorkommen.
+        CII-SR-453|BT-20|1x
+        CII-SR-454|BT-151|Eine Position braucht genau eine Steuerkategorie (BT-151).
+        CII-SR-465|BT-41|1x
+        CII-SR-466|BT-56|1x
+        CII-SR-474|BT-128|1x
+        CII-SR-475|BT-123|Mehr als eine Anlage hat eine Beschreibung (BT-123).
+        CII-SR-476|BT-125|Mehr als eine Anlage enthält eine Datei (BT-125).
+        CII-DT-037||Die Steuerart ist nicht Umsatzsteuer („VAT“).
         CII-SR-455|BT-41|Der Ansprechpartner des Verkäufers darf nur einmal vorkommen.
         CII-SR-456|BT-56|Der Ansprechpartner des Käufers darf nur einmal vorkommen.
         CII-SR-459|BT-34|1x
@@ -265,7 +278,7 @@ public static partial class RuleTexts
     [GeneratedRegex(@"^BR-(S|Z|E|AE|IC|G|O|AF|AG)-(\d{2})$")]
     private static partial Regex CategoryRule();
 
-    [GeneratedRegex(@"^(?:A UBL invoice should not include (?:the |an? )?(?<name>.+?)|(?<name>.+?) (?:should not be present|shall not be used))\.?$")]
+    [GeneratedRegex(@"^(?:A UBL (?:invoice|credit note) (?:should|shall) not include (?:the |an? )?(?<name>.+?)|(?<name>.+?) ?(?:should not be present|shall not be used))\.?$")]
     private static partial Regex Unknown();
 
     [GeneratedRegex(@"^(?<name>.+?) (?:must exist exactly once|(?:shall|should) (?:occur|exist) (?:at most|maximum) once.*?)\.?$")]
