@@ -1,0 +1,43 @@
+IT-Service Bitwerk GmbH, Datenstraße 1, 64283 Darmstadt
+
+Praxis Dr. Muster
+Heilweg 7
+64285 Darmstadt
+
+Rechnung-Nr. 2026-778
+Datum: 09.12.2026
+Ansprechpartner: Lena Beispiel
+
+Menge   Artikel                                 Einzelpreis (EUR)    Summe (EUR)
+3       Tablet Modell 15                                   329,00         987,00
+1       Router 5G                                          149,00         149,00
+2,5 h   Einrichtung vor Ort                                 90,00         225,00
+
+Gesamt netto                                                            1.361,00
+Mehrwertsteuer 19 %                                                       258,59
+Gesamt brutto                                                           1.619,59
+
+Zahlungsbedingungen: 10 Tage 2 % Skonto, 30 Tage netto
+%%
+BT-1 = 2026-778
+BT-2 = 2026-12-09
+BT-3 = 380
+BT-5 = EUR
+BT-20 = 10 Tage 2 % Skonto, 30 Tage netto
+BT-27 = IT-Service Bitwerk GmbH
+BT-35 = Datenstraße 1
+BT-37 = Darmstadt
+BT-38 = 64283
+BT-41 = Lena Beispiel
+BT-44 = Praxis Dr. Muster
+BT-50 = Heilweg 7
+BT-52 = Darmstadt
+BT-53 = 64285
+BT-109 = 1361
+BT-110 = 258.59
+BT-112 = 1619.59
+BT-115 = 1619.59
+% 19 | 1361 | 258.59
+> 1 | Tablet Modell 15 | 3 | | 329 | | 987
+> 2 | Router 5G | 1 | | 149 | | 149
+> 3 | Einrichtung vor Ort | 2.5 | HUR | 90 | | 225

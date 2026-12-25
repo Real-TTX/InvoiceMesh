@@ -1,0 +1,42 @@
+Übersetzungsbüro Wortfluss
+Sprachgasse 3
+79098 Freiburg im Breisgau
+
+Verlag Blätterwald GmbH
+Buchallee 30
+79102 Freiburg im Breisgau
+
+Freiburg, 14.11.2026
+
+Rechnung 2026-55
+
+Übersetzung Vertrag DE-EN            1.250 Wörter     0,14 €     175,00 €
+Korrektorat Broschüre                     3 Std.     55,00 €     165,00 €
+
+Zwischensumme                                                    340,00 €
+19 % USt.                                                         64,60 €
+Rechnungssumme                                                   404,60 €
+
+Zahlbar bis zum 28.11.2026
+%%
+BT-1 = 2026-55
+BT-2 = 2026-11-14
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-11-28
+BT-20 = Zahlbar bis zum 28.11.2026
+BT-27 = Übersetzungsbüro Wortfluss
+BT-35 = Sprachgasse 3
+BT-37 = Freiburg im Breisgau
+BT-38 = 79098
+BT-44 = Verlag Blätterwald GmbH
+BT-50 = Buchallee 30
+BT-52 = Freiburg im Breisgau
+BT-53 = 79102
+BT-109 = 340
+BT-110 = 64.6
+BT-112 = 404.6
+BT-115 = 404.6
+% 19 | 340 | 64.6
+> 1 | Übersetzung Vertrag DE-EN | 1250 | | 0.14 | | 175
+> 2 | Korrektorat Broschüre | 3 | HUR | 55 | | 165

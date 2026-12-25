@@ -1,0 +1,39 @@
+Atelier Boisclair SARL
+14 rue des Ébénistes
+69003 Lyon
+
+Hôtel du Parc SAS
+3 bis avenue des Tilleuls
+74000 Annecy
+
+AVOIR N° A2026-009
+Date : 25/11/2026
+Facture d'origine n° F2026-118 du 18/11/2026
+
+Désignation                              Qté        PU HT        Montant HT
+Chaise cannée, retour                      1     128,19 €          128,19 €
+
+Total HT                                                           128,19 €
+TVA 20 %                                                            25,64 €
+Total TTC                                                          153,83 €
+%%
+BT-1 = A2026-009
+BT-2 = 2026-11-25
+BT-3 = 381
+BT-5 = EUR
+BT-25 = F2026-118
+BT-26 = 2026-11-18
+BT-27 = Atelier Boisclair SARL
+BT-35 = 14 rue des Ébénistes
+BT-37 = Lyon
+BT-38 = 69003
+BT-44 = Hôtel du Parc SAS
+BT-50 = 3 bis avenue des Tilleuls
+BT-52 = Annecy
+BT-53 = 74000
+BT-109 = 128.19
+BT-110 = 25.64
+BT-112 = 153.83
+BT-115 = 153.83
+% 20 | 128.19 | 25.64
+> 1 | Chaise cannée, retour | 1 | | 128.19 | | 128.19

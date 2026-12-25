@@ -1,0 +1,50 @@
+Rechnung
+
+Verkauft von                                 Rechnungsadresse
+Lesewelt Versand GmbH                        Anna Muster
+Bücherring 3                                 Fliederweg 21 b
+36251 Bad Hersfeld                           01067 Dresden
+USt-ID: DE131313131
+
+Rechnungsnummer: LW-8800412
+Rechnungsdatum: 28. November 2026
+Bestellnummer: 303-1122334-9988776
+
+Beschreibung                              Menge    Stückpreis     USt %    Zwischensumme
+                                                  (inkl. USt)              (inkl. USt)
+Roman "Der stille Hafen"                      1       14,00 €      7 %         14,00 €
+Leselampe mit Klemme                          2       23,80 €     19 %         47,60 €
+
+Versandkosten                                                                   0,00 €
+
+Gesamtpreis                                                                    61,60 €
+
+USt %      Zwischensumme (ohne USt)      USt
+7 %                         13,08 €      0,92 €
+19 %                        40,00 €      7,60 €
+
+Zahlungsart: Rechnung, zahlbar bis zum 12. Dezember 2026
+%%
+BT-1 = LW-8800412
+BT-2 = 2026-11-28
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-12
+BT-13 = 303-1122334-9988776
+BT-20 = Rechnung, zahlbar bis zum 12. Dezember 2026
+BT-27 = Lesewelt Versand GmbH
+BT-31 = DE131313131
+BT-35 = Bücherring 3
+BT-37 = Bad Hersfeld
+BT-38 = 36251
+BT-44 = Anna Muster
+BT-50 = Fliederweg 21 b
+BT-52 = Dresden
+BT-53 = 01067
+BT-110 = 8.52
+BT-112 = 61.6
+BT-115 = 61.6
+% 7 | 13.08 | 0.92
+% 19 | 40 | 7.6
+> 1 | Roman "Der stille Hafen" | 1 | | 14 | 7 | 14
+> 2 | Leselampe mit Klemme | 2 | | 23.8 | 19 | 47.6

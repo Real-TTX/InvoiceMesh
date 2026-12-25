@@ -1,0 +1,48 @@
+Gartenbau Wurzelwerk GmbH
+Kompostweg 20
+22926 Ahrensburg
+
+Rechnungsempfänger
+Wohnungsgenossenschaft Birkenhof eG
+Mietergasse 100
+22927 Großhansdorf
+
+Rechnungsnummer: GW-2026-201
+Rechnungsdatum: 21.11.2026
+
+Pos   Beschreibung                                   Menge     Einzelpreis      Gesamt
+1     Heckenschnitt Innenhof                         14 Std        48,00 €    672,00 €
+      Leistungsdatum: 03.11.2026
+      inkl. Abfuhr des Schnittguts
+2     Laub entfernen                                  6 Std        42,00 €    252,00 €
+      Leistungsdatum: 17.11.2026
+3     Rollrasen, Sorte Schatten                      85 qm          6,80 €    578,00 €
+      Listenpreis 7,95 €, Aktionspreis bis 30.11.2026
+
+Nettobetrag                                                                 1.502,00 €
+zzgl. 19 % MwSt.                                                              285,38 €
+Gesamtbetrag                                                                1.787,38 €
+
+Der Gesamtbetrag wird am 28.12.2026 per Lastschrift von Ihrem Konto DE39 9999 9999 0012 3456 78 abgebucht.
+%%
+BT-1 = GW-2026-201
+BT-2 = 2026-11-21
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Gartenbau Wurzelwerk GmbH
+BT-35 = Kompostweg 20
+BT-37 = Ahrensburg
+BT-38 = 22926
+BT-44 = Wohnungsgenossenschaft Birkenhof eG
+BT-50 = Mietergasse 100
+BT-52 = Großhansdorf
+BT-53 = 22927
+BT-91 = DE39999999990012345678
+BT-109 = 1502
+BT-110 = 285.38
+BT-112 = 1787.38
+BT-115 = 1787.38
+% 19 | 1502 | 285.38
+> 1 | Heckenschnitt Innenhof | 14 | HUR | 48 | | 672 | Leistungsdatum: 03.11.2026 inkl. Abfuhr des Schnittguts
+> 2 | Laub entfernen | 6 | HUR | 42 | | 252 | Leistungsdatum: 17.11.2026
+> 3 | Rollrasen, Sorte Schatten | 85 | MTK | 6.8 | | 578 | Listenpreis 7,95 €, Aktionspreis bis 30.11.2026

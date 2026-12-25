@@ -1,0 +1,44 @@
+Werkzeug-Kontor Harz GmbH
+Bergstraße 77
+38640 Goslar
+USt-IdNr.: DE333444555
+
+Zimmerei Balkenau OHG
+Sägewerkstraße 6
+38667 Bad Harzburg
+
+Gutschrift
+Gutschriftsnummer: GS-31
+Datum: 04.12.2026
+zur Rechnung Nr. WK-88120 vom 18.11.2026
+
+Pos  Bezeichnung                      Menge       Einzelpreis     Gesamt
+1    Kreissägeblatt 190 mm            2 Stk           17,20 €    34,40 €
+
+Nettobetrag                                                      34,40 €
+19 % Umsatzsteuer                                                 6,54 €
+Gutschriftsbetrag                                                40,94 €
+
+Wir überweisen den Betrag auf Ihr Konto.
+%%
+BT-1 = GS-31
+BT-2 = 2026-12-04
+BT-3 = 381
+BT-5 = EUR
+BT-25 = WK-88120
+BT-26 = 2026-11-18
+BT-27 = Werkzeug-Kontor Harz GmbH
+BT-31 = DE333444555
+BT-35 = Bergstraße 77
+BT-37 = Goslar
+BT-38 = 38640
+BT-44 = Zimmerei Balkenau OHG
+BT-50 = Sägewerkstraße 6
+BT-52 = Bad Harzburg
+BT-53 = 38667
+BT-109 = 34.4
+BT-110 = 6.54
+BT-112 = 40.94
+BT-115 = 40.94
+% 19 | 34.4 | 6.54
+> 1 | Kreissägeblatt 190 mm | 2 | H87 | 17.2 | | 34.4

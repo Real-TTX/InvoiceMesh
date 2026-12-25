@@ -1,0 +1,43 @@
+Invoice                                                        No. 0031
+
+Avery Sample Photography
+17 Orchard Ct
+Asheville, NC 28801
+avery@samplephoto.example.com
+
+Billed To                         Date Issued        Due Date
+Harvest Table Magazine            Dec 4, 2026        Jan 3, 2027
+240 Main St, Floor 3
+Durham, NC 27701
+
+Description                                Rate        Qty        Amount
+Editorial shoot, half day               $850.00          1       $850.00
+Retouching (per image)                   $25.00         12       $300.00
+
+Subtotal                                                       $1,150.00
+Sales tax 7%                                                      $80.50
+Total (USD)                                                    $1,230.50
+%%
+BT-1 = 0031
+BT-2 = 2026-12-04
+BT-3 = 380
+BT-5 = USD
+BT-9 = 2027-01-03
+BT-27 = Avery Sample Photography
+BT-35 = 17 Orchard Ct
+BT-37 = Asheville
+BT-38 = 28801
+BT-39 = NC
+BT-43 = avery@samplephoto.example.com
+BT-44 = Harvest Table Magazine
+BT-50 = 240 Main St, Floor 3
+BT-52 = Durham
+BT-53 = 27701
+BT-54 = NC
+BT-109 = 1150
+BT-110 = 80.5
+BT-112 = 1230.5
+BT-115 = 1230.5
+% 7 | 1150 | 80.5
+> 1 | Editorial shoot, half day | 1 | | 850 | | 850
+> 2 | Retouching (per image) | 12 | | 25 | | 300

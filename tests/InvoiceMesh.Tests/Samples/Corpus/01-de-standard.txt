@@ -1,0 +1,60 @@
+Möbelwerk Tannhof GmbH
+Sägemühle 4
+78112 St. Georgen
+Telefon: 07724 555 010    E-Mail: rechnung@tannhof.example.com
+
+Rechnungsempfänger
+Kanzlei Seeblick PartG
+Uferweg 21
+88662 Überlingen
+
+Rechnung
+
+Rechnungsnummer: 2026-1187
+Rechnungsdatum: 02.11.2026
+Lieferdatum: 30.10.2026
+Ihre Bestellung: 4500-771
+
+Pos.  Bezeichnung                          Menge      Einzelpreis         Gesamt
+1     Schreibtisch Eiche 180x80            2 Stk.        489,00 €       978,00 €
+2     Rollcontainer, abschließbar          2 Stk.        159,50 €       319,00 €
+3     Montage vor Ort                      3 Std.         62,00 €       186,00 €
+
+Nettobetrag                                                           1.483,00 €
+zzgl. 19 % MwSt.                                                        281,77 €
+Gesamtbetrag                                                          1.764,77 €
+
+Zahlbar innerhalb von 14 Tagen ohne Abzug, fällig am 16.11.2026.
+IBAN: DE28 1000 0000 9876 5432 10   BIC: TESTDEFFXXX
+USt-IdNr.: DE 123 456 789   Steuernummer: 22/123/45678
+%%
+BT-1 = 2026-1187
+BT-2 = 2026-11-02
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-11-16
+BT-13 = 4500-771
+BT-20 = Zahlbar innerhalb von 14 Tagen ohne Abzug, fällig am 16.11.2026.
+BT-27 = Möbelwerk Tannhof GmbH
+BT-31 = DE123456789
+BT-32 = 22/123/45678
+BT-35 = Sägemühle 4
+BT-37 = St. Georgen
+BT-38 = 78112
+BT-42 = 07724 555 010
+BT-43 = rechnung@tannhof.example.com
+BT-44 = Kanzlei Seeblick PartG
+BT-50 = Uferweg 21
+BT-52 = Überlingen
+BT-53 = 88662
+BT-72 = 2026-10-30
+BT-84 = DE28100000009876543210
+BT-86 = TESTDEFFXXX
+BT-109 = 1483
+BT-110 = 281.77
+BT-112 = 1764.77
+BT-115 = 1764.77
+% 19 | 1483 | 281.77
+> 1 | Schreibtisch Eiche 180x80 | 2 | H87 | 489 | | 978
+> 2 | Rollcontainer, abschließbar | 2 | H87 | 159.5 | | 319
+> 3 | Montage vor Ort | 3 | HUR | 62 | | 186

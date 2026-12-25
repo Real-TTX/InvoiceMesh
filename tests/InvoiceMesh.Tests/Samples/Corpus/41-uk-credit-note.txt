@@ -1,0 +1,39 @@
+Harrow Tools Ltd
+Unit 4, Mill Lane
+Sheffield S9 2XX
+
+Credit Note
+
+Credit Note No: CN-0082
+Date: 20/11/2026
+Original Invoice No: HT-20441 dated 14/11/2026
+
+Credit to: Pennine Cycles Ltd, 82 Station Road, Leeds LS1 4AB
+
+Description                              Qty        Unit Price          Amount
+Hex key set, metric (returned)             2            £11.80          £23.60
+
+Net amount                                                              £23.60
+VAT 20%                                                                  £4.72
+Total credit                                                            £28.32
+%%
+BT-1 = CN-0082
+BT-2 = 2026-11-20
+BT-3 = 381
+BT-5 = GBP
+BT-25 = HT-20441
+BT-26 = 2026-11-14
+BT-27 = Harrow Tools Ltd
+BT-35 = Unit 4, Mill Lane
+BT-37 = Sheffield
+BT-38 = S9 2XX
+BT-44 = Pennine Cycles Ltd
+BT-50 = 82 Station Road
+BT-52 = Leeds
+BT-53 = LS1 4AB
+BT-109 = 23.6
+BT-110 = 4.72
+BT-112 = 28.32
+BT-115 = 28.32
+% 20 | 23.6 | 4.72
+> 1 | Hex key set, metric (returned) | 2 | | 11.8 | | 23.6

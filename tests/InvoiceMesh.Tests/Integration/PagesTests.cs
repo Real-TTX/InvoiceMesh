@@ -38,7 +38,7 @@ public sealed class PagesTests : IClassFixture<AppFixture>
         // structured invoices are read and valid; the hybrid PDF is recognised by its attachment; the wrong sum is found; the zip is no invoice
         Assert.Contains(docs, d => d.FileName == "RE-2026-0815.xml" && d.FormatCode == "UBL" && d.Standard == "XRechnung" && d.ValidationStatus != InvoiceMesh.Core.Validation.ValidationStatus.Invalid && d.XRechnungReady);
         Assert.Contains(docs, d => d.FileName == "facture_FA-2026-117.pdf" && d.FormatCode == "PDF+CII" && d.EmbeddedXmlFileId != null && d.InvoiceNumber == "FA-2026-117");
-        Assert.Contains(docs, d => d.FileName == "Rechnung_2026-10477.pdf" && d.Method == "PdfText" && d.InvoiceNumber == "2026-10477" && d.NeedsReview);
+        Assert.Contains(docs, d => d.FileName == "Rechnung_2026-10477.pdf" && d.Method == "PdfText" && d.InvoiceNumber == "2026-10477" && d.ValidationStatus == InvoiceMesh.Core.Validation.ValidationStatus.Valid && !d.NeedsReview); // every value has its label or adds up
         Assert.Contains(docs, d => d.FileName == "RE-2026-0816.xml" && d.ValidationStatus == InvoiceMesh.Core.Validation.ValidationStatus.Invalid);
         Assert.Contains(docs, d => d.FileName == "Notizen.docx" && d.ProcessingStatus == ProcessingStatus.Failed && d.ProcessingError != null);
     }

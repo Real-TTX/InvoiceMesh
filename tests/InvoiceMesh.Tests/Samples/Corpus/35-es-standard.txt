@@ -1,0 +1,54 @@
+Cerámicas Sierra Azul S.L.
+Calle del Horno 18
+18010 Granada
+NIF: ESB12345678
+Teléfono: 958 555 014
+
+Facturar a:
+Restaurante La Parra S.A.
+Plaza Mayor 3
+28012 Madrid
+CIF: ESA87654321
+
+FACTURA
+
+Número de factura: FA-26-0091
+Fecha de factura: 20/11/2026
+Fecha de vencimiento: 20/12/2026
+
+Descripción                          Cantidad       Precio unitario         Importe
+Azulejo pintado a mano 20x20              150                4,75 €        712,50 €
+Fuente de barro                             3              110,00 €        330,00 €
+
+Base imponible                                                           1.042,50 €
+IVA 21 %                                                                   218,93 €
+Total factura                                                            1.261,43 €
+
+Forma de pago: transferencia bancaria
+IBAN: ES02 9999 0001 0123 4567 8901
+%%
+BT-1 = FA-26-0091
+BT-2 = 2026-11-20
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-20
+BT-20 = transferencia bancaria
+BT-27 = Cerámicas Sierra Azul S.L.
+BT-31 = ESB12345678
+BT-35 = Calle del Horno 18
+BT-37 = Granada
+BT-38 = 18010
+BT-42 = 958 555 014
+BT-44 = Restaurante La Parra S.A.
+BT-48 = ESA87654321
+BT-50 = Plaza Mayor 3
+BT-52 = Madrid
+BT-53 = 28012
+BT-84 = ES0299990001012345678901
+BT-109 = 1042.5
+BT-110 = 218.93
+BT-112 = 1261.43
+BT-115 = 1261.43
+% 21 | 1042.5 | 218.93
+> 1 | Azulejo pintado a mano 20x20 | 150 | | 4.75 | | 712.5
+> 2 | Fuente de barro | 3 | | 110 | | 330

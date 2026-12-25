@@ -1,0 +1,63 @@
+Druckhaus Farbecht KG                                                  Seite 1 von 2
+Walzenstraße 8, 04109 Leipzig
+
+Verlag Morgenblatt GmbH
+Buchhaltung
+Zeitungsplatz 3
+04103 Leipzig
+
+Rechnungsnr. DF-60233          Kundennr. 7788          Datum 08.12.2026
+Ihre Bestellung: PO-4471 vom 24.11.2026
+Lieferdatum: 05.12.2026
+
+Pos  Artikel                                 Menge ME     Preis/ME     Rabatt     Gesamt EUR
+1    Broschüre A5, 24 Seiten                 5.000 Stk      0,382        -          1.910,00
+     Umschlag 250 g, Innenteil 115 g
+2    Plakat A1                                 200 Stk      1,95        5 %           370,50
+                                                                  Übertrag          2.280,50
+
+Druckhaus Farbecht KG                                                  Seite 2 von 2
+Rechnungsnr. DF-60233
+
+Pos  Artikel                                 Menge ME     Preis/ME     Rabatt     Gesamt EUR
+                                                                  Übertrag          2.280,50
+3    Datenprüfung                                1 psch    45,00         -             45,00
+4    Lieferung frei Haus                         1 psch     0,00         -              0,00
+
+Summe netto                                                                         2.325,50
+19 % USt auf 2.325,50                                                                 441,85
+Gesamtbetrag                                                                        2.767,35
+
+2 % Skonto bei Zahlung bis 18.12.2026, netto bis 07.01.2027
+IBAN DE28 1000 0000 9876 5432 10   BIC TESTDEFFXXX
+Steuernr. 231/123/45678   USt-ID DE161616161
+%%
+BT-1 = DF-60233
+BT-2 = 2026-12-08
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2027-01-07
+BT-13 = PO-4471
+BT-20 = 2 % Skonto bei Zahlung bis 18.12.2026, netto bis 07.01.2027
+BT-27 = Druckhaus Farbecht KG
+BT-31 = DE161616161
+BT-32 = 231/123/45678
+BT-35 = Walzenstraße 8
+BT-37 = Leipzig
+BT-38 = 04109
+BT-44 = Verlag Morgenblatt GmbH
+BT-50 = Zeitungsplatz 3
+BT-52 = Leipzig
+BT-53 = 04103
+BT-72 = 2026-12-05
+BT-84 = DE28100000009876543210
+BT-86 = TESTDEFFXXX
+BT-109 = 2325.5
+BT-110 = 441.85
+BT-112 = 2767.35
+BT-115 = 2767.35
+% 19 | 2325.5 | 441.85
+> 1 | Broschüre A5, 24 Seiten | 5000 | H87 | 0.382 | | 1910 | Umschlag 250 g, Innenteil 115 g
+> 2 | Plakat A1 | 200 | H87 | 1.95 | | 370.5
+> 3 | Datenprüfung | 1 | LS | 45 | | 45
+> 4 | Lieferung frei Haus | 1 | LS | 0 | | 0

@@ -1,0 +1,48 @@
+Gartencenter Blütenzauber AG, Gewerbestrasse 12, 8957 Spreitenbach
+
+                                                   Hotel Bellevue
+                                                   Frau Maria Beispiel
+                                                   Seeweg 1
+                                                   6353 Weggis
+
+Rechnung 104-88231                                 Datum: 04.12.2026
+Ihre Referenz: M. Beispiel                         MWST-Nr. CHE-111.222.333
+
+Art.-Nr.    Bezeichnung                  Menge     Preis    Rabatt %       Total
+20-114      Buchs, Topf 30 cm               10     48.00          10      432.00
+20-560      Pflanzerde 50 l                 25      9.80           0      245.00
+
+Total Positionen                                                          677.00
+Lieferung                                                                  45.00
+Total vor MWST                                                            722.00
+MWST 2.6 %                                                                 18.77
+Rechnungsbetrag CHF                                                       740.77
+
+Zahlbar innert 20 Tagen auf IBAN CH19 0999 9000 0123 4567 8
+%%
+BT-1 = 104-88231
+BT-2 = 2026-12-04
+BT-3 = 380
+BT-5 = CHF
+BT-10 = M. Beispiel
+BT-20 = Zahlbar innert 20 Tagen auf IBAN CH19 0999 9000 0123 4567 8
+BT-27 = Gartencenter Blütenzauber AG
+BT-31 = CHE111222333
+BT-35 = Gewerbestrasse 12
+BT-37 = Spreitenbach
+BT-38 = 8957
+BT-44 = Hotel Bellevue
+BT-50 = Seeweg 1
+BT-52 = Weggis
+BT-53 = 6353
+BT-84 = CH1909999000012345678
+BT-106 = 677
+BT-108 = 45
+BT-109 = 722
+BT-110 = 18.77
+BT-112 = 740.77
+BT-115 = 740.77
+% 2.6 | 722 | 18.77
++ Lieferung | | 45
+> 1 | Buchs, Topf 30 cm | 10 | | 48 | | 432 | | 20-114
+> 2 | Pflanzerde 50 l | 25 | | 9.8 | | 245 | | 20-560

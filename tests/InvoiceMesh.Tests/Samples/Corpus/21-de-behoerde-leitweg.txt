@@ -1,0 +1,62 @@
+Ingenieurbüro Tragwerk GmbH
+Statikerweg 16
+80333 München
+Projekt 2026-0815-22
+
+Landeshauptstadt Musterstadt
+Baureferat
+Rathausplatz 1
+80331 München
+
+Rechnung
+
+Rechnungsnummer: T-26-1190
+Rechnungsdatum: 10.11.2026
+Leitweg-ID: 04011000-1234512345-06
+Bestellnummer: BAU-7781
+Leistungszeitraum: 01.10.2026 bis 31.10.2026
+Zahlungsziel: 10.12.2026
+
+Pos.  Bezeichnung                        Menge  Einheit   Einzelpreis    USt %    Gesamtpreis
+10    Prüfung Brücke Nord                   18  Stunden        95,00       19        1.710,00
+20    Gutachten, dreifach                    1  Stück         780,00       19          780,00
+30    Reisekosten                            1  pauschal      145,50       19          145,50
+
+Gesamt netto                                                                         2.635,50
+USt. 19 %                                                                              500,75
+Gesamtbetrag in EUR                                                                  3.136,25
+
+Kontoinhaber: Ingenieurbüro Tragwerk GmbH
+IBAN: DE28 1000 0000 9876 5432 10
+BIC: TESTDEMMXXX
+USt-IdNr.: DE777888999
+%%
+BT-1 = T-26-1190
+BT-2 = 2026-11-10
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-10
+BT-10 = 04011000-1234512345-06
+BT-13 = BAU-7781
+BT-27 = Ingenieurbüro Tragwerk GmbH
+BT-31 = DE777888999
+BT-35 = Statikerweg 16
+BT-37 = München
+BT-38 = 80333
+BT-44 = Landeshauptstadt Musterstadt
+BT-50 = Rathausplatz 1
+BT-52 = München
+BT-53 = 80331
+BT-73 = 2026-10-01
+BT-74 = 2026-10-31
+BT-84 = DE28100000009876543210
+BT-85 = Ingenieurbüro Tragwerk GmbH
+BT-86 = TESTDEMMXXX
+BT-109 = 2635.5
+BT-110 = 500.75
+BT-112 = 3136.25
+BT-115 = 3136.25
+% 19 | 2635.5 | 500.75
+> 10 | Prüfung Brücke Nord | 18 | HUR | 95 | 19 | 1710
+> 20 | Gutachten, dreifach | 1 | H87 | 780 | 19 | 780
+> 30 | Reisekosten | 1 | LS | 145.5 | 19 | 145.5

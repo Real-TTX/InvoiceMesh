@@ -1,0 +1,48 @@
+INVOICE
+
+Bill to
+Maison Verte SARL
+12 rue de la Paix
+75002 Paris
+VAT No. FR32123456789
+
+Invoice number: INV-7788
+Date: 03-Dec-2026
+
+Item                                Hours      Rate        Total
+Brand workshop                         12     95.00     1,140.00
+Style guide                             8     95.00       760.00
+
+Net total                                               1,900.00
+VAT 0% (reverse charge)                                     0.00
+Total due                                           GBP 1,900.00
+
+Please pay within 14 days.
+
+Quill & Partners Design Ltd, 9 Orchard Street, Bristol BS1 5EH
+VAT Registration GB111222333 | IBAN GB98 TEST 9999 9912 3456 78 | hello@quillpartners.example.com
+%%
+BT-1 = INV-7788
+BT-2 = 2026-12-03
+BT-3 = 380
+BT-5 = GBP
+BT-20 = Please pay within 14 days.
+BT-27 = Quill & Partners Design Ltd
+BT-31 = GB111222333
+BT-35 = 9 Orchard Street
+BT-37 = Bristol
+BT-38 = BS1 5EH
+BT-43 = hello@quillpartners.example.com
+BT-44 = Maison Verte SARL
+BT-48 = FR32123456789
+BT-50 = 12 rue de la Paix
+BT-52 = Paris
+BT-53 = 75002
+BT-84 = GB98TEST99999912345678
+BT-109 = 1900
+BT-110 = 0
+BT-112 = 1900
+BT-115 = 1900
+% 0 | 1900 | 0
+> 1 | Brand workshop | 12 | HUR | 95 | | 1140
+> 2 | Style guide | 8 | HUR | 95 | | 760

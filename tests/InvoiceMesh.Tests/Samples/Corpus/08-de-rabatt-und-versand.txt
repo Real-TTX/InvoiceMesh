@@ -1,0 +1,58 @@
+Werkzeug-Kontor Harz GmbH
+Bergstraße 77, 38640 Goslar
+
+Lieferant: Werkzeug-Kontor Harz GmbH
+Kunde: Zimmerei Balkenau OHG
+       Sägewerkstraße 6
+       38667 Bad Harzburg
+
+Rechnungsnummer   WK-88120
+Belegdatum        18.11.2026
+Bestellnummer     PO-2026-311
+
+Pos  Bezeichnung                      Menge       Einzelpreis   Rabatt     Gesamt
+1    Zimmermannshammer 600 g          5 Stk           32,00 €     10 %   144,00 €
+2    Kreissägeblatt 190 mm            8 Stk           21,50 €     20 %   137,60 €
+3    Bauschrauben 6x120, Karton       3 Karton        18,40 €      0 %    55,20 €
+
+Zwischensumme                                                            336,80 €
+abzgl. 5 % Treuerabatt                                                   -16,84 €
+Versandkosten                                                             12,90 €
+Nettobetrag                                                              332,86 €
+19 % Umsatzsteuer                                                         63,24 €
+Gesamtbetrag                                                             396,10 €
+
+Zahlbar bis 02.12.2026 ohne Abzug
+IBAN DE39 9999 9999 0012 3456 78
+USt-IdNr.: DE333444555
+%%
+BT-1 = WK-88120
+BT-2 = 2026-11-18
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-02
+BT-13 = PO-2026-311
+BT-20 = Zahlbar bis 02.12.2026 ohne Abzug
+BT-27 = Werkzeug-Kontor Harz GmbH
+BT-31 = DE333444555
+BT-35 = Bergstraße 77
+BT-37 = Goslar
+BT-38 = 38640
+BT-44 = Zimmerei Balkenau OHG
+BT-50 = Sägewerkstraße 6
+BT-52 = Bad Harzburg
+BT-53 = 38667
+BT-84 = DE39999999990012345678
+BT-106 = 336.8
+BT-107 = 16.84
+BT-108 = 12.9
+BT-109 = 332.86
+BT-110 = 63.24
+BT-112 = 396.1
+BT-115 = 396.1
+% 19 | 332.86 | 63.24
+- Treuerabatt | 5 | 16.84
++ Versandkosten | | 12.9
+> 1 | Zimmermannshammer 600 g | 5 | H87 | 32 | | 144
+> 2 | Kreissägeblatt 190 mm | 8 | H87 | 21.5 | | 137.6
+> 3 | Bauschrauben 6x120, Karton | 3 | XCT | 18.4 | | 55.2

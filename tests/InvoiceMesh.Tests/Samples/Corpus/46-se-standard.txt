@@ -1,0 +1,47 @@
+Snickeriet Björken AB
+Verkstadsgatan 6
+414 51 Göteborg
+Momsreg.nr: SE123456789001
+
+Faktureringsadress
+Kafé Solrosen AB
+Storgatan 19
+411 24 Göteborg
+
+Faktura
+Fakturanummer: 26841
+Fakturadatum: 2026-11-26
+Förfallodatum: 2026-12-26
+
+Beskrivning                          Antal        À-pris          Belopp
+Bokhylla i björk                       2 st     3 450,00        6 900,00
+Montering                              3 tim      640,00        1 920,00
+
+Summa exkl. moms                                                8 820,00
+Moms 25 %                                                       2 205,00
+Att betala                                                     11 025,00 kr
+
+IBAN SE66 9990 0000 0012 3456 7890
+%%
+BT-1 = 26841
+BT-2 = 2026-11-26
+BT-3 = 380
+BT-5 = SEK
+BT-9 = 2026-12-26
+BT-27 = Snickeriet Björken AB
+BT-31 = SE123456789001
+BT-35 = Verkstadsgatan 6
+BT-37 = Göteborg
+BT-38 = 414 51
+BT-44 = Kafé Solrosen AB
+BT-50 = Storgatan 19
+BT-52 = Göteborg
+BT-53 = 411 24
+BT-84 = SE6699900000001234567890
+BT-109 = 8820
+BT-110 = 2205
+BT-112 = 11025
+BT-115 = 11025
+% 25 | 8820 | 2205
+> 1 | Bokhylla i björk | 2 | H87 | 3450 | | 6900
+> 2 | Montering | 3 | HUR | 640 | | 1920

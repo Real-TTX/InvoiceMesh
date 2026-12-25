@@ -1,0 +1,50 @@
+Druckerei Weißblatt e.K.
+Papiermühlenweg 8 · 37073 Göttingen
+www.weissblatt.example.com · kontakt@weissblatt.example.com · Fon 0551 555 0144
+
+Weißblatt e.K. · Papiermühlenweg 8 · 37073 Göttingen
+Theaterverein Rampenlicht e.V.
+Bühnengasse 1
+37081 Göttingen
+
+RECHNUNG
+
+Kunden-Nr.        Rechnungsdatum      Rechnungs-Nr.       Fällig am
+K-10099           12.11.2026          RE-2026-0042        26.11.2026
+
+Pos.   Bezeichnung                               Anzahl      Preis/Einheit      Gesamtpreis
+1      Plakat A2, 4-farbig                          150             1,1800           177,00
+2      Programmheft, 16 Seiten                      400             0,6450           258,00
+
+                                                 Netto                              435,00
+                                                 7 % MwSt.                           30,45
+                                                 Gesamtsumme                      € 465,45
+
+Bankverbindung: IBAN DE28 1000 0000 9876 5432 10, BIC TESTDEFFXXX
+Steuernummer 20/110/08150
+%%
+BT-1 = RE-2026-0042
+BT-2 = 2026-11-12
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-11-26
+BT-27 = Druckerei Weißblatt e.K.
+BT-32 = 20/110/08150
+BT-35 = Papiermühlenweg 8
+BT-37 = Göttingen
+BT-38 = 37073
+BT-42 = 0551 555 0144
+BT-43 = kontakt@weissblatt.example.com
+BT-44 = Theaterverein Rampenlicht e.V.
+BT-50 = Bühnengasse 1
+BT-52 = Göttingen
+BT-53 = 37081
+BT-84 = DE28100000009876543210
+BT-86 = TESTDEFFXXX
+BT-109 = 435
+BT-110 = 30.45
+BT-112 = 465.45
+BT-115 = 465.45
+% 7 | 435 | 30.45
+> 1 | Plakat A2, 4-farbig | 150 | | 1.18 | | 177
+> 2 | Programmheft, 16 Seiten | 400 | | 0.645 | | 258

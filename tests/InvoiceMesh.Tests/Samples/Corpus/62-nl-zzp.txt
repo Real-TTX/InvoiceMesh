@@ -1,0 +1,47 @@
+Factuur
+
+Studio Voorbeeld                                 Factuurnr:   F2026-044
+Jan Voorbeeld                                    Datum:       30 november 2026
+Dorpsstraat 14                                   Vervaldatum: 14 december 2026
+3812 GH Amersfoort
+KVK 12345678
+BTW-id NL001234567B89
+
+Aan:
+Gemeente Voorbeeldstad
+Afdeling Inkoop
+Raadhuisplein 1
+3800 AA Amersfoort
+
+Omschrijving                          Uren       Tarief           Totaal
+Websiteonderhoud november              12       € 70,00         € 840,00
+Training redactie                       3       € 85,00         € 255,00
+
+Subtotaal                                                     € 1.095,00
+21% btw                                                         € 229,95
+Totaal                                                        € 1.324,95
+
+Graag het bedrag vóór 14 december 2026 overmaken naar NL13 TEST 0123 4567 89.
+%%
+BT-1 = F2026-044
+BT-2 = 2026-11-30
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-14
+BT-27 = Studio Voorbeeld
+BT-31 = NL001234567B89
+BT-35 = Dorpsstraat 14
+BT-37 = Amersfoort
+BT-38 = 3812 GH
+BT-44 = Gemeente Voorbeeldstad
+BT-50 = Raadhuisplein 1
+BT-52 = Amersfoort
+BT-53 = 3800 AA
+BT-84 = NL13TEST0123456789
+BT-109 = 1095
+BT-110 = 229.95
+BT-112 = 1324.95
+BT-115 = 1324.95
+% 21 | 1095 | 229.95
+> 1 | Websiteonderhoud november | 12 | HUR | 70 | | 840
+> 2 | Training redactie | 3 | HUR | 85 | | 255

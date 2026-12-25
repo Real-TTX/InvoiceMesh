@@ -1,0 +1,51 @@
+Mara Beispiel
+Grafikdesign & Illustration
+Hinterhof 7a, 10999 Berlin
+mara@beispieldesign.example.com
+0176 5550 1234
+
+Verein für Stadtgeschichte e.V.
+z. Hd. Herrn Otto Muster
+Museumsstraße 2
+14467 Potsdam
+                                                                     Berlin, 09.12.2026
+RECHNUNG Nr. 2026/17
+
+Projekt: Ausstellungsplakat "Brücken"
+
+- Konzept und Entwurf           6,5 h x 75,00 €                 487,50 €
+- Reinzeichnung                   2 h x 75,00 €                 150,00 €
+- Nutzungsrechte, einmalig                                      200,00 €
+
+Summe netto                                                     837,50 €
++ 7 % USt.                                                       58,63 €
+Endbetrag                                                       896,13 €
+
+Bitte überweisen Sie den Endbetrag innerhalb von 14 Tagen auf folgendes Konto:
+IBAN: DE28 1000 0000 9876 5432 10
+Steuernummer: 14/123/45678
+%%
+BT-1 = 2026/17
+BT-2 = 2026-12-09
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Bitte überweisen Sie den Endbetrag innerhalb von 14 Tagen auf folgendes Konto:
+BT-27 = Mara Beispiel
+BT-32 = 14/123/45678
+BT-35 = Hinterhof 7a
+BT-37 = Berlin
+BT-38 = 10999
+BT-43 = mara@beispieldesign.example.com
+BT-44 = Verein für Stadtgeschichte e.V.
+BT-50 = Museumsstraße 2
+BT-52 = Potsdam
+BT-53 = 14467
+BT-84 = DE28100000009876543210
+BT-109 = 837.5
+BT-110 = 58.63
+BT-112 = 896.13
+BT-115 = 896.13
+% 7 | 837.5 | 58.63
+> 1 | Konzept und Entwurf | 6.5 | HUR | 75 | | 487.5
+> 2 | Reinzeichnung | 2 | HUR | 75 | | 150
+> 3 | Nutzungsrechte, einmalig | | | | | 200

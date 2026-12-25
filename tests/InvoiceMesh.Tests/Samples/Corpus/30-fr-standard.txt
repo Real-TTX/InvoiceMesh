@@ -1,0 +1,53 @@
+Atelier Boisclair SARL
+14 rue des Ébénistes
+69003 Lyon
+Tél. : 04 78 55 50 12
+N° TVA intracommunautaire : FR12345678901
+
+                                             Client :
+                                             Hôtel du Parc SAS
+                                             3 bis avenue des Tilleuls
+                                             74000 Annecy
+
+FACTURE N° F2026-118
+Date : 18 novembre 2026
+Bon de commande : BC-7734
+
+Désignation                              Qté        PU HT        Montant HT
+Table en chêne massif                      2     890,00 €        1 780,00 €
+Chaise cannée                              6     128,19 €          769,12 €
+
+Total HT                                                         2 549,12 €
+TVA 20 %                                                           509,82 €
+Total TTC                                                        3 058,94 €
+
+Nous vous remercions d’avoir choisi notre atelier.
+Règlement à 30 jours, échéance le 18 décembre 2026.
+IBAN : FR76 9999 9000 0101 2345 6789 012   BIC : TESTFRPPXXX
+%%
+BT-1 = F2026-118
+BT-2 = 2026-11-18
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-18
+BT-13 = BC-7734
+BT-20 = Règlement à 30 jours, échéance le 18 décembre 2026.
+BT-27 = Atelier Boisclair SARL
+BT-31 = FR12345678901
+BT-35 = 14 rue des Ébénistes
+BT-37 = Lyon
+BT-38 = 69003
+BT-42 = 04 78 55 50 12
+BT-44 = Hôtel du Parc SAS
+BT-50 = 3 bis avenue des Tilleuls
+BT-52 = Annecy
+BT-53 = 74000
+BT-84 = FR7699999000010123456789012
+BT-86 = TESTFRPPXXX
+BT-109 = 2549.12
+BT-110 = 509.82
+BT-112 = 3058.94
+BT-115 = 3058.94
+% 20 | 2549.12 | 509.82
+> 1 | Table en chêne massif | 2 | | 890 | | 1780
+> 2 | Chaise cannée | 6 | | 128.19 | | 769.12

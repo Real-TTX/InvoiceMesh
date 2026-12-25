@@ -1,0 +1,56 @@
+Solartechnik Himmelblau UG (haftungsbeschränkt)
+Sonnenallee 19
+06108 Halle (Saale)
+UST-ID: DE444555666
+
+Rechnungsadresse:
+Gärtnerei Grünzeug KG
+Gewächshausweg 3
+06120 Halle (Saale)
+
+Schlussrechnung
+
+Rechnungs-Nr.: SR-2026-019
+Rechnungsdatum: 27.11.2026
+Auftragsnummer: A-5530
+
+Pos.  Leistung                                     Menge   Einzelpreis         Gesamt
+1     Solarmodul 440 Wp                           12 Stk      118,00 €     1.416,00 €
+2     Wechselrichter 5 kW                          1 Stk      969,00 €       969,00 €
+3     Montage und Anschluss                       16 h         55,00 €       880,00 €
+
+Nettobetrag                                                                3.265,00 €
+Umsatzsteuer 19 %                                                            620,35 €
+Gesamtbetrag brutto                                                        3.885,35 €
+abzgl. Anzahlung vom 02.10.2026                                           -1.500,00 €
+Noch zu zahlen                                                             2.385,35 €
+
+Bitte zahlen Sie den Restbetrag bis zum 11.12.2026.
+IBAN: DE28 1000 0000 9876 5432 10
+%%
+BT-1 = SR-2026-019
+BT-2 = 2026-11-27
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-11
+BT-13 = A-5530
+BT-20 = Bitte zahlen Sie den Restbetrag bis zum 11.12.2026.
+BT-27 = Solartechnik Himmelblau UG (haftungsbeschränkt)
+BT-31 = DE444555666
+BT-35 = Sonnenallee 19
+BT-37 = Halle (Saale)
+BT-38 = 06108
+BT-44 = Gärtnerei Grünzeug KG
+BT-50 = Gewächshausweg 3
+BT-52 = Halle (Saale)
+BT-53 = 06120
+BT-84 = DE28100000009876543210
+BT-109 = 3265
+BT-110 = 620.35
+BT-112 = 3885.35
+BT-113 = 1500
+BT-115 = 2385.35
+% 19 | 3265 | 620.35
+> 1 | Solarmodul 440 Wp | 12 | H87 | 118 | | 1416
+> 2 | Wechselrichter 5 kW | 1 | H87 | 969 | | 969
+> 3 | Montage und Anschluss | 16 | HUR | 55 | | 880

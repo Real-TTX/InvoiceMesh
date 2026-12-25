@@ -91,7 +91,7 @@ public class ValidationTests
 
         Assert.DoesNotContain(report.Findings, f => f.RuleId is "BR-01" or "BR-09" or "BR-23" or "BR-21");
         Assert.DoesNotContain(report.Findings, f => f.Severity == Severity.Error);
-        Assert.Contains(report.Findings, f => f.RuleId == "PLAUS-UNSURE");
+        Assert.Contains(report.Findings, f => f.RuleId == "PLAUS-READ" && f.Severity == Severity.Info);
         Assert.Contains(report.Checks, c => c.Scope == CheckScope.Content);
     }
 

@@ -1,0 +1,55 @@
+                                                             Nordlicht Kältetechnik GmbH
+                                                             Kühlen. Lüften. Warten.
+
+Nordlicht Kältetechnik GmbH · Werftstraße 12 · 24143 Kiel
+Backstube Wendt AG                                           Rechnungsnummer:   NK-7001
+Frau Sabine Muster                                           Datum:             03.12.2026
+Holstenstraße 88                                             Kundennummer:      K-5512
+24103 Kiel                                                   Ihr Zeichen:       SM/26
+
+Rechnung
+
+Sehr geehrte Frau Muster,
+für unsere Leistungen berechnen wir:
+
+Pos   Beschreibung                                  Menge   Einheit   Einzelpreis    Gesamtpreis
+1     Wartung Kühlraum am 24.11.2026                    1   Psch.          340,00         340,00
+2     Kältemittel R290, Nachfüllung                   2,5   kg              48,00         120,00
+3     Anfahrt                                          36   km               0,65          23,40
+
+                                                               Summe netto                483,40
+                                                               19 % USt. auf 483,40        91,85
+                                                               Rechnungsbetrag in EUR     575,25
+
+Der Rechnungsbetrag ist fällig am 17.12.2026. Bei Zahlung bis zum 10.12.2026 gewähren wir 2 % Skonto.
+
+Nordlicht Kältetechnik GmbH      Hafenbank Kiel                       Geschäftsführer: Jan Beispiel
+Werftstraße 12, 24143 Kiel       IBAN DE39 9999 9999 0012 3456 78     Amtsgericht Kiel HRB 99999
+Tel. 0431 555 0190               BIC TESTDE21KIL                      USt-IdNr. DE987654321
+%%
+BT-1 = NK-7001
+BT-2 = 2026-12-03
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-17
+BT-20 = Der Rechnungsbetrag ist fällig am 17.12.2026. Bei Zahlung bis zum 10.12.2026 gewähren wir 2 % Skonto.
+BT-27 = Nordlicht Kältetechnik GmbH
+BT-31 = DE987654321
+BT-35 = Werftstraße 12
+BT-37 = Kiel
+BT-38 = 24143
+BT-42 = 0431 555 0190
+BT-44 = Backstube Wendt AG
+BT-50 = Holstenstraße 88
+BT-52 = Kiel
+BT-53 = 24103
+BT-84 = DE39999999990012345678
+BT-86 = TESTDE21KIL
+BT-109 = 483.4
+BT-110 = 91.85
+BT-112 = 575.25
+BT-115 = 575.25
+% 19 | 483.4 | 91.85
+> 1 | Wartung Kühlraum am 24.11.2026 | 1 | LS | 340 | | 340
+> 2 | Kältemittel R290, Nachfüllung | 2.5 | KGM | 48 | | 120
+> 3 | Anfahrt | 36 | KMT | 0.65 | | 23.4

@@ -1,0 +1,51 @@
+SARL Quincaillerie Marteau
+ZA du Moulin, 12 rue de l'Industrie
+31700 Blagnac
+Tél. 05.61.55.50.00 - Fax 05.61.55.50.01
+SIRET 987 654 321 00021 - TVA intracom. FR45987654321
+
+Livré à :                                   Facturé à :
+Chantier Les Pins                           Bâtisseurs du Sud SA
+Route de Cugnaux                            45 allée Jean Exemple
+31300 Toulouse                              31000 Toulouse
+
+FACTURE FA-2611-0088 du 26 novembre 2026                       N° client : C00871
+
+Réf.        Désignation                       Qté    P.U. HT    Remise    Montant HT
+VIS-650     Vis inox 6x50, boîte de 100        15      12,40      10 %        167,40
+PER-18      Perceuse 18 V                       1     189,00       5 %        179,55
+
+Total HT brut                                                                 346,95
+Frais de port                                                                  15,00
+Total HT net                                                                  361,95
+TVA 20,00 %                                                                    72,39
+TOTAL TTC                                                                     434,34 €
+
+Date d'échéance : 31/12/2026
+%%
+BT-1 = FA-2611-0088
+BT-2 = 2026-11-26
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-31
+BT-27 = SARL Quincaillerie Marteau
+BT-31 = FR45987654321
+BT-35 = ZA du Moulin, 12 rue de l'Industrie
+BT-37 = Blagnac
+BT-38 = 31700
+BT-42 = 05.61.55.50.00
+BT-44 = Bâtisseurs du Sud SA
+BT-50 = 45 allée Jean Exemple
+BT-52 = Toulouse
+BT-53 = 31000
+BT-70 = Chantier Les Pins
+BT-106 = 346.95
+BT-108 = 15
+BT-109 = 361.95
+BT-110 = 72.39
+BT-112 = 434.34
+BT-115 = 434.34
+% 20 | 361.95 | 72.39
++ Frais de port | | 15
+> 1 | Vis inox 6x50, boîte de 100 | 15 | | 12.4 | | 167.4 | | VIS-650
+> 2 | Perceuse 18 V | 1 | | 189 | | 179.55 | | PER-18

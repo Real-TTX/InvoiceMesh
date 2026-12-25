@@ -1,0 +1,43 @@
+Fachbuch und Schulung Paragraf GmbH
+Lesering 12
+04109 Leipzig
+
+Rechnung an
+Steuerkanzlei Zahlenreich PartG mbB
+Belegstraße 9
+04103 Leipzig
+
+Rechnungsnr. 2026/3301
+Rechnungsdatum 25.11.2026
+
+Pos  Beschreibung                               Menge      Einzelpreis        Gesamt
+1    Handbuch Umsatzsteuer                          2          89,00 €      178,00 €
+2    Netto-Marker, gelb                             5           2,40 €       12,00 €
+3    CAD-Zeichnung Kühlraum                         1         450,00 €      450,00 €
+4    Seminar Umsatzsteuer aktuell                   1         400,00 €      400,00 €
+
+Summe netto                                                               1.040,00 €
+zzgl. 19 % MwSt.                                                            197,60 €
+Gesamt inkl. MwSt.                                                        1.237,60 €
+%%
+BT-1 = 2026/3301
+BT-2 = 2026-11-25
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Fachbuch und Schulung Paragraf GmbH
+BT-35 = Lesering 12
+BT-37 = Leipzig
+BT-38 = 04109
+BT-44 = Steuerkanzlei Zahlenreich PartG mbB
+BT-50 = Belegstraße 9
+BT-52 = Leipzig
+BT-53 = 04103
+BT-109 = 1040
+BT-110 = 197.6
+BT-112 = 1237.6
+BT-115 = 1237.6
+% 19 | 1040 | 197.6
+> 1 | Handbuch Umsatzsteuer | 2 | | 89 | | 178
+> 2 | Netto-Marker, gelb | 5 | | 2.4 | | 12
+> 3 | CAD-Zeichnung Kühlraum | 1 | | 450 | | 450
+> 4 | Seminar Umsatzsteuer aktuell | 1 | | 400 | | 400

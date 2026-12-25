@@ -1,0 +1,45 @@
+Malerbetrieb Kord Beispiel
+Deichstraße 3, 25813 Husum
+Mobil 0170 5550123
+
+Familie
+Petra und Olaf Muster
+Norderweg 14
+25813 Husum
+
+                                                         Husum, den 03.12.2026
+
+Rechnung Nr. 17/2026
+
+Für die Malerarbeiten im Wohnzimmer berechne ich wie vereinbart:
+
+Leistung                                                       Betrag
+Wände und Decke streichen, inkl. Material                     520,- €
+Abdecken und Entsorgung                                       130,- €
+
+Gesamtbetrag                                                  650,- €
+
+Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.
+Bitte überweisen Sie den Betrag bis zum 17.12.2026.
+IBAN DE28 1000 0000 9876 5432 10
+%%
+BT-1 = 17/2026
+BT-2 = 2026-12-03
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-17
+BT-20 = Bitte überweisen Sie den Betrag bis zum 17.12.2026.
+BT-27 = Malerbetrieb Kord Beispiel
+BT-35 = Deichstraße 3
+BT-37 = Husum
+BT-38 = 25813
+BT-42 = 0170 5550123
+BT-44 = Petra und Olaf Muster
+BT-50 = Norderweg 14
+BT-52 = Husum
+BT-53 = 25813
+BT-84 = DE28100000009876543210
+BT-112 = 650
+BT-115 = 650
+> 1 | Wände und Decke streichen, inkl. Material | | | | | 520
+> 2 | Abdecken und Entsorgung | | | | | 130

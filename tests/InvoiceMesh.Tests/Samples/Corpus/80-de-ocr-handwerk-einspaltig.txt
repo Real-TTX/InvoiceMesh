@@ -1,0 +1,49 @@
+Malerbetrieb Kleckser
+Pinselgasse 12
+86150 Augsburg
+Tel 0821 555 0199
+
+Familie Beispiel
+Rosenstr. 40
+86156 Augsburg
+
+Rechnung 2026-77 Augsburg, 04.12.2026
+
+Pos. Leistung Menge Einheit Einzelpreis Gesamtpreis
+1 Wände streichen, Wohnzimmer 48,5 m2 7,80 € 378,30 €
+2 Decke streichen 22 m2 8,50 € 187,00 €
+3 Abkleben und Abdecken 1 pauschal 65,00 € 65,00 €
+
+Zwischensumme 630,30 €
+Umsatzsteuer 19% 119,76 €
+Rechnungsbetrag 750,06 €
+
+Zahlbar innerhalb von 10 Tagen ohne Abzug.
+Bank: IBAN DE39 9999 9999 OO12 3456 78
+Steuernummer 103/123/45678
+%%
+ocr = 88
+BT-1 = 2026-77
+BT-2 = 2026-12-04
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Zahlbar innerhalb von 10 Tagen ohne Abzug.
+BT-27 = Malerbetrieb Kleckser
+BT-32 = 103/123/45678
+BT-35 = Pinselgasse 12
+BT-37 = Augsburg
+BT-38 = 86150
+BT-42 = 0821 555 0199
+BT-44 = Familie Beispiel
+BT-50 = Rosenstr. 40
+BT-52 = Augsburg
+BT-53 = 86156
+BT-84 = DE39999999990012345678
+BT-109 = 630.3
+BT-110 = 119.76
+BT-112 = 750.06
+BT-115 = 750.06
+% 19 | 630.3 | 119.76
+> 1 | Wände streichen, Wohnzimmer | 48.5 | MTK | 7.8 | | 378.3
+> 2 | Decke streichen | 22 | MTK | 8.5 | | 187
+> 3 | Abkleben und Abdecken | 1 | LS | 65 | | 65

@@ -1,0 +1,53 @@
+                          Autoservice Kolben & Ring GmbH
+              Ölstraße 14 - 44135 Dortmund - Tel. 0231 / 555 01 40
+
+Autoservice Kolben & Ring GmbH, Ölstraße 14, 44135 Dortmund
+Frau
+Petra Beispiel
+Lindenweg 8
+44137 Dortmund                                   Rechnungsdatum:   10.12.2026
+                                                 Rechnungsnummer:  R 26-4471
+                                                 Kennzeichen:      DO-XX 999
+                                                 km-Stand:         84.210
+
+R E C H N U N G
+
+Nr.     Bezeichnung                               Menge       E-Preis      Betrag
+        Arbeitslohn
+A100    Inspektion klein                         1,2 Std.       92,00      110,40
+A210    Bremsflüssigkeit erneuern                0,5 Std.       92,00       46,00
+        Ersatzteile
+OX 188  Ölfilter                                 1 Stück        14,80       14,80
+5W30    Motoröl                                  4,5 Liter      11,90       53,55
+
+                                          Nettosumme                         224,75
+                                          19 % MwSt.                          42,70
+                                          Rechnungsendbetrag                267,45 €
+
+Zahlbar sofort nach Erhalt ohne Abzug
+IBAN: DE28 1000 0000 9876 5432 10 bei der Hanse Testbank
+%%
+BT-1 = R 26-4471
+BT-2 = 2026-12-10
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Zahlbar sofort nach Erhalt ohne Abzug
+BT-27 = Autoservice Kolben & Ring GmbH
+BT-35 = Ölstraße 14
+BT-37 = Dortmund
+BT-38 = 44135
+BT-42 = 0231 / 555 01 40
+BT-44 = Petra Beispiel
+BT-50 = Lindenweg 8
+BT-52 = Dortmund
+BT-53 = 44137
+BT-84 = DE28100000009876543210
+BT-109 = 224.75
+BT-110 = 42.7
+BT-112 = 267.45
+BT-115 = 267.45
+% 19 | 224.75 | 42.7
+> 1 | Inspektion klein | 1.2 | HUR | 92 | | 110.4 | | A100
+> 2 | Bremsflüssigkeit erneuern | 0.5 | HUR | 92 | | 46 | | A210
+> 3 | Ölfilter | 1 | H87 | 14.8 | | 14.8 | | OX 188
+> 4 | Motoröl | 4.5 | LTR | 11.9 | | 53.55 | | 5W30

@@ -1,0 +1,53 @@
+Hofladen Sonnenacker GbR
+Am Feldrain 2
+29227 Celle
+Tel.: 05141 555 0155
+
+Rechnung an:
+Hotel Heidekrug GmbH & Co. KG
+Lüneburger Heerstraße 40
+29223 Celle
+
+Rechnung Nr.: 4711-26                                  Datum: 07.12.2026
+                                                       Lieferdatum: 05.12.2026
+
+Artikel                          Menge        Preis    MwSt.      Betrag
+Kartoffeln, festkochend         50 kg          1,10      7 %       55,00
+Apfelsaft naturtrüb, 1 l        24 Fl.         2,20     19 %       52,80
+Eier, Freiland, 30er Lage        6 Stk         8,50      7 %       51,00
+Geschenkkorb                     2 Stk        24,00     19 %       48,00
+
+Summe netto                                                       206,80
+
+Steuersatz          Nettobetrag          Steuerbetrag          Bruttobetrag
+7 %                      106,00                  7,42                113,42
+19 %                     100,80                 19,15                119,95
+
+Gesamtbetrag EUR                                                  233,37
+
+Betrag dankend per Lastschrift erhalten.
+%%
+BT-1 = 4711-26
+BT-2 = 2026-12-07
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Hofladen Sonnenacker GbR
+BT-35 = Am Feldrain 2
+BT-37 = Celle
+BT-38 = 29227
+BT-42 = 05141 555 0155
+BT-44 = Hotel Heidekrug GmbH & Co. KG
+BT-50 = Lüneburger Heerstraße 40
+BT-52 = Celle
+BT-53 = 29223
+BT-72 = 2026-12-05
+BT-109 = 206.8
+BT-110 = 26.57
+BT-112 = 233.37
+BT-115 = 233.37
+% 7 | 106 | 7.42
+% 19 | 100.8 | 19.15
+> 1 | Kartoffeln, festkochend | 50 | KGM | 1.1 | 7 | 55
+> 2 | Apfelsaft naturtrüb, 1 l | 24 | XBO | 2.2 | 19 | 52.8
+> 3 | Eier, Freiland, 30er Lage | 6 | H87 | 8.5 | 7 | 51
+> 4 | Geschenkkorb | 2 | H87 | 24 | 19 | 48

@@ -1,0 +1,52 @@
+Traiteur Saveurs du Midi EURL
+Zone artisanale Les Oliviers
+13100 Aix-en-Provence
+SIRET 999 999 999 00015
+TVA FR98765432109
+
+Adresse de facturation
+Association Les Amis du Livre
+22 place du Marché
+13090 Aix-en-Provence
+
+Facture numéro : 2026-0457
+Date de facturation : 03/12/2026
+Date de livraison : 28/11/2026
+
+Description                             Quantité      Prix unit.      TVA         Total HT
+Buffet froid, par personne                    80           18,50     10 %         1 480,00
+Vins et boissons                               1          320,00     20 %           320,00
+
+Total HT                                                                          1 800,00
+TVA 10 % sur 1 480,00                                                               148,00
+TVA 20 % sur 320,00                                                                  64,00
+Total TTC                                                                         2 012,00
+Acompte versé le 02/11/2026                                                        -600,00
+Net à payer                                                                       1 412,00 €
+
+Conditions de paiement : à réception de la facture
+%%
+BT-1 = 2026-0457
+BT-2 = 2026-12-03
+BT-3 = 380
+BT-5 = EUR
+BT-20 = à réception de la facture
+BT-27 = Traiteur Saveurs du Midi EURL
+BT-31 = FR98765432109
+BT-35 = Zone artisanale Les Oliviers
+BT-37 = Aix-en-Provence
+BT-38 = 13100
+BT-44 = Association Les Amis du Livre
+BT-50 = 22 place du Marché
+BT-52 = Aix-en-Provence
+BT-53 = 13090
+BT-72 = 2026-11-28
+BT-109 = 1800
+BT-110 = 212
+BT-112 = 2012
+BT-113 = 600
+BT-115 = 1412
+% 10 | 1480 | 148
+% 20 | 320 | 64
+> 1 | Buffet froid, par personne | 80 | | 18.5 | 10 | 1480
+> 2 | Vins et boissons | 1 | | 320 | 20 | 320

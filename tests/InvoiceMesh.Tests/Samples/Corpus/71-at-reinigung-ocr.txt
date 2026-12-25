@@ -1,0 +1,46 @@
+Putzteufel Reinigungs GmbH
+Seifenweg 2
+4020 Linz
+UID ATU99887766
+
+Rechnungsadresse
+Autohaus Traunsee GmbH
+Bundesstraße 120
+4810 Gmunden
+
+Rechnung Nr: 2026/0588 Datum: 30.11.2026
+
+Leistung Stunden Satz Betrag
+Büroreinigung November 32 28,50 912,00
+Fensterreinigung Schauraum 6 31,00 186,00
+
+Nettobetrag 1.098,00
+20% MwSt 219,60
+Gesamtbetrag EUR 1.317,60
+
+Zahlbar innerhalb 14 Tagen netto Kassa
+IBAN AT47 9999 9OOO 1234 5678
+%%
+ocr = 84
+BT-1 = 2026/0588
+BT-2 = 2026-11-30
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Zahlbar innerhalb 14 Tagen netto Kassa
+BT-27 = Putzteufel Reinigungs GmbH
+BT-31 = ATU99887766
+BT-35 = Seifenweg 2
+BT-37 = Linz
+BT-38 = 4020
+BT-44 = Autohaus Traunsee GmbH
+BT-50 = Bundesstraße 120
+BT-52 = Gmunden
+BT-53 = 4810
+BT-84 = AT479999900012345678
+BT-109 = 1098
+BT-110 = 219.6
+BT-112 = 1317.6
+BT-115 = 1317.6
+% 20 | 1098 | 219.6
+> 1 | Büroreinigung November | 32 | HUR | 28.5 | | 912
+> 2 | Fensterreinigung Schauraum | 6 | HUR | 31 | | 186

@@ -1,0 +1,48 @@
+Havnens Fiskehus ApS
+Kajgade 3
+9990 Skagen
+CVR/SE-nr. DK12345678
+
+Faktureres til:
+Hotel Klitten A/S
+Strandvejen 40
+9990 Skagen
+
+FAKTURA NR. 30219
+Fakturadato 28-11-2026
+Forfaldsdato 12-12-2026
+
+Beskrivelse                              Antal         Pris           Beløb
+Rødspætte, fersk                         25 kg        96,00        2.400,00
+Rejer, pillede                            8 kg       210,00        1.680,00
+
+Subtotal                                                           4.080,00
+Moms 25%                                                           1.020,00
+Total DKK                                                          5.100,00
+
+Betalingsbetingelser: Netto 14 dage
+Bank IBAN DK21 9999 0123 4567 89
+%%
+BT-1 = 30219
+BT-2 = 2026-11-28
+BT-3 = 380
+BT-5 = DKK
+BT-9 = 2026-12-12
+BT-20 = Netto 14 dage
+BT-27 = Havnens Fiskehus ApS
+BT-31 = DK12345678
+BT-35 = Kajgade 3
+BT-37 = Skagen
+BT-38 = 9990
+BT-44 = Hotel Klitten A/S
+BT-50 = Strandvejen 40
+BT-52 = Skagen
+BT-53 = 9990
+BT-84 = DK2199990123456789
+BT-109 = 4080
+BT-110 = 1020
+BT-112 = 5100
+BT-115 = 5100
+% 25 | 4080 | 1020
+> 1 | Rødspætte, fersk | 25 | KGM | 96 | | 2400
+> 2 | Rejer, pillede | 8 | KGM | 210 | | 1680

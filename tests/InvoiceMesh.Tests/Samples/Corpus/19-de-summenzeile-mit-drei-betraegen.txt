@@ -1,0 +1,40 @@
+Autohaus Kolbenfresser GmbH & Co. KG
+Boxenstraße 5
+38440 Wolfsburg
+USt-Id: DE666777888   IBAN: DE28 1000 0000 9876 5432 10
+
+Rechnungsempfänger              Rechnungs-Nr.     Datum          Kunden-Nr.
+Fahrschule Vorfahrt GmbH        AR-2026-9001      16.11.2026     D-2044
+Kupplungsweg 8
+38448 Wolfsburg
+
+Pos  Bezeichnung                      Menge     Preis     Netto      MwSt.     Brutto
+1    Ölwechsel mit Filter             1        89,00      89,00      16,91     105,91
+2    Bremsbeläge vorn, Satz           2        61,50     123,00      23,37     146,37
+3    Arbeitszeit                      3 AW     29,60      88,80      16,87     105,67
+
+Gesamtbetrag                                             300,80      57,15     357,95
+
+Es gelten unsere Zahlungsbedingungen. Zahlbar sofort.
+%%
+BT-1 = AR-2026-9001
+BT-2 = 2026-11-16
+BT-3 = 380
+BT-20 = Es gelten unsere Zahlungsbedingungen. Zahlbar sofort.
+BT-27 = Autohaus Kolbenfresser GmbH & Co. KG
+BT-31 = DE666777888
+BT-35 = Boxenstraße 5
+BT-37 = Wolfsburg
+BT-38 = 38440
+BT-44 = Fahrschule Vorfahrt GmbH
+BT-50 = Kupplungsweg 8
+BT-52 = Wolfsburg
+BT-53 = 38448
+BT-84 = DE28100000009876543210
+BT-109 = 300.8
+BT-110 = 57.15
+BT-112 = 357.95
+BT-115 = 357.95
+> 1 | Ölwechsel mit Filter | 1 | | 89 | | 89
+> 2 | Bremsbeläge vorn, Satz | 2 | | 61.5 | | 123
+> 3 | Arbeitszeit | 3 | | 29.6 | | 88.8

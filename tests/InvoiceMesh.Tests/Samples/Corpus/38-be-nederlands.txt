@@ -1,0 +1,46 @@
+Bakkerij Ovenvers NV
+Molenstraat 7
+9000 Gent
+BTW BE0123456789
+
+Klant: Kantoor Lindeboom BV
+Stationsplein 1
+9000 Gent
+
+FACTUUR nr. 26/1180
+Datum: 5 december 2026
+
+Omschrijving                    Aantal     Eenheidsprijs     BTW %       Bedrag
+Belegde broodjes                    60              3,20         6       192,00
+Koffie, thermos                      4             14,00        12        56,00
+
+Totaal excl. BTW                                                         248,00
+BTW 6%                                                                    11,52
+BTW 12%                                                                    6,72
+Te betalen                                                               266,24 EUR
+
+Gelieve te betalen voor 19/12/2026.
+%%
+BT-1 = 26/1180
+BT-2 = 2026-12-05
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-19
+BT-20 = Gelieve te betalen voor 19/12/2026.
+BT-27 = Bakkerij Ovenvers NV
+BT-31 = BE0123456789
+BT-35 = Molenstraat 7
+BT-37 = Gent
+BT-38 = 9000
+BT-44 = Kantoor Lindeboom BV
+BT-50 = Stationsplein 1
+BT-52 = Gent
+BT-53 = 9000
+BT-109 = 248
+BT-110 = 18.24
+BT-112 = 266.24
+BT-115 = 266.24
+% 6 | 192 | 11.52
+% 12 | 56 | 6.72
+> 1 | Belegde broodjes | 60 | | 3.2 | 6 | 192
+> 2 | Koffie, thermos | 4 | | 14 | 12 | 56

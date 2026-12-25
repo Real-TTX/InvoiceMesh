@@ -1,0 +1,52 @@
+Officina Meccanica Bellavista S.r.l.
+Via dell'Industria 24
+40127 Bologna (BO)
+P. IVA IT01234567890
+Tel. 051 555 0133
+
+Spett.le
+Caseificio Monteverde S.p.A.
+Strada Provinciale 12
+43121 Parma (PR)
+
+FATTURA N. 2026/218
+Data: 16/11/2026
+Scadenza: 16/12/2026
+
+Descrizione                              Quantità      Prezzo unitario        Importo
+Manutenzione pompa                          4 ore              65,00 €       260,00 €
+Guarnizione DN50                           12 pz                8,40 €       100,80 €
+
+Imponibile                                                                   360,80 €
+IVA 22%                                                                       79,38 €
+Totale fattura                                                               440,18 €
+
+Pagamento: bonifico bancario 30 giorni
+IBAN IT45 X999 9900 0010 0000 0123 456
+%%
+BT-1 = 2026/218
+BT-2 = 2026-11-16
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-16
+BT-20 = bonifico bancario 30 giorni
+BT-27 = Officina Meccanica Bellavista S.r.l.
+BT-31 = IT01234567890
+BT-35 = Via dell'Industria 24
+BT-37 = Bologna
+BT-38 = 40127
+BT-39 = BO
+BT-42 = 051 555 0133
+BT-44 = Caseificio Monteverde S.p.A.
+BT-50 = Strada Provinciale 12
+BT-52 = Parma
+BT-53 = 43121
+BT-54 = PR
+BT-84 = IT45X9999900001000000123456
+BT-109 = 360.8
+BT-110 = 79.38
+BT-112 = 440.18
+BT-115 = 440.18
+% 22 | 360.8 | 79.38
+> 1 | Manutenzione pompa | 4 | HUR | 65 | | 260
+> 2 | Guarnizione DN50 | 12 | H87 | 8.4 | | 100.8

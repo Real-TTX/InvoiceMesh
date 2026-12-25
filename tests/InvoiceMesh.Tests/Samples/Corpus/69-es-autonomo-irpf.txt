@@ -1,0 +1,46 @@
+Marta Ejemplo Ruiz
+Diseñadora gráfica
+C/ Olivo 7, 3º B
+29005 Málaga
+NIF 12345678Z
+
+Cliente
+Bodegas Tierra Roja S.L.
+Polígono Industrial Norte, nave 4
+14550 Montilla
+CIF B99999999
+
+Factura: 2026/019
+Fecha de emisión: 04/12/2026
+
+Concepto                                            Importe
+Diseño de etiquetas                                620,00 €
+Adaptación a cajas                                 180,00 €
+
+Base imponible                                     800,00 €
+IVA (21 %)                                         168,00 €
+Retención IRPF (15 %)                             -120,00 €
+Total                                              848,00 €
+
+Pago por transferencia: ES02 9999 0001 0123 4567 8901
+%%
+BT-1 = 2026/019
+BT-2 = 2026-12-04
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Marta Ejemplo Ruiz
+BT-32 = 12345678Z
+BT-35 = C/ Olivo 7, 3º B
+BT-37 = Málaga
+BT-38 = 29005
+BT-44 = Bodegas Tierra Roja S.L.
+BT-50 = Polígono Industrial Norte, nave 4
+BT-52 = Montilla
+BT-53 = 14550
+BT-84 = ES0299990001012345678901
+BT-109 = 800
+BT-110 = 168
+BT-115 = 848
+% 21 | 800 | 168
+> 1 | Diseño de etiquetas | | | | | 620
+> 2 | Adaptación a cajas | | | | | 180

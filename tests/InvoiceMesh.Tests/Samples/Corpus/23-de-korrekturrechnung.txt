@@ -1,0 +1,39 @@
+Hofladen Sonnenacker GbR
+Am Feldrain 2
+29227 Celle
+
+Hotel Heidekrug GmbH & Co. KG
+Lüneburger Heerstraße 40
+29223 Celle
+
+Korrekturrechnung Nr. 4730-26
+Datum: 15.12.2026
+Korrektur zu Rechnung Nr. 4711-26 vom 07.12.2026
+
+Artikel                          Menge        Preis    MwSt.      Betrag
+Kartoffeln, festkochend        -10 kg          1,10      7 %      -11,00
+
+Nettosumme                                                        -11,00
+MwSt. 7 %                                                          -0,77
+Gesamtsumme EUR                                                   -11,77
+%%
+BT-1 = 4730-26
+BT-2 = 2026-12-15
+BT-3 = 384
+BT-5 = EUR
+BT-25 = 4711-26
+BT-26 = 2026-12-07
+BT-27 = Hofladen Sonnenacker GbR
+BT-35 = Am Feldrain 2
+BT-37 = Celle
+BT-38 = 29227
+BT-44 = Hotel Heidekrug GmbH & Co. KG
+BT-50 = Lüneburger Heerstraße 40
+BT-52 = Celle
+BT-53 = 29223
+BT-109 = -11
+BT-110 = -0.77
+BT-112 = -11.77
+BT-115 = -11.77
+% 7 | -11 | -0.77
+> 1 | Kartoffeln, festkochend | -10 | KGM | 1.1 | 7 | -11

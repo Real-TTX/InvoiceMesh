@@ -1,0 +1,51 @@
+SPEDITION ADLERHORST GMBH & CO. KG
+Frachthof 8
+28197 Bremen
+Telefon 0421/555-0100   Telefax 0421/555-0199   dispo@adlerhorst.example.com
+
+Holzhandel Noordzee B.V.                         Rechnung
+Havenweg 77                                      Nr.:            260044871
+3089 JK Rotterdam                                Datum:          03.12.2026
+NIEDERLANDE                                      Kunden-Nr.:     41120
+USt-IdNr.: NL987654321B01                        Seite:          1/1
+
+Auftrag    Ladedatum     Relation                      kg       Fracht EUR
+88120      28.11.2026    Bremen - Rotterdam        22.400         1.150,00
+88131      30.11.2026    Bremen - Antwerpen        18.050         1.210,00
+
+Dieselzuschlag 6,5 %                                                153,40
+
+Rechnungsbetrag netto EUR                                         2.513,40
+
+Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge).
+Zahlbar bis 02.01.2027 rein netto.
+Hanse Testbank   IBAN DE39 9999 9999 0012 3456 78   BIC TESTDEHBXXX
+Ust-IdNr. DE141414141   St.-Nr. 60/123/45678
+%%
+BT-1 = 260044871
+BT-2 = 2026-12-03
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2027-01-02
+BT-20 = Zahlbar bis 02.01.2027 rein netto.
+BT-27 = SPEDITION ADLERHORST GMBH & CO. KG
+BT-31 = DE141414141
+BT-32 = 60/123/45678
+BT-35 = Frachthof 8
+BT-37 = Bremen
+BT-38 = 28197
+BT-42 = 0421/555-0100
+BT-43 = dispo@adlerhorst.example.com
+BT-44 = Holzhandel Noordzee B.V.
+BT-48 = NL987654321B01
+BT-50 = Havenweg 77
+BT-52 = Rotterdam
+BT-53 = 3089 JK
+BT-55 = NL
+BT-84 = DE39999999990012345678
+BT-86 = TESTDEHBXXX
+BT-108 = 153.4
+BT-109 = 2513.4
++ Dieselzuschlag | 6.5 | 153.4
+> 1 | Bremen - Rotterdam | | | | | 1150
+> 2 | Bremen - Antwerpen | | | | | 1210

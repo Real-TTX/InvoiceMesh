@@ -1,0 +1,53 @@
+Tischlerei Lärchenholz GmbH
+Sagweg 11
+6020 Innsbruck
+Österreich
+UID-Nr.: ATU12345678
+
+Rechnungsempfänger:
+Gasthof Alpenrose KG
+Dorfplatz 2
+6100 Seefeld in Tirol
+
+Rechnung
+
+Rechnungsnummer: R-2026/114
+Rechnungsdatum: 19. November 2026
+Lieferdatum: 17. November 2026
+
+Pos.  Bezeichnung                        Menge    Einheit     Einzelpreis        Betrag
+1     Wirtshaustisch Lärche                  6    Stk              320,00      1.920,00
+2     Sitzbank, 180 cm                       6    Stk              210,00      1.260,00
+
+Summe netto                                                                    3.180,00
+20 % USt.                                                                        636,00
+Rechnungsbetrag EUR                                                            3.816,00
+
+Zahlbar binnen 14 Tagen ab Rechnungserhalt.
+IBAN: AT47 9999 9000 1234 5678, BIC: TESTATWWXXX
+%%
+BT-1 = R-2026/114
+BT-2 = 2026-11-19
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Zahlbar binnen 14 Tagen ab Rechnungserhalt.
+BT-27 = Tischlerei Lärchenholz GmbH
+BT-31 = ATU12345678
+BT-35 = Sagweg 11
+BT-37 = Innsbruck
+BT-38 = 6020
+BT-40 = AT
+BT-44 = Gasthof Alpenrose KG
+BT-50 = Dorfplatz 2
+BT-52 = Seefeld in Tirol
+BT-53 = 6100
+BT-72 = 2026-11-17
+BT-84 = AT479999900012345678
+BT-86 = TESTATWWXXX
+BT-109 = 3180
+BT-110 = 636
+BT-112 = 3816
+BT-115 = 3816
+% 20 | 3180 | 636
+> 1 | Wirtshaustisch Lärche | 6 | H87 | 320 | | 1920
+> 2 | Sitzbank, 180 cm | 6 | H87 | 210 | | 1260

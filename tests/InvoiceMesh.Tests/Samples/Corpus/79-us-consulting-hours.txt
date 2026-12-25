@@ -1,0 +1,40 @@
+Northlight Analytics LLC
+88 Harbor Blvd, Suite 210, Portland, ME 04101
+EIN 12-3456789
+
+INVOICE #2026-119
+
+Client: Granite Bay Credit Union           Date: November 30, 2026
+        500 Commerce Way                   Terms: Net 15
+        Concord, NH 03301                  Due: December 15, 2026
+
+Date         Description                             Hours      Rate        Amount
+11/04/2026   Data model review                        6.50    $140.00      $910.00
+11/12/2026   Dashboard prototype                     14.00    $140.00    $1,960.00
+11/25/2026   On-site workshop                         8.00    $160.00    $1,280.00
+
+                                         Total hours  28.50
+                                         Total due               $4,150.00
+%%
+BT-1 = 2026-119
+BT-2 = 2026-11-30
+BT-3 = 380
+BT-5 = USD
+BT-9 = 2026-12-15
+BT-20 = Net 15
+BT-27 = Northlight Analytics LLC
+BT-32 = 12-3456789
+BT-35 = 88 Harbor Blvd, Suite 210
+BT-37 = Portland
+BT-38 = 04101
+BT-39 = ME
+BT-44 = Granite Bay Credit Union
+BT-50 = 500 Commerce Way
+BT-52 = Concord
+BT-53 = 03301
+BT-54 = NH
+BT-112 = 4150
+BT-115 = 4150
+> 1 | Data model review | 6.5 | HUR | 140 | | 910
+> 2 | Dashboard prototype | 14 | HUR | 140 | | 1960
+> 3 | On-site workshop | 8 | HUR | 160 | | 1280
