@@ -41,7 +41,7 @@
         {
             <im-tab id="text" title="Erkannter Text" icon="type">
                 <p class="mat-hint">@(Model.Ctx.Extraction.Method == "Ocr" ? $"Texterkennung mit {Model.Ctx.Extraction.OcrEngine}, mittlere Konfidenz {Model.Ctx.Extraction.OcrConfidence:0} %." : "Die Textebene des PDFs, Zeile für Zeile.")</p>
-                <pre class="im-code im-code--wrap" tabindex="0" aria-label="Erkannter Text">@Model.Ctx.Extraction.Text</pre>
+                <pre class="im-code" tabindex="0" aria-label="Erkannter Text">@Model.Ctx.Extraction.Text</pre>
             </im-tab>
         }
     </im-tabs>
