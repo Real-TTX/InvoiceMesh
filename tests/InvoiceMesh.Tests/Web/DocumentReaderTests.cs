@@ -183,13 +183,16 @@ public sealed class DocumentReaderTests : IDisposable
         var straight = await _reader.ReadAsync(scan, "gerade.png");
         var number = straight.Semantic.Get("BT-1");
         Assert.NotNull(number);
+        Assert.Equal("154.7", straight.Semantic.Get("BT-112"));
         Assert.Empty(straight.Format.Straightened ?? []);
 
         foreach (var (turn, tilt) in new[] { (90, 0.0), (180, 0.0), (270, 0.0), (0, 2.5), (0, -1.5), (90, 3.0) })
         {
             var result = await _reader.ReadAsync(Turned(scan, turn, tilt), $"{turn}-{tilt}.png");
             Assert.Equal(number, result.Semantic.Get("BT-1"));
-            Assert.Equal(straight.Semantic.Get("BT-112"), result.Semantic.Get("BT-112"));
+            // The column of the amounts is what a wrong division of the page loses.
+            Assert.Equal("154.7", result.Semantic.Get("BT-112"));
+            Assert.Contains("45,00 €", result.Text, StringComparison.Ordinal);
             var correction = Assert.Single(result.Format.Straightened!);
             Assert.Equal((360 - turn) % 360, correction.Turn);
             Assert.InRange(correction.Tilt, -tilt - 0.4, -tilt + 0.4);

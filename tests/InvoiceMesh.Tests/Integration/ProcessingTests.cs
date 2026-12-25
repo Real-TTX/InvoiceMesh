@@ -141,9 +141,9 @@ public sealed class ProcessingTests : IClassFixture<AppFixture>
         var doc = await AddAsync("<Invoice>\n<cbc:ID>"u8.ToArray(), "kaputt2.xml");
         Assert.Equal("Das XML ist beschädigt oder unvollständig (Zeile 2). Lass dir die Datei noch einmal schicken.", doc.ProcessingError);
         var ctx = await _app.WithScopeAsync(sp => sp.GetRequiredService<InvoiceService>().LoadAsync(doc.Id));
-        Assert.Contains("end of file", Assert.Single(ctx!.Messages).Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("undeclared prefix", Assert.Single(ctx!.Messages).Detail);
         var events = await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().InvoiceEvent.AsNoTracking().Where(e => e.InvoiceId == doc.Id).Select(e => e.Message).ToListAsync());
-        Assert.DoesNotContain(events, e => e.Contains("end of file", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(events, e => e.Contains("prefix", StringComparison.OrdinalIgnoreCase));
     }
 
     // ------------------------------------------------------------------------------------------------ the drawn pages

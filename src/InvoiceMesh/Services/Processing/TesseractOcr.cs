@@ -120,7 +120,7 @@ public sealed partial class TesseractOcr(Func<string> languages) : IOcrEngine
                 return;
             }
 
-            var result = ReadTsv(await RunAsync(page.Straighten(turn, tilt.Degrees), dpi, ["--psm", "3", "tsv"], Languages, Left(), ct), number);
+            var result = ReadTsv(await RunAsync(page.Straighten(turn, tilt.Degrees), dpi, ["--psm", "4", "tsv"], Languages, Left(), ct), number);
             if (best is null || Clarity(result) > Clarity(best) * 1.1)
             {
                 best = result with { Correction = turn == 0 && tilt.Degrees == 0 ? null : new PageCorrection(number, turn, tilt.Degrees) };
@@ -191,7 +191,8 @@ public sealed partial class TesseractOcr(Func<string> languages) : IOcrEngine
     private static async Task<string> RunAsync(Raster page, int dpi, string[] arguments, string languages, TimeSpan limit, CancellationToken ct)
     {
         string[] resolution = dpi > 0 ? ["--dpi", $"{dpi}"] : [];
-        // The default (--psm 3) finds the columns of an invoice better than one block (6). TSV gives the words with their places and confidences.
+        // One column with text of any size (--psm 4): the lines are put together from the places of the words (ReadTsv), so the order of the blocks does not matter. The default (3)
+        // looks for columns and, on a page that was scanned a little askew, leaves out the one with the amounts without a word. TSV gives the words with their places and confidences.
         var result = await ExternalProgram.RunAsync("tesseract", ["stdin", "stdout", "-l", languages, .. resolution, .. arguments], null, limit, ct, page.WritePnm);
         return result.ExitCode == 0 ? result.Output : throw new ProgramException($"tesseract ended with {result.ExitCode}: {result.Error.Trim()}");
     }
