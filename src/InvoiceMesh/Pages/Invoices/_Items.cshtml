@@ -11,16 +11,25 @@
             {
                 var marks = string.Join(";", i.Marks.Select(m => FormattableString.Invariant($"{m.Page}:{m.X},{m.Y},{m.Width},{m.Height}")));
                 <li class="mat-item" data-marks="@(marks.Length > 0 ? marks : null)">
-                    <a class="mat-item__main" href="/Invoices/Item?id=@Model.Id&amp;group=@g.Group&amp;n=@i.Number">
-                        <span class="mat-item__body">
-                            <span class="mat-item__title">@i.Title@if (i.State == ValueState.Unsure) { @Ui.Icon("alert", "im-val__icon im-val__icon--unsure") <span class="mat-sr-only">bitte prüfen</span> }</span>
-                            @if (i.Detail.Length > 0) { <span class="mat-item__text">@i.Detail</span> }
-                        </span>
-                        <span class="mat-item__end im-money">@i.Amount</span>
-                    </a>
+                    <div class="mat-item__row">
+                        <a class="mat-item__main" href="/Invoices/Item?id=@Model.Id&amp;group=@g.Group&amp;n=@i.Number">
+                            <span class="mat-item__body">
+                                <span class="mat-item__title">@i.Title@if (i.State == ValueState.Unsure) { @Ui.Icon("alert", "im-val__icon im-val__icon--unsure") <span class="mat-sr-only">bitte prüfen</span> }</span>
+                                @if (i.Detail.Length > 0) { <span class="mat-item__text">@i.Detail</span> }
+                            </span>
+                            <span class="mat-item__end im-money">@i.Amount</span>
+                        </a>
+                        @if (i.HasFile)
+                        {
+                            <span class="mat-item__aside"><a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/files/@Model.Id/attachment/@i.Number" aria-label="@i.Title laden" data-tip="Laden">@Ui.Icon("download")</a></span>
+                        }
+                    </div>
                 </li>
             }
         </ul>
     }
-    <div class="im-sec__foot"><a class="mat-btn mat-btn--ghost mat-btn--sm" href="/Invoices/Item?id=@Model.Id&amp;group=@g.Group">@Ui.Icon("plus")<span>@g.AddLabel</span></a></div>
+    @if (g.AddLabel is not null)
+    {
+        <div class="im-sec__foot"><a class="mat-btn mat-btn--ghost mat-btn--sm" href="/Invoices/Item?id=@Model.Id&amp;group=@g.Group">@Ui.Icon("plus")<span>@g.AddLabel</span></a></div>
+    }
 </section>

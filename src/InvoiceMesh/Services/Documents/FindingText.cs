@@ -11,19 +11,19 @@ namespace InvoiceMesh.Services.Documents;
 /// </summary>
 public static partial class FindingText
 {
-    [GeneratedRegex(@"\s*\((?:B[TG]-\d+(?:-scheme)?(?:\s*(?:,|oder|und)\s*)?)+\)")]
+    [GeneratedRegex(@"\s*\((?:B[TG]-(?:DEX-)?\d+(?:-(?:scheme|version|mime|size))?(?:\s*(?:,|oder|und)\s*)?)+\)")]
     private static partial Regex Bracketed();
 
-    [GeneratedRegex(@"\((B[TG]-\d+,\s*)")]
+    [GeneratedRegex(@"\((B[TG]-(?:DEX-)?\d+(?:-(?:scheme|version|mime|size))?,\s*)")]
     private static partial Regex BracketStart();
 
-    [GeneratedRegex(@"B[TG]-\d+(?:-scheme)?")]
+    [GeneratedRegex(@"B[TG]-(?:DEX-)?\d+(?:-(?:scheme|version|mime|size))?")]
     private static partial Regex Term();
 
     [GeneratedRegex(@"^(?<what>.*?)\s*(?<stated>-?\d+(?:\.\d+)?)\s*≠\s*(?<how>.+?)\s*=\s*(?<right>-?\d+(?:\.\d+)?)(?<rest>\s*\(.+\))?\.?$")]
     private static partial Regex Sum();
 
-    [GeneratedRegex(@"(?<![\w.,-])-?\d+\.\d{2,4}(?![\w.]|,\d)")]
+    [GeneratedRegex(@"(?<![\w.,-])-?\d+\.\d{2,4}(?!\w|[.,]\d)")]
     private static partial Regex Decimal();
 
     [GeneratedRegex(@"\b(\d{4})-(\d{2})-(\d{2})\b")]

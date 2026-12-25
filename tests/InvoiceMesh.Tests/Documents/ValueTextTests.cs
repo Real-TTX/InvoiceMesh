@@ -1,0 +1,93 @@
+using InvoiceMesh.Services.Documents;
+
+namespace InvoiceMesh.Tests.Documents;
+
+/// <summary>Values between the model (ISO dates, a decimal point) and a person (German dates and numbers).</summary>
+public class ValueTextTests
+{
+    [Theory]
+    [InlineData("BT-2", "2026-10-01", "01.10.2026")]
+    [InlineData("BT-112", "1243.5", "1.243,50 €")]
+    [InlineData("BT-146", "158.125", "158,125 €")]
+    [InlineData("BT-129", "3", "3")]
+    [InlineData("BT-129", "1234.5", "1.234,5")]
+    [InlineData("BT-152", "19", "19 %")]
+    [InlineData("BT-152", "5.5", "5,5 %")]
+    [InlineData("BT-130", "HUR", "Std. (HUR)")]
+    [InlineData("BT-81", "58", "SEPA-Überweisung (58)")]
+    [InlineData("BT-84", "DE02120300000000202051", "DE02 1203 0000 0000 2020 51")]
+    [InlineData("BT-1", "RE-1", "RE-1")]
+    [InlineData("BT-2", "31.02.2026", "31.02.2026")]
+    [InlineData("BT-112", "viel", "viel")]
+    public void A_value_as_a_person_reads_it(string id, string value, string expected) => Assert.Equal(expected, ValueText.Of(id, value, "EUR"));
+
+    [Fact]
+    public void An_amount_in_another_currency_names_it()
+    {
+        Assert.Equal("10,00 CHF", ValueText.Of("BT-112", "10", "CHF"));
+        Assert.Equal("10,00", ValueText.Of("BT-112", "10", null));
+        Assert.Equal("", ValueText.Of("BT-112", null, "EUR"));
+    }
+
+    [Theory]
+    [InlineData("BT-2", "01.10.2026", "2026-10-01")]
+    [InlineData("BT-2", "1.10.26", "2026-10-01")]
+    [InlineData("BT-2", "2026-10-01", "2026-10-01")]
+    [InlineData("BT-112", "1.234,50", "1234.5")]
+    [InlineData("BT-112", "1234,50 €", "1234.5")]
+    [InlineData("BT-112", "1234.50", "1234.5")]
+    [InlineData("BT-112", "1,234.50", "1234.5")]
+    [InlineData("BT-112", "1.234", "1234")]
+    [InlineData("BT-112", "1.234.567", "1234567")]
+    [InlineData("BT-112", "-12,5", "-12.5")]
+    [InlineData("BT-152", "19 %", "19")]
+    [InlineData("BT-129", "0,125", "0.125")]
+    [InlineData("BT-5", "eur", "EUR")]
+    [InlineData("BT-84", "de02 1203 0000 0000 2020 51", "DE02120300000000202051")]
+    [InlineData("BT-1", "  RE-1  ", "RE-1")]
+    public void What_a_person_types_becomes_a_value_of_the_model(string id, string typed, string expected)
+    {
+        Assert.Equal(expected, ValueText.Parse(id, typed, out var problem));
+        Assert.Null(problem);
+    }
+
+    [Theory]
+    [InlineData("BT-2", "31.02.2026", "Datum")]
+    [InlineData("BT-2", "morgen", "Datum")]
+    [InlineData("BT-112", "zwölf", "Zahl")]
+    [InlineData("BT-112", "12,3,4", "Zahl")]
+    public void What_has_not_the_form_of_the_field_is_refused(string id, string typed, string word)
+    {
+        Assert.Null(ValueText.Parse(id, typed, out var problem));
+        Assert.Contains(word, problem);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void An_empty_field_takes_the_value_away(string? typed)
+    {
+        Assert.Null(ValueText.Parse("BT-112", typed, out var problem));
+        Assert.Null(problem);
+    }
+
+    [Theory]
+    [InlineData("BT-112", "1234.5")]
+    [InlineData("BT-112", "1234")]
+    [InlineData("BT-146", "0.12345")]
+    [InlineData("BT-129", "1.234")]
+    [InlineData("BT-129", "1234")]
+    [InlineData("BT-152", "5.5")]
+    [InlineData("BT-2", "2026-10-01")]
+    [InlineData("BT-131", "-1234.567")]
+    public void A_field_that_nobody_touches_gives_its_value_back(string id, string value) => Assert.Equal(value, ValueText.Parse(id, ValueText.ForInput(id, value), out _));
+
+    [Fact]
+    public void The_label_does_not_repeat_the_section()
+    {
+        Assert.Equal("Name", ValueText.ShortLabel("BT-27"));
+        Assert.Equal("Land", ValueText.ShortLabel("BT-40"));
+        Assert.Equal("Rechnungsart", ValueText.ShortLabel("BT-3"));
+    }
+}
