@@ -29,7 +29,8 @@ public enum MessageSeverity
 }
 
 /// <summary>A remark of the reader: what it could not read, what it chose, what it guessed.</summary>
-public sealed record ExtractionMessage(MessageSeverity Severity, string Code, string Text);
+/// <param name="Detail">What the library or the program said (English, technical): for the history of the document, never beside the text.</param>
+public sealed record ExtractionMessage(MessageSeverity Severity, string Code, string Text, string? Detail = null);
 
 /// <summary>
 /// A raw field of the source, as it is: an XML path (<c>/Invoice/cac:InvoiceLine[2]/cbc:ID</c>) or a label found in the text (<c>text:Rechnungsnummer</c>).
@@ -110,6 +111,9 @@ public sealed class ExtractionResult
     public byte[]? EmbeddedXml { get; init; }
 
     public List<ExtractionMessage> Messages { get; init; } = [];
+
+    /// <summary>Nothing was read yet: the document needs the text recognition, and the reader was asked to leave that to another (see <see cref="InvoiceReader.ReadAsync"/>).</summary>
+    public bool NeedsRecognition { get; init; }
 
     public bool HasErrors => Messages.Any(m => m.Severity == MessageSeverity.Error);
 }

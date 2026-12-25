@@ -10,6 +10,12 @@ public enum FileKind
 }
 
 /// <summary>
+/// How a scanned page was straightened before it was read: turned clockwise by <paramref name="Turn"/> degrees (0, 90, 180, 270) and then by <paramref name="Tilt"/> (a few degrees). The
+/// original keeps lying as it came; whoever shows the page beside the values turns it the same way.
+/// </summary>
+public sealed record PageCorrection(int Page, int Turn, double Tilt);
+
+/// <summary>
 /// What InvoiceMesh found out about a file, in separate answers: the kind of file, the XML syntax and its version, the standard, the profile and its version,
 /// whether it is a hybrid (a PDF with the XML inside) or a scan. <see cref="Evidence"/> says why, in words, so that a person can follow the decision.
 /// </summary>
@@ -55,6 +61,9 @@ public sealed record DetectedFormat
 
     public int? PageCount { get; init; }
 
+    /// <summary>The pages that were turned or straightened before the text recognition; the places of the lines refer to the straightened pages. Null when all lay straight.</summary>
+    public IReadOnlyList<PageCorrection>? Straightened { get; init; }
+
     public IReadOnlyList<string> Evidence { get; init; } = [];
 
     /// <summary>A remark of the specification table ("Nur Kopfdaten ...").</summary>
@@ -94,7 +103,7 @@ public sealed record DetectedFormat
             parts.Add(Kind switch
             {
                 FileKind.Pdf when IsHybrid => "PDF mit XML",
-                FileKind.Pdf when !HasTextLayer => "PDF (Scan)",
+                FileKind.Pdf when !HasTextLayer && PageCount is not null => "PDF (Scan)",
                 FileKind.Pdf => "PDF",
                 FileKind.Image => ImageFormat ?? "Bild",
                 FileKind.Xml => "XML",
@@ -111,7 +120,7 @@ public sealed record DetectedFormat
         FileKind.Xml when Syntax == InvoiceSyntax.Ubl => "UBL",
         FileKind.Xml when Syntax is InvoiceSyntax.Cii or InvoiceSyntax.CiiZugferdV1 => "CII",
         FileKind.Xml => "XML",
-        FileKind.Pdf when !HasTextLayer => "Scan",
+        FileKind.Pdf when !HasTextLayer && PageCount is not null => "Scan",
         FileKind.Pdf => "PDF",
         FileKind.Image => "Bild",
         _ => "?",
