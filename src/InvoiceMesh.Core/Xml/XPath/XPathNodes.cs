@@ -3,10 +3,14 @@ using System.Xml.Linq;
 
 namespace InvoiceMesh.Core.Xml.XPath;
 
-/// <summary>A document with an index of its elements: the rules look for the same few names again and again.</summary>
+/// <summary>
+/// A document with an index of its elements: the rules look for the same few names again and again, and most of them for elements the document does not have. For one document and one thread.
+/// </summary>
 public sealed class XPathDocument
 {
     private readonly Dictionary<XName, List<XElement>> _byName;
+    private readonly Dictionary<PathNode, IReadOnlyList<object>> _found = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<XObject, int>? _order;
 
     public XPathDocument(XDocument document)
     {
@@ -20,6 +24,24 @@ public sealed class XPathDocument
     internal IReadOnlyList<XElement> All { get; }
 
     internal IReadOnlyList<XElement> Named(XName name) => _byName.TryGetValue(name, out var list) ? list : [];
+
+    /// <summary>What a path finds that starts at the root and has no conditions: the same for every node a rule is applied to.</summary>
+    internal IReadOnlyList<object> Once(PathNode path, Func<IReadOnlyList<object>> evaluate) => _found.TryGetValue(path, out var nodes) ? nodes : _found[path] = evaluate();
+
+    /// <summary>The place of a node in the document. LINQ to XML walks from sibling to sibling to compare two nodes, which takes minutes with thousands of lines.</summary>
+    internal int OrderOf(XObject node)
+    {
+        if (_order is null)
+        {
+            _order = new Dictionary<XObject, int>(ReferenceEqualityComparer.Instance);
+            foreach (var each in Document.DescendantNodes().Prepend<XObject>(Document))
+            {
+                _order[each] = _order.Count;
+            }
+        }
+
+        return _order.GetValueOrDefault(node, int.MaxValue);
+    }
 }
 
 /// <summary>What an expression is evaluated against: the item, its place in the sequence, the variables and the functions a rule file brings along.</summary>
@@ -209,7 +231,7 @@ internal sealed class UnionNode(IReadOnlyList<XPathNode> parts) : XPathNode
         var nodes = parts.SelectMany(p => p.Evaluate(c)).Distinct(ReferenceEqualityComparer.Instance).ToList();
         if (nodes.Count > 1 && nodes.All(n => n is XNode))
         {
-            nodes.Sort((a, b) => XNode.CompareDocumentOrder((XNode)a!, (XNode)b!));
+            return [.. nodes.OrderBy(n => c.Document.OrderOf((XObject)n!))!];
         }
 
         return nodes!;
@@ -268,6 +290,11 @@ internal sealed class StepNode(XPathAxis axis, XName? name, string test, IReadOn
 {
     public XPathAxis Axis => axis;
 
+    public bool HasPredicates => predicates.Count > 0;
+
+    /// <summary>True when the step can only find elements of a name the document does not have.</summary>
+    public bool FindsNothingIn(XPathDocument document) => name is not null && axis is XPathAxis.Child or XPathAxis.Descendant && document.Named(name).Count == 0;
+
     /// <summary>The same step from anywhere below the root, which is how a rule finds the nodes it is about.</summary>
     public StepNode Anywhere() => axis == XPathAxis.Child ? new StepNode(XPathAxis.Descendant, name, test, predicates, within) : this;
 
@@ -278,8 +305,27 @@ internal sealed class StepNode(XPathAxis axis, XName? name, string test, IReadOn
             throw new XPathException("A step needs a node to start from.");
         }
 
-        IReadOnlyList<object> found = axis == XPathAxis.Descendant && node is XDocument && name is not null ? c.Document.Named(name) : [.. Along(node).Where(Fits)];
-        return predicates.Count == 0 ? found : FilterNode.Filter(found, predicates, c);
+        var found = axis switch
+        {
+            XPathAxis.Descendant when node is XDocument && name is not null => c.Document.Named(name),
+            XPathAxis.Child when name is not null => node is XContainer container ? Children(container, name) : XPathValues.Empty,
+            _ => [.. Along(node).Where(Fits)],
+        };
+        return predicates.Count == 0 || found.Count == 0 ? found : FilterNode.Filter(found, predicates, c);
+    }
+
+    private static IReadOnlyList<object> Children(XContainer container, XName name)
+    {
+        List<object>? found = null;
+        for (var node = container.FirstNode; node is not null; node = node.NextNode)
+        {
+            if (node is XElement element && element.Name == name)
+            {
+                (found ??= []).Add(element);
+            }
+        }
+
+        return found ?? XPathValues.Empty;
     }
 
     private IEnumerable<XObject> Along(XObject node)
@@ -315,7 +361,48 @@ internal sealed class StepNode(XPathAxis axis, XName? name, string test, IReadOn
 /// <summary>A path: every step is evaluated for every node the step before it found.</summary>
 internal sealed class PathNode(bool isFromRoot, IReadOnlyList<XPathNode> steps) : XPathNode
 {
+    /// <summary>The steps at the beginning that only look for names. A condition behind one of them may be an error, which must not be skipped, so the last of them is the first that has one.</summary>
+    private readonly List<StepNode> _plain = Plain(steps);
+
+    private readonly bool _isConstant = isFromRoot && steps.All(s => s is StepNode { HasPredicates: false });
+
+    private static List<StepNode> Plain(IReadOnlyList<XPathNode> steps)
+    {
+        var plain = new List<StepNode>();
+        foreach (var step in steps)
+        {
+            if (step is not StepNode node)
+            {
+                break;
+            }
+
+            plain.Add(node);
+            if (node.HasPredicates)
+            {
+                break;
+            }
+        }
+
+        return plain;
+    }
+
     public override IReadOnlyList<object> Evaluate(XPathContext c)
+    {
+        if (c.Item is XObject || isFromRoot)
+        {
+            foreach (var step in _plain)
+            {
+                if (step.FindsNothingIn(c.Document))
+                {
+                    return XPathValues.Empty;
+                }
+            }
+        }
+
+        return _isConstant ? c.Document.Once(this, () => Walk(c)) : Walk(c);
+    }
+
+    private IReadOnlyList<object> Walk(XPathContext c)
     {
         IReadOnlyList<object> current;
         var start = 0;

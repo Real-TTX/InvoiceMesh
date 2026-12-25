@@ -86,6 +86,37 @@ public class XRechnungTests
         Assert.Contains(XRechnungLosses.Names(payments.Lost), n => n.StartsWith("Zahlung für Dritte", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("xrechnung/comprehensive-ubl.xml")]
+    [InlineData("xrechnung/sub-lines-ubl.xml")]
+    [InlineData("xrechnung/simple-cii.xml")]
+    public async Task What_would_be_left_out_is_known_without_the_check(string sample)
+    {
+        var xml = Samples.Bytes(sample);
+        var source = new XRechnungSource((await ReadAsync(xml)).Semantic, xml);
+
+        foreach (var syntax in new[] { InvoiceSyntax.Ubl, InvoiceSyntax.Cii })
+        {
+            Assert.Equal(XRechnungMaker.Make(source, syntax, Today).Lost, XRechnungMaker.LostIn(source, syntax));
+        }
+    }
+
+    [Fact]
+    public async Task An_XRechnung_with_thousands_of_lines_is_made_in_a_few_seconds()
+    {
+        var text = Samples.Text("xrechnung/simple-ubl.xml");
+        var from = text.IndexOf("<cac:InvoiceLine>", StringComparison.Ordinal);
+        var line = text[from..(text.IndexOf("</cac:InvoiceLine>", StringComparison.Ordinal) + "</cac:InvoiceLine>".Length)];
+        var xml = Encoding.UTF8.GetBytes(text.Insert(from, string.Concat(Enumerable.Repeat(line, 3000))));
+        var source = new XRechnungSource((await ReadAsync(xml)).Semantic, xml, true);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        // The sums do not fit any more, which is said after all of the rules were applied to all of the lines.
+        Assert.Contains(XRechnungMaker.Make(source, InvoiceSyntax.Ubl, Today).Problems, p => p.RuleId == "BR-CO-10");
+        Assert.Contains(XRechnungMaker.Make(source, InvoiceSyntax.Cii, Today).Problems, p => p.RuleId == "BR-CO-10");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"{watch.Elapsed.TotalSeconds:0.0} s");
+    }
+
     [Fact]
     public async Task What_only_the_original_says_is_named()
     {

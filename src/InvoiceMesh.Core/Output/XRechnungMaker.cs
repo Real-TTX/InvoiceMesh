@@ -11,7 +11,8 @@ namespace InvoiceMesh.Core.Output;
 /// <param name="Doc">The values as they count: read, with the corrections, without the lines a person deleted.</param>
 /// <param name="Xml">The XML of an electronic invoice; null for the text of a PDF or a scan.</param>
 /// <param name="IsCorrected">True when a person changed a value: then the original is not the answer any more.</param>
-public sealed record XRechnungSource(SemanticDocument Doc, byte[]? Xml = null, bool IsCorrected = false);
+/// <param name="Checked">What the official check found in the original, when it was made already: with thousands of lines it takes seconds.</param>
+public sealed record XRechnungSource(SemanticDocument Doc, byte[]? Xml = null, bool IsCorrected = false, IReadOnlyList<Finding>? Checked = null);
 
 /// <summary>A value of the invoice that the XRechnung cannot carry.</summary>
 /// <param name="Key">The key in the model, or null for something only the original has.</param>
@@ -64,9 +65,10 @@ public static class XRechnungMaker
         var original = root is null ? InvoiceSyntax.None : XmlInvoiceReader.Classify(root).Syntax;
         var chosen = syntax ?? (original == InvoiceSyntax.Cii ? InvoiceSyntax.Cii : InvoiceSyntax.Ubl);
 
-        if (!source.IsCorrected && source.Xml is { } bytes && original == chosen && IsXRechnung(source.Doc.Get("BT-24")))
+        if (IsAnswer(source, original, chosen))
         {
-            var (found, _) = StructuredValidator.Validate(bytes, FormatOf(source.Doc.Get("BT-24")), today);
+            var bytes = source.Xml!;
+            var found = source.Checked ?? StructuredValidator.Validate(bytes, FormatOf(source.Doc.Get("BT-24")), today).Findings;
             if (!found.Any(IsError))
             {
                 return new XRechnungResult(chosen, bytes, [], Warnings(found), [], IsOriginal: true);
@@ -85,6 +87,21 @@ public static class XRechnungMaker
 
         return new XRechnungResult(chosen, problems.Count == 0 ? xml : null, problems, Warnings(findings), Lost(source, root, original, xml));
     }
+
+    /// <summary>What an XRechnung in the syntax would leave out, without the check whether it is valid.</summary>
+    public static IReadOnlyList<XRechnungLoss> LostIn(XRechnungSource source, InvoiceSyntax syntax)
+    {
+        var root = source.Xml is null ? null : XmlNames.Load(source.Xml).Root;
+        var original = root is null ? InvoiceSyntax.None : XmlInvoiceReader.Classify(root).Syntax;
+        return IsAnswer(source, original, syntax) ? [] : Lost(source, root, original, XRechnungWriter.Write(source.Doc, syntax, root));
+    }
+
+    /// <summary>The rules an XRechnung with this identifier is checked with.</summary>
+    public static RuleSets RulesOf(string? specification) => FormatOf(specification).Rules;
+
+    /// <summary>True when the invoice is an XRechnung in the wanted syntax and nobody corrected it: if it is valid, nothing has to be made.</summary>
+    private static bool IsAnswer(XRechnungSource source, InvoiceSyntax original, InvoiceSyntax wanted)
+        => !source.IsCorrected && source.Xml is not null && original == wanted && IsXRechnung(source.Doc.Get("BT-24"));
 
     private static bool IsError(Finding f) => f.Severity == Severity.Error;
 

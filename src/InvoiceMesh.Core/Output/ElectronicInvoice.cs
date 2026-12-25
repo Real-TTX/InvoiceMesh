@@ -17,6 +17,7 @@ public sealed class ElectronicInvoice
     private readonly XElement _root;
     private readonly InvoiceSyntax _syntax;
     private readonly IReadOnlyDictionary<string, IReadOnlyList<int>> _places;
+    private (RuleSets Rules, List<Finding> Findings)? _checked;
 
     /// <param name="xml">The XML as it came.</param>
     /// <param name="correct">Lays the corrections over the values of the XML.</param>
@@ -49,7 +50,9 @@ public sealed class ElectronicInvoice
     {
         if (!IsCorrected)
         {
-            return StructuredValidator.Validate(_xml, format, today);
+            var result = StructuredValidator.Validate(_xml, format, today);
+            _checked = (format.Rules, result.Findings);
+            return result;
         }
 
         if (Doc.Get("BT-24") != format.SpecificationId)
@@ -74,12 +77,18 @@ public sealed class ElectronicInvoice
     /// <param name="syntax">Null for the syntax of the invoice.</param>
     public XRechnungResult ToXRechnung(InvoiceSyntax? syntax, DateOnly today)
     {
-        var made = XRechnungMaker.Make(new XRechnungSource(Doc, _xml, IsCorrected), syntax, today);
+        var found = _checked is { } check && check.Rules == XRechnungMaker.RulesOf(Doc.Get("BT-24")) ? check.Findings : null;
+        var made = XRechnungMaker.Make(new XRechnungSource(Doc, _xml, IsCorrected, found), syntax, today);
         return made with
         {
             Problems = [.. SemanticValidator.InPlace(made.Problems, _places)],
             Warnings = [.. SemanticValidator.InPlace(made.Warnings, _places)],
-            Lost = [.. made.Lost.Select(l => l.Key is null ? l : l with { Key = SemanticDocument.InPlace(l.Key, _places) })],
+            Lost = InPlace(made.Lost),
         };
     }
+
+    /// <summary>What an XRechnung in the syntax would leave out, without the check whether it is valid.</summary>
+    public IReadOnlyList<XRechnungLoss> LostIn(InvoiceSyntax syntax) => InPlace(XRechnungMaker.LostIn(new XRechnungSource(Doc, _xml, IsCorrected), syntax));
+
+    private List<XRechnungLoss> InPlace(IEnumerable<XRechnungLoss> lost) => [.. lost.Select(l => l.Key is null ? l : l with { Key = SemanticDocument.InPlace(l.Key, _places) })];
 }
