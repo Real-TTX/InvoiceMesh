@@ -90,6 +90,18 @@ public sealed class DocumentPageTests(AppFixture app) : IClassFixture<AppFixture
     }
 
     [DatabaseFact]
+    public async Task The_page_and_its_validation_count_the_same_unsure_values()
+    {
+        var (client, id) = await PaperAsync();
+        using var _ = client;
+        var pattern = new System.Text.RegularExpressions.Regex(@"(\d+) Werte sind\s+unsicher");
+        var page = pattern.Match(await AppFixture.TextAsync(client, $"/Invoices/Details?id={id}"));
+        var validation = pattern.Match(await AppFixture.TextAsync(client, $"/Invoices/Validation?id={id}"));
+        Assert.True(page.Success);
+        Assert.Equal(page.Groups[1].Value, validation.Groups[1].Value);
+    }
+
+    [DatabaseFact]
     public async Task A_line_has_a_page_of_its_own_and_a_deleted_one_is_gone_from_the_outputs()
     {
         var (client, id) = await PaperAsync();

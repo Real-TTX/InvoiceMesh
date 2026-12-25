@@ -32,7 +32,8 @@ public sealed class ValidationModel(InvoiceService invoices) : InvoicePage(invoi
         var all = Ctx.ValidationReport?.Findings ?? [];
         Findings = [.. all.Where(f => f.RuleId is not ("PLAUS-UNSURE" or "TEXT-LINES")).OrderBy(f => f.Severity).ThenBy(f => f.Scope).Select(ToRow)];
         Missing = [.. Ctx.XRechnungMissing.Where(m => !all.Any(f => f.Severity == Severity.Error && f.RuleId == m.RuleId && f.Location == m.Location)).Select(ToRow)];
-        UnsureCount = Doc.ReviewedDate is null ? all.Count(f => f.RuleId == "PLAUS-UNSURE") : 0;
+        // the same number as on the page of the document: values with their label beside them are not among them
+        UnsureCount = new DocumentReview(Ctx, []).UnsureCount;
         return Page();
     }
 
