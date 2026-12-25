@@ -15,3 +15,7 @@
 
 # The official XML schemas stay byte for byte as published (see src/InvoiceMesh.Core/Xsd/README.md).
 src/InvoiceMesh.Core/Xsd/**/*.xsd -text
+
+# So do the official rules (see src/InvoiceMesh.Core/Validation/Official/README.md).
+src/InvoiceMesh.Core/Validation/Official/en16931/*.sch -text
+src/InvoiceMesh.Core/Validation/Official/xrechnung/**/*.sch -text
