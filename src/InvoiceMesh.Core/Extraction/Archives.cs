@@ -28,18 +28,20 @@ public static class Archives
         long total = 0;
 
         ZipArchive archive;
+        IReadOnlyList<ZipArchiveEntry> entries;
         try
         {
             archive = new ZipArchive(new MemoryStream(zip), ZipArchiveMode.Read);
+            entries = archive.Entries;
         }
-        catch (InvalidDataException ex)
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
-            return new ArchiveContent([], [$"Das ZIP lässt sich nicht öffnen: {ex.Message}"]);
+            return new ArchiveContent([], ["Das ZIP ist beschädigt und lässt sich nicht öffnen."]);
         }
 
         using (archive)
         {
-            foreach (var entry in archive.Entries)
+            foreach (var entry in entries)
             {
                 var name = entry.FullName.Replace('\\', '/');
                 if (name.EndsWith('/') || IsNoise(name))
@@ -53,7 +55,18 @@ public static class Archives
                     break;
                 }
 
-                var bytes = Read(entry, maxFileBytes);
+                byte[]? bytes;
+                try
+                {
+                    bytes = Read(entry, maxFileBytes);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or IOException or NotSupportedException)
+                {
+                    // damaged, or packed with a password: the other files of the archive are fine
+                    skipped.Add($"„{name}“ ist beschädigt oder mit einem Passwort geschützt.");
+                    continue;
+                }
+
                 if (bytes is null)
                 {
                     skipped.Add($"„{name}“ ist größer als {maxFileBytes / 1024 / 1024} MB.");

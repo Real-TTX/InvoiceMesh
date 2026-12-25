@@ -81,4 +81,17 @@ public class ArchiveTests
         Assert.Empty(content.Files);
         Assert.Single(content.Skipped);
     }
+
+    [Fact]
+    public void A_damaged_file_in_a_zip_is_named_and_the_others_are_taken()
+    {
+        var zip = Zip(("kaputt.xml", Encoding.UTF8.GetBytes(new string('a', 500))), ("gut.xml", "<a/>"u8.ToArray()));
+
+        // the data of the first file begin behind its header (30 bytes and the name): a block type that does not exist
+        zip[30 + "kaputt.xml".Length] = 0xFF;
+        var content = Archives.Expand(zip, 1024 * 1024, 10 * 1024 * 1024);
+
+        Assert.Equal(["gut.xml"], content.Files.Select(x => x.Name));
+        Assert.Contains("kaputt.xml", Assert.Single(content.Skipped), StringComparison.Ordinal);
+    }
 }
