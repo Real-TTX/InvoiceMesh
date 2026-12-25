@@ -680,7 +680,7 @@ internal sealed partial class TextItems
                 continue;
             }
 
-            if (current is not null && !row.AfterGap && !row.IsRepeated && Continues(row, head))
+            if (current is not null && !row.AfterGap && !row.IsRepeated && Continues(row, head, current))
             {
                 current.More.Add(SpacesRegex().Replace(row.Text.Trim(), " "));
                 current.MoreRows.Add(i);
@@ -740,7 +740,7 @@ internal sealed partial class TextItems
         return PositionRegex().Match(row.Text) is { Success: true } m && row.Text[m.Length..].Trim() is { Length: > 1 } text ? (m.Groups[1].Value, SpacesRegex().Replace(text, " ")) : null;
     }
 
-    private bool Continues(TextRow row, Head head)
+    private bool Continues(TextRow row, Head head, Line line)
     {
         if (row.Text.Contains("IBAN", StringComparison.OrdinalIgnoreCase) || PageRegex().IsMatch(row.Text) || row.Cells.Count > 2)
         {
@@ -749,7 +749,14 @@ internal sealed partial class TextItems
 
         // Text at the left edge below a table whose descriptions stand further right is a heading or the next block.
         var column = head.Columns.FirstOrDefault(c => c.Kind == ColumnKind.Description);
-        return !_page.HasColumns || !head.Placed || column is null || row.Cells[0].Start >= column.Start - 1;
+        if (!_page.HasColumns || !head.Placed || column is null || row.Cells[0].Start >= column.Start - 1)
+        {
+            return true;
+        }
+
+        // The names can begin left of their heading; then a row that begins exactly below the name goes on with it.
+        var name = line.Name.Length == 0 ? -1 : line.Row.Text.IndexOf(line.Name, StringComparison.Ordinal);
+        return name > 0 && row.Cells[0].Start == name;
     }
 
     [GeneratedRegex(@"\b(?:Seite|Page|Página|Pagina|Sida|Side|Strona|Strana|Blatt)\s*:?\s*\d+", RegexOptions.IgnoreCase)]
