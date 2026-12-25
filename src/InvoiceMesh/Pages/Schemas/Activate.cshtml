@@ -28,6 +28,11 @@
         <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body"><strong>Noch ohne Quelle:</strong> @string.Join(", ", Model.WithoutSource.Take(8))@(Model.WithoutSource.Count > 8 ? $" und {Model.WithoutSource.Count - 8} weitere" : "")</div></div>
     }
 
+    @foreach (var export in Model.Exports)
+    {
+        <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body"><strong>Der Export „@export.Name“ verliert:</strong> @string.Join(", ", export.Groups)</div></div>
+    }
+
     @if (Model.Changes.Count > 0)
     {
         <section class="mat-card" aria-labelledby="changes-title">

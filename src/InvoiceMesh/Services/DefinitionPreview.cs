@@ -16,6 +16,9 @@ public sealed record DraftResult(NormalizationResult? Before, NormalizationResul
 /// <summary>What the draft does to one field, over all documents that were looked at, with one of them as an example.</summary>
 public sealed record ImpactField(string Group, string Field, int Documents, bool IsWorse, string? Before, string? After, long InvoiceId, string Invoice);
 
+/// <summary>An export and the groups it would lose.</summary>
+public sealed record ExportLoss(long Id, string Name, IReadOnlyList<string> Groups);
+
 /// <summary>What activating the draft would do to the documents there are.</summary>
 public sealed record DraftImpact(int Total, int Checked, int Changed, int Worse, IReadOnlyList<ImpactField> Fields);
 
@@ -26,6 +29,12 @@ public sealed class DefinitionPreview(ImDbContext db, InvoiceService invoices)
 {
     /// <summary>So many of the newest documents are looked at before the draft is activated: enough to see what changes, and still an answer at once.</summary>
     public const int ImpactLimit = 100;
+
+    /// <summary>The exports the draft takes something from, with the names of the groups: "Buchhaltung" and "Positionen".</summary>
+    public async Task<List<ExportLoss>> ExportsAsync(SchemaWork work, CancellationToken ct = default)
+        => work.ActiveDefinition is not { } active ? [] : [.. (await db.ExportProfile.AsNoTracking().Where(p => p.TargetSchemaId == work.Schema.Id).OrderBy(p => p.Name).ToListAsync(ct))
+            .Select(p => new ExportLoss(p.Id, p.Name, [.. ExportService.Options(p).Losing(active, work.Definition, work.Renames).Select(g => g.Label)]))
+            .Where(l => l.Groups.Count > 0)];
 
     private IQueryable<InvoiceDocument> Readable => db.Invoice.AsNoTracking().Where(i => i.CurrentExtractionId != null && i.CurrentRevisionId != null);
 

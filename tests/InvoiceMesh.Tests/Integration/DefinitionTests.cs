@@ -177,6 +177,29 @@ public sealed class DefinitionTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [DatabaseFact]
+    public async Task The_page_before_activating_names_the_exports_that_lose_something()
+    {
+        var schema = await CopyAsync("Export verliert");
+        await app.WithScopeAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<ImDbContext>();
+            db.ExportProfile.Add(new ExportProfile { Name = "Zeilen", TargetSchemaId = schema, OptionsJson = CoreJson.Serialize(new ExportOptions { Format = ExportFormat.Csv, CsvLayout = CsvLayout.ItemPerRow, RowGroup = "lines" }) });
+            db.ExportProfile.Add(new ExportProfile { Name = "Kopfdaten", TargetSchemaId = schema, OptionsJson = CoreJson.Serialize(new ExportOptions { Groups = ["invoice"] }) });
+            await db.SaveChangesAsync();
+        });
+        using var client = await AdminAsync();
+
+        // another technical name is no loss: the export takes it along
+        await EditorAsync(e => e.EditAsync(schema, null, edit => edit.RenameGroup(edit.Schema.Group("lines")!, "positionen")));
+        Assert.DoesNotContain("verliert:", await AppFixture.TextAsync(client, $"/Schemas/Activate?id={schema}"));
+
+        await EditorAsync(e => e.EditAsync(schema, null, edit => edit.Schema.Groups.RemoveAll(g => g.Key == "positionen")));
+        var page = await AppFixture.TextAsync(client, $"/Schemas/Activate?id={schema}");
+        Assert.Contains("Der Export „Zeilen“ verliert:", page);
+        Assert.DoesNotContain("Der Export „Kopfdaten“", page);
+    }
+
+    [DatabaseFact]
     public async Task A_draft_that_was_never_active_cannot_be_thrown_away()
     {
         var schema = await CopyAsync("Nie aktiv", activate: false);

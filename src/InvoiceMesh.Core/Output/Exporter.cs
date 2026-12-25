@@ -55,6 +55,13 @@ public sealed class ExportOptions
     public string XmlItem { get; set; } = "Item";
 
     public bool JsonIndented { get; set; } = true;
+
+    /// <summary>The groups this export names that are in force and that the next version no longer has: their columns, or all its rows, would be gone without a word.</summary>
+    public IEnumerable<SchemaGroup> Losing(SchemaDefinition now, SchemaDefinition next, IReadOnlyList<KeyRename> renames)
+    {
+        var rows = Format == ExportFormat.Csv && CsvLayout == CsvLayout.ItemPerRow ? RowGroup : null;
+        return now.Groups.Where(g => (Groups.Contains(g.Key, StringComparer.OrdinalIgnoreCase) || string.Equals(g.Key, rows, StringComparison.OrdinalIgnoreCase)) && next.Group(KeyRenames.Follow(renames, g.Key)) is null);
+    }
 }
 
 /// <summary>One invoice to export: its id in InvoiceMesh and its data in the schema.</summary>

@@ -20,6 +20,9 @@ public sealed class ActivateModel(DefinitionEditor editor, DefinitionPreview pre
     /// <summary>Fields nothing fills, by name: they stay empty in every document.</summary>
     public IReadOnlyList<string> WithoutSource { get; private set; } = [];
 
+    /// <summary>The exports that name something the draft no longer has.</summary>
+    public IReadOnlyList<ExportLoss> Exports { get; private set; } = [];
+
     protected override string TabKey => "fields";
 
     public async Task<IActionResult> OnGetAsync()
@@ -36,6 +39,7 @@ public sealed class ActivateModel(DefinitionEditor editor, DefinitionPreview pre
 
         Changes = Work.Changes();
         Impact = await Preview.ImpactAsync(Work, Aborted);
+        Exports = await Preview.ExportsAsync(Work, Aborted);
         Problems = Work.Definition.Problems();
         WithoutSource = [.. Work.Definition.AllFields().Where(f => string.IsNullOrEmpty(f.Field.DefaultValue) && !Work.Mappings.Any(m => m.Definition.RulesFor(SchemaDefinition.Target(f.Group.Key, f.Field.Key)).Any()))
             .Select(f => $"{f.Group.Label}: {f.Field.Label}")];
