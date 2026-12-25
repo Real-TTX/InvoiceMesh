@@ -18,7 +18,7 @@
             {
                 <im-input for="Input.Password" label="Passwort" type="password" autocomplete="new-password" required="true" hint="Mindestens 10 Zeichen" />
             }
-            <mat-field name="Input.Role" label="Rolle" kind="radios" value="@Model.Input.Role.ToString()" options="Roles" full="true" />
+            <mat-field name="Input.Role" label="Rolle" kind="radios" value="@Model.Input.Role.ToString()" options="Roles" />
             <im-switch for="Input.IsActive" label="Darf sich anmelden" full="true" />
         </div>
     </im-card>
@@ -37,7 +37,7 @@
     <im-card title="Anmeldung" icon="shield">
         @if (Model.ResetLink is not null)
         {
-            <div class="mat-alert mat-alert--success" role="status">
+            <div class="mat-alert ad-alert mat-alert--success" role="status">
                 @Ui.Icon("link")
                 <div class="mat-alert__body">
                     <strong>Gib diesen Link an @name weiter.</strong> Er gilt einmal und eine Stunde lang.

@@ -47,12 +47,11 @@ public sealed class IndexModel(UserService users, ICurrentUser current) : PageMo
         var me = current.UserId;
         Table = TableModel.Of("user-table", "Benutzer", result.Items,
         [
-            (new TableColumn("Name"), u => Ui.NameWithSub(u.Id == me ? $"{u.DisplayName} (du)" : u.DisplayName, $"/Admin/Users/Edit?id={u.Id}", u.Email)),
+            (new TableColumn("Name", Primary: true), u => Ui.NameWithSub(u.Id == me ? $"{u.DisplayName} (du)" : u.DisplayName, $"/Admin/Users/Edit?id={u.Id}", u.Email)),
             (new TableColumn("Rolle"), u => Ui.Text(Labels.Of(u.Role))),
             (new TableColumn("Zweiter Faktor", HideOnPhone: true), u => u.Totp is { IsConfirmed: true } ? Ui.Pill("An", "ok", "check") : Ui.Text("Aus")),
             (new TableColumn("Letzte Anmeldung", HideOnPhone: true), u => Ui.Text(u.LastLoginDate is null ? "Noch nie" : Fmt.Moment(u.LastLoginDate))),
             (new TableColumn("Status"), u => u.IsActive ? Ui.Pill("Aktiv", "ok") : Ui.Pill("Gesperrt", "error")),
-        ],
-        u => [new RowAction("edit", $"{u.DisplayName} bearbeiten", $"/Admin/Users/Edit?id={u.Id}")]) with { EmptyIcon = "users" };
+        ]) with { EmptyIcon = "users" };
     }
 }

@@ -34,7 +34,7 @@ public sealed class SystemModel(SystemService system, SystemStatusService status
         CanCreateDemo = await demo.IsEmptyAsync(ct);
         Checks = TableModel.Of("check-table", "Zustand", Status.Checks,
         [
-            (new TableColumn("Bereich"), c => Ui.NameWithSub(c.Title, c.Url, c.Text)),
+            (new TableColumn("Bereich", Primary: true), c => Ui.NameWithSub(c.Title, c.Url, c.Text)),
             (new TableColumn("Zustand"), c => Pill(c.Level)),
         ]);
 

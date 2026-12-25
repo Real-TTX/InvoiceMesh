@@ -2,6 +2,7 @@ using System.Net;
 using InvoiceMesh.Configuration;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace InvoiceMesh.Tests.Integration;
@@ -68,6 +69,53 @@ public sealed class SettingsPagesTests(AppFixture app) : IClassFixture<AppFixtur
     }
 
     [DatabaseFact]
+    public async Task The_connections_say_what_is_connected_and_with_which_place()
+    {
+        using var client = await AdminAsync();
+        var html = await AppFixture.TextAsync(client, "/Admin/Connections");
+        Assert.Contains("Nicht verbunden", html);
+        Assert.Contains("MATIDENTITY_AUTHORITY", html);
+
+        Config.Update(c => { c.Storage.Mode = StorageMode.Smb; c.Storage.Host = "nas.example.com"; c.Storage.Share = "Belege"; });
+        try
+        {
+            Assert.Contains("nas.example.com/Belege", await AppFixture.TextAsync(client, "/Admin/Connections"));
+        }
+        finally
+        {
+            Config.Update(c => { c.Storage.Mode = StorageMode.Local; c.Storage.Host = ""; c.Storage.Share = ""; });
+        }
+    }
+
+    [DatabaseFact]
+    public async Task The_active_plans_can_be_run_from_the_overview()
+    {
+        using var client = await AdminAsync();
+        await app.WithScopeAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<Data.ImDbContext>();
+            var target = new BackupTarget { Name = "Sofort", Kind = BackupTargetKind.Local, Path = "sofort" };
+            db.BackupTarget.Add(target);
+            await db.SaveChangesAsync();
+            db.BackupPlan.Add(new BackupPlan { Name = "Von Hand gestartet", TargetId = target.Id, Scope = BackupScope.SystemOnly, NextRunDate = DateTime.UtcNow.AddDays(1) });
+            await db.SaveChangesAsync();
+        });
+        Assert.Contains("Jetzt sichern", await AppFixture.TextAsync(client, "/Admin/Backup"));
+
+        Assert.Equal(HttpStatusCode.Redirect, (await AppFixture.PostFormAsync(client, "/Admin/Backup", new Dictionary<string, string>(), "/Admin/Backup?handler=Run")).StatusCode);
+
+        BackupRun? run = null;
+        for (var i = 0; i < 100 && run is null; i++)
+        {
+            await Task.Delay(100);
+            run = await app.WithScopeAsync(sp => sp.GetRequiredService<Data.ImDbContext>().BackupRun.AsNoTracking().FirstOrDefaultAsync(r => r.PlanName == "Von Hand gestartet"));
+        }
+
+        Assert.Equal(BackupRunStatus.Success, run?.Status);
+        Assert.Contains("Von Hand", await AppFixture.TextAsync(client, $"/Admin/Backup/Run?id={run!.Id}"));
+    }
+
+    [DatabaseFact]
     public async Task A_nas_that_does_not_answer_is_not_saved()
     {
         using var client = await AdminAsync();
@@ -120,6 +168,13 @@ public sealed class SettingsPagesTests(AppFixture app) : IClassFixture<AppFixtur
     public async Task The_system_page_says_what_is_not_in_order()
     {
         using var client = await AdminAsync();
+        await app.WithScopeAsync(async sp =>
+        {
+            // The other tests of this class make plans as well.
+            var db = sp.GetRequiredService<Data.ImDbContext>();
+            await db.BackupRun.ExecuteDeleteAsync();
+            await db.BackupPlan.ExecuteDeleteAsync();
+        });
         var html = await AppFixture.TextAsync(client, "/Admin/System");
         Assert.Contains("Deine Belege werden noch nicht gesichert.", html);
 

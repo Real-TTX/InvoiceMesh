@@ -6,7 +6,7 @@
         <im-summary />
         @if (Model.Check is var (ok, message))
         {
-            <div class="mat-alert mat-alert--@(ok ? "success" : "danger")" role="status">@Ui.Icon(ok ? "check-circle" : "alert")<div class="mat-alert__body">@message</div></div>
+            <div class="mat-alert ad-alert mat-alert--@(ok ? "success" : "danger")" role="status">@Ui.Icon(ok ? "check-circle" : "alert")<div class="mat-alert__body">@message</div></div>
         }
         <div class="mat-form__grid">
             <im-radios for="Input.Mode" label="Neue Belegdateien ablegen" items="StorageModel.Modes" full="true" />

@@ -3,3 +3,12 @@
 /* ---- The account: the QR code and the six digits stand in the middle of the card ---- */
 .ad-center { display: grid; justify-items: center; text-align: center; }
 .ad-link { margin-top: var(--mat-space-2); overflow-wrap: anywhere; user-select: all; }
+
+/* ---- Figures for who knows the machine: folded away in a card of their own ---- */
+.ad-details { margin: 0; }
+.ad-details > summary { padding: 0; }
+.ad-details[open] > summary { margin-bottom: var(--mat-space-4); }
+
+/* ---- A message in a card stands apart from the field below it ---- */
+.ad-alert { margin-bottom: var(--mat-space-4); }
+.mat-card__body > [data-validation-summary]:not([hidden]) { margin-bottom: var(--mat-space-4); }

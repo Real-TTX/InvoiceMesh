@@ -9,7 +9,7 @@
 @if (Model.RecoveryCodes is not null)
 {
     <im-card title="Deine Wiederherstellungscodes" icon="key">
-        <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">Bewahre sie sicher auf: Du siehst sie nur jetzt. Jeder gilt einmal, wenn du dein Handy nicht hast.</div></div>
+        <div class="mat-alert ad-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">Bewahre sie sicher auf: Du siehst sie nur jetzt. Jeder gilt einmal, wenn du dein Handy nicht hast.</div></div>
         <ul class="im-codes" id="recovery-codes">
             @foreach (var code in Model.RecoveryCodes)
             {

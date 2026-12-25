@@ -205,6 +205,17 @@ public sealed class RadiosTagHelper : BoundFieldTagHelper
         field.Kind = "radios";
         field.Options = [.. Choices(Items)];
     }
+
+    /// <summary>The radios of MatUi 0.20.0 do not span the grid by themselves; the wrapper does it for them.</summary>
+    public override void Process(TagHelperContext context, TagHelperOutput output)
+    {
+        base.Process(context, output);
+        if (Full)
+        {
+            output.PreElement.SetHtmlContent("<div class=\"mat-field--full\">");
+            output.PostElement.SetHtmlContent("</div>");
+        }
+    }
 }
 
 /// <summary>

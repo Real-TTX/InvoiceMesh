@@ -14,7 +14,7 @@
     <im-card title="Scans und Fotos" icon="scan">
         @if (!Model.OcrAvailable)
         {
-            <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">Die Texterkennung fehlt auf diesem System: Scans und Fotos bleiben ungelesen.</div></div>
+            <div class="mat-alert ad-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">Die Texterkennung fehlt auf diesem System: Scans und Fotos bleiben ungelesen.</div></div>
         }
         <im-picker for="Input.OcrLanguages" label="Sprachen der Belege" items="Model.Languages" multiple="true" required="true" />
     </im-card>

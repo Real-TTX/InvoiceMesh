@@ -52,7 +52,7 @@ public sealed class ActivityModel(ActivityService activity, TimeProvider clock) 
         Pager = result.Pager;
         Table = TableModel.Of("activity-table", "Aktivität", result.Items,
         [
-            (new TableColumn("Aktion"), a => Ui.NameWithSub(a.Action, null, a.Summary)),
+            (new TableColumn("Aktion", Primary: true), a => Ui.NameWithSub(a.Action, null, a.Summary)),
             (new TableColumn("Person"), a => Ui.Text(a.UserName ?? "InvoiceMesh")),
             (new TableColumn("Zeit"), a => Ui.Text(Fmt.Moment(a.OccurredDate))),
             (new TableColumn("Adresse", HideOnPhone: true, Mono: true), a => Ui.Text(a.IpAddress)),
