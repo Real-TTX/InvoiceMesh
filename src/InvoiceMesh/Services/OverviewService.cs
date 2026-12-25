@@ -86,7 +86,4 @@ public sealed class OverviewService(ImDbContext db, TimeProvider clock)
     public async Task<IReadOnlyList<FormatCount>> FormatsAsync(CancellationToken ct = default)
         => [.. (await db.Invoice.Where(i => i.FormatCode != "").GroupBy(i => i.FormatCode).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
             .OrderByDescending(g => g.Count).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => new FormatCount(g.Key, g.Count))];
-
-    /// <summary>Removes ended sessions, run-out links and old logs now (the daily maintenance does the same).</summary>
-    public Task<MaintenanceResult> MaintainAsync(CancellationToken ct = default) => MaintenanceService.RunAsync(db, clock, ct);
 }

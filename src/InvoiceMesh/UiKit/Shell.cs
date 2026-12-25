@@ -116,7 +116,6 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
             [
                 new("Zielschemas", "/Schemas", "layers", c.SchemaDrafts > 0 ? NavBadge.Dot("info", "Schema-Entwürfe") : null),
                 new("Mappings", "/Mappings", "shuffle", c.MappingDrafts > 0 ? NavBadge.Dot("info", "Mapping-Entwürfe") : null),
-                new("Formate", "/Formats", "file-code"),
             ]),
         ]);
     }
@@ -138,13 +137,13 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
         ]),
         new("System",
         [
-            new("Speicher (NAS)", "/Admin/Storage", "hard-drive"),
-            new("Backup", null, "archive", Children:
+            new("Speicher", "/Admin/Storage", "hard-drive"),
+            new("Sicherung", null, "archive", Children:
             [
                 new("Übersicht", "/Admin/Backup", null),
                 new("Pläne", "/Admin/Backup/Plans", null),
                 new("Ziele", "/Admin/Backup/Targets", null),
-                new("Wiederherstellung", "/Admin/Backup/Restore", null),
+                new("Wiederherstellen", "/Admin/Backup/Restore", null),
             ]),
             new("Sicherheit", "/Admin/Security", "shield"),
             new("Verbindungen", "/Admin/Connections", "plug"),
@@ -159,7 +158,6 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
     private static List<UserMenuItem> UserMenu() =>
     [
         new("Mein Konto", "/Account/Profile", "user"),
-        new("Sicherheit", "/Account/Security", "shield"),
         new("Abmelden", "/Account/Logout", "logout", Danger: true, SeparatorBefore: true, Post: true),
     ];
 }

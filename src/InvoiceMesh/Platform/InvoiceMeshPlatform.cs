@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.Text.Json;
+using InvoiceMesh.Configuration;
+using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Backup;
 using InvoiceMesh.UiKit;
@@ -9,10 +12,11 @@ namespace InvoiceMesh.Platform;
 /// <summary>
 /// InvoiceMesh as an app of the platform contract (MatDesign docs/PLATFORM.md, contract 2) on the shared package MatPlatform (the folder <c>MatPlatform/</c>, a copy):
 /// how a consumer such as Mattiverse shows InvoiceMesh (<see cref="Describe"/>), what it consumes (the sign-in through MatIdentity), what it adds to a home screen,
-/// its values and what its buttons do. The values come from the services: no DbContext here, this is the web layer.
+/// its values, its settings and what its buttons do. The values come from the services: no DbContext here, this is the web layer.
 /// </summary>
-public sealed class InvoiceMeshPlatform(OverviewService overview, InstanceSettings instance, ILogger<InvoiceMeshPlatform> log)
-    : IMatPlatformState, IMatPlatformConfiguration, IMatPlatformActions, IMatPlatformHealth
+public sealed class InvoiceMeshPlatform(
+    OverviewService overview, SystemStatusService status, SystemService system, ConfigStore config, InstanceSettings instance, ActivityLogger activity, ILogger<InvoiceMeshPlatform> log)
+    : IMatPlatformState, IMatPlatformConfiguration, IMatPlatformActions, IMatPlatformHealth, IMatPlatformWidgets
 {
     /// <summary>The id of InvoiceMesh in the platform (and the default client id at MatIdentity).</summary>
     public const string AppId = "invoicemesh";
@@ -43,20 +47,33 @@ public sealed class InvoiceMeshPlatform(OverviewService overview, InstanceSettin
             Url = "/Invoices",
             Audience = MatAudience.Admin,
         });
+        o.Widget(new MatWidget("review", T("Zu prüfen", "To review"), MatWidgetKinds.List, "medium")
+        {
+            Icon = "eye",
+            Url = "/Invoices?view=review",
+            Audience = MatAudience.Admin,
+        });
 
         o.Page("overview", T("Übersicht", "Overview"), "dashboard",
-            MatSection.Tiles("documents", "documentsLast7Days", "review", "failed", "waiting", "users", "lastBackup"),
-            MatSection.Actions("openApp", "openUsers", "openConnections", "openSystem", "maintain"));
+            MatSection.Tiles("documents", "documentsLast7Days", "lastReceipt", "review", "failed", "invalid", "waiting", "users", "storage", "ocr", "backup", "lastBackup"),
+            MatSection.Actions("openApp", "openUsers", "openConnections", "openSystem", "runIntake", "runBackup", "maintain"));
         o.Page("settings", T("Einstellungen", "Settings"), "settings",
-            MatSection.Form(T("Allgemein", "General"), "publicUrl"));
+            MatSection.Form(T("Allgemein", "General"), "publicUrl"),
+            MatSection.Form(T("Verarbeitung", "Processing"), "maxUploadMb", "ocrLanguages", "autoXRechnung", "xRechnungSyntax", "autoPdf"),
+            MatSection.Form(T("Sicherheit", "Security"), "requireTotpForAdmins", "sessionDays", "shareLinkDays"));
 
         o.Tile("documents", T("Belege", "Documents"), icon: "file-text");
         o.Tile("documentsLast7Days", T("Belege in 7 Tagen", "Documents in 7 days"), icon: "activity");
+        o.Tile("lastReceipt", T("Letzter Eingang", "Last receipt"), "time", icon: "clock");
         o.Tile("review", T("Zu prüfen", "To review"), icon: "eye");
-        o.Tile("failed", T("Fehlgeschlagen", "Failed"), icon: "alert");
+        o.Tile(new MatStateItem("failed", T("Nicht lesbar", "Not readable")) { Icon = "alert", WarnAbove = 0 });
+        o.Tile("invalid", T("Ungültig", "Invalid"), icon: "x-circle");
         o.Tile("waiting", T("In Verarbeitung", "In processing"), icon: "clock");
         o.Tile("users", T("Aktive Benutzer", "Active users"), icon: "users");
-        o.Tile("lastBackup", T("Letztes Backup", "Last backup"), "time", icon: "archive");
+        o.Tile("storage", T("Belegdateien", "Document files"), icon: "hard-drive", unit: "bytes");
+        o.Tile("ocr", T("Texterkennung", "Text recognition"), "status", icon: "eye");
+        o.Tile("backup", T("Sicherung", "Backup"), "status", icon: "archive");
+        o.Tile("lastBackup", T("Letzte vollständige Sicherung", "Last whole backup"), "time", icon: "archive");
 
         var address = new MatField("publicUrl", T("Öffentliche Adresse", "Public address"), "url")
         {
@@ -69,11 +86,28 @@ public sealed class InvoiceMeshPlatform(OverviewService overview, InstanceSettin
             Fixed = true,
             Hint = T("Festgelegt durch MAT_PUBLIC_URL.", "Set by MAT_PUBLIC_URL."),
         });
+        o.Field(new MatField("maxUploadMb", T("Größte Datei (MB)", "Largest file (MB)"), "number") { Required = true, Min = 1, Max = 200 });
+        o.Field(new MatField("ocrLanguages", T("Sprachen der Texterkennung", "Languages of the text recognition"), "text")
+        {
+            Required = true, Max = 200, Pattern = "[a-z_]+(\\+[a-z_]+)*", Placeholder = "deu+eng",
+        });
+        o.Field(new MatField("autoXRechnung", T("XRechnung von selbst erzeugen", "Make the XRechnung by itself"), "bool"));
+        o.Field(new MatField("xRechnungSyntax", T("Format der XRechnung", "Format of the XRechnung"), "select")
+        {
+            Options = [new("Auto", T("Wie das Original", "Like the original")), new("Ubl", "UBL"), new("Cii", "CII")],
+            ShowIf = MatField.When(("autoXRechnung", true)),
+        });
+        o.Field(new MatField("autoPdf", T("Lesbares PDF erzeugen", "Make a readable PDF"), "bool"));
+        o.Field(new MatField("requireTotpForAdmins", T("Administratoren brauchen einen zweiten Faktor", "Administrators need a second factor"), "bool"));
+        o.Field(new MatField("sessionDays", T("Angemeldet bleiben (Tage)", "Stay signed in (days)"), "number") { Required = true, Min = 1, Max = 365 });
+        o.Field(new MatField("shareLinkDays", T("Freigabe-Links gelten (Tage)", "Share links live (days)"), "number") { Required = true, Min = 1, Max = 365 });
 
         o.LinkAction("openApp", T("Öffnen", "Open"), "external", "/");
         o.LinkAction("openUsers", T("Benutzer", "Users"), "users", "/Admin/Users");
         o.LinkAction("openConnections", T("Verbindungen", "Connections"), "plug", "/Admin/Connections");
         o.LinkAction("openSystem", T("System", "System"), "settings", "/Admin/System");
+        o.PostAction("runIntake", T("Eingänge abholen", "Fetch the intakes"), "download");
+        o.PostAction("runBackup", T("Jetzt sichern", "Back up now"), "archive");
         o.PostAction("maintain", T("Aufräumen", "Clean up"), "broom",
             T("Beendete Sitzungen, abgelaufene Links und alte Protokolle jetzt entfernen?", "Remove ended sessions, expired links and old logs now?"));
 
@@ -82,60 +116,151 @@ public sealed class InvoiceMeshPlatform(OverviewService overview, InstanceSettin
     }
 
     public async Task<IReadOnlyList<MatHealthCheck>> CheckHealthAsync(MatPlatformCall call, CancellationToken ct)
-        => await overview.CanConnectAsync(ct)
-            ? [new MatHealthCheck("database", "ok")]
-            : [new MatHealthCheck("database", "down", call.T("Die Datenbank ist nicht erreichbar.", "The database cannot be reached."))];
+    {
+        if (!await overview.CanConnectAsync(ct))
+        {
+            return [new MatHealthCheck("database", "down", call.T("Die Datenbank ist nicht erreichbar.", "The database cannot be reached."))];
+        }
+
+        // What only somebody should know about (no backup is set up yet) is no fault of the app; what does not work makes it "degraded".
+        return
+        [
+            new MatHealthCheck("database", "ok"),
+            .. (await status.GetAsync(ct)).Checks.Select(c => c.Level == CheckLevel.Error
+                ? new MatHealthCheck(c.Id, "degraded", call.T($"{c.Title}: {c.Text}", English(c.Id)))
+                : new MatHealthCheck(c.Id, "ok")),
+        ];
+    }
+
+    private static string English(string check) => check switch
+    {
+        "storage" => "No file can be written to the storage.",
+        "ocr" => "Text recognition is missing: scans stay unread.",
+        "backup" => "The last backup failed.",
+        "administrator" => "There is no active administrator.",
+        _ => "This check failed.",
+    };
 
     public async Task<IReadOnlyDictionary<string, MatStateValue>> GetStateAsync(MatPlatformCall call, CancellationToken ct)
     {
-        var s = await overview.FiguresAsync(ct);
+        var f = await overview.FiguresAsync(ct);
+        var s = await status.GetAsync(ct);
+        var backup = s.Backup;
         return new Dictionary<string, MatStateValue>
         {
-            ["documents"] = new(s.Documents),
-            ["documentsLast7Days"] = new(s.DocumentsLast7Days),
-            ["review"] = new(s.Review),
-            ["failed"] = new(s.Failed),
-            ["waiting"] = new(s.Waiting),
-            ["users"] = new(s.Users),
-            ["lastBackup"] = new(s.LastBackup is { } last ? new DateTimeOffset(DateTime.SpecifyKind(last, DateTimeKind.Utc)) : null),
+            ["documents"] = new(f.Documents),
+            ["documentsLast7Days"] = new(f.DocumentsLast7Days),
+            ["lastReceipt"] = Time(s.LastReceipt),
+            ["review"] = new(f.Review),
+            ["failed"] = new(f.Failed),
+            ["invalid"] = new(s.Invalid),
+            ["waiting"] = new(f.Waiting),
+            ["users"] = new(f.Users),
+            ["storage"] = new((await system.GetFilesAsync(ct)).Bytes, s.Storage.Writable ? null : "error"),
+            ["ocr"] = s.OcrAvailable ? new("ok", Text: call.T("Bereit", "Ready")) : new("error", Text: call.T("Fehlt", "Missing")),
+            ["backup"] = backup.State switch
+            {
+                BackupState.Good => new("ok", Text: call.T("In Ordnung", "Fine")),
+                BackupState.Failed => new("error", Text: call.T("Fehlgeschlagen", "Failed")),
+                BackupState.Incomplete => new("warn", Text: call.T("Mit Fehlern", "With gaps")),
+                BackupState.Paused => new("warn", Text: call.T("Angehalten", "Paused")),
+                BackupState.Waiting => new("info", Text: call.T("Noch nicht gelaufen", "Not run yet")),
+                _ => new("warn", Text: call.T("Nicht eingerichtet", "Not set up")),
+            },
+            ["lastBackup"] = Time(backup.LastGood),
         };
     }
 
-    public Task<IReadOnlyDictionary<string, object?>> GetConfigurationAsync(MatPlatformCall call, CancellationToken ct)
-        => Task.FromResult<IReadOnlyDictionary<string, object?>>(new Dictionary<string, object?> { ["publicUrl"] = instance.PublicUrl ?? "" });
+    private static MatStateValue Time(DateTime? utc) => new(utc is { } time ? new DateTimeOffset(DateTime.SpecifyKind(time, DateTimeKind.Utc)) : null);
 
-    public Task<IReadOnlyDictionary<string, string>> ConfigureAsync(IReadOnlyDictionary<string, JsonElement> values, MatPlatformCall call, CancellationToken ct)
+    public async Task<IReadOnlyList<MatWidgetItem>?> GetWidgetAsync(string id, MatPlatformCall call, CancellationToken ct)
+        => id != "review" ? null : [.. (await overview.ToDoAsync(8, ct)).Select(i => new MatWidgetItem(i.InvoiceNumber ?? i.FileName)
+        {
+            Subtitle = i.SellerName,
+            Icon = "file-text",
+            Url = $"/Invoices/Details?id={i.Id.ToString(CultureInfo.InvariantCulture)}",
+            Time = new DateTimeOffset(DateTime.SpecifyKind(i.ReceivedDate, DateTimeKind.Utc)),
+            Level = i.ProcessingStatus == ProcessingStatus.Failed ? "error" : "warn",
+        })];
+
+    public Task<IReadOnlyDictionary<string, object?>> GetConfigurationAsync(MatPlatformCall call, CancellationToken ct)
+    {
+        var (p, s) = (config.Current.Processing, config.Current.Security);
+        return Task.FromResult<IReadOnlyDictionary<string, object?>>(new Dictionary<string, object?>
+        {
+            ["publicUrl"] = instance.PublicUrl ?? "",
+            ["maxUploadMb"] = p.MaxUploadMb,
+            ["ocrLanguages"] = p.OcrLanguages,
+            ["autoXRechnung"] = p.AutoXRechnung,
+            ["xRechnungSyntax"] = p.XRechnungSyntax.ToString(),
+            ["autoPdf"] = p.AutoPdf,
+            ["requireTotpForAdmins"] = s.RequireTotpForAdmins,
+            ["sessionDays"] = s.SessionDays,
+            ["shareLinkDays"] = s.ShareLinkDays,
+        });
+    }
+
+    /// <summary>The package has checked the kind and the range of every value against the description before it comes here.</summary>
+    public async Task<IReadOnlyDictionary<string, string>> ConfigureAsync(IReadOnlyDictionary<string, JsonElement> values, MatPlatformCall call, CancellationToken ct)
     {
         var errors = new Dictionary<string, string>();
-        foreach (var (key, value) in values)
+        if (values.TryGetValue("publicUrl", out var url))
         {
-            if (key != "publicUrl" || value.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+            if (instance.PublicUrlVariable is { } variable)
             {
-                errors[key] = call.T("Dieser Wert passt nicht.", "This value does not fit.");
+                errors["publicUrl"] = call.T($"Festgelegt durch {variable}.", $"Set by {variable}.");
             }
-            else if (instance.PublicUrlFixed)
+            else if (!instance.SetPublicUrl(url.ValueKind == JsonValueKind.Null ? null : url.GetString()))
             {
-                errors[key] = call.T("Festgelegt durch MAT_PUBLIC_URL.", "Set by MAT_PUBLIC_URL.");
-            }
-            else if (!instance.SetPublicUrl(value.GetString()))
-            {
-                errors[key] = call.T("Eine vollständige Adresse mit http:// oder https://.", "A complete address with http:// or https://.");
+                errors["publicUrl"] = call.T("Eine vollständige Adresse mit http:// oder https://.", "A complete address with http:// or https://.");
             }
         }
 
-        log.LogInformation("Settings changed through the platform API by {Caller}: {Keys}", call.Caller, string.Join(", ", values.Keys.Except(errors.Keys)));
-        return Task.FromResult<IReadOnlyDictionary<string, string>>(errors);
+        config.Update(c =>
+        {
+            foreach (var (key, value) in values)
+            {
+                switch (key)
+                {
+                    case "maxUploadMb": c.Processing.MaxUploadMb = Whole(value); break;
+                    case "ocrLanguages": c.Processing.OcrLanguages = value.GetString()!; break;
+                    case "autoXRechnung": c.Processing.AutoXRechnung = value.ValueKind == JsonValueKind.True; break;
+                    case "xRechnungSyntax": c.Processing.XRechnungSyntax = Enum.TryParse<XRechnungSyntaxChoice>(value.GetString(), out var syntax) ? syntax : XRechnungSyntaxChoice.Auto; break;
+                    case "autoPdf": c.Processing.AutoPdf = value.ValueKind == JsonValueKind.True; break;
+                    case "requireTotpForAdmins": c.Security.RequireTotpForAdmins = value.ValueKind == JsonValueKind.True; break;
+                    case "sessionDays": c.Security.SessionDays = Whole(value); break;
+                    case "shareLinkDays": c.Security.ShareLinkDays = Whole(value); break;
+                }
+            }
+        });
+
+        var changed = string.Join(", ", values.Keys.Except(errors.Keys));
+        await activity.LogAsync("Einstellungen über eine verbundene App geändert", "Settings", null, changed);
+        log.LogInformation("Settings changed through the platform API by {Caller}: {Keys}", call.Caller, changed);
+        return errors;
     }
+
+    /// <summary>A whole number, also from "25.0".</summary>
+    private static int Whole(JsonElement value) => (int)Math.Round(value.GetDouble());
 
     public async Task<MatActionResult?> RunActionAsync(string id, MatPlatformCall call, CancellationToken ct)
     {
-        if (id != "maintain")
+        MatActionResult? result = id switch
         {
-            return null;
+            "runIntake" => await system.RunIntakesSoonAsync(ct) is > 0 and var intakes
+                ? new(true, call.T($"{Ui.Plural(intakes, "Eingang wird", "Eingänge werden")} abgeholt.", $"{intakes} intakes are being fetched."))
+                : new(false, call.T("Es ist kein Eingang eingeschaltet.", "No intake is switched on.")),
+            "runBackup" => await system.RunBackupsSoonAsync(ct) > 0
+                ? new(true, call.T("Die Sicherung startet.", "The backup starts."))
+                : new(false, call.T("Es läuft kein Plan: Richte unter „Sicherung“ einen ein.", "No plan is active: set one up under Backup.")),
+            "maintain" => await system.MaintainAsync(ct) is { } cleaned ? new(true, call.T($"{Ui.Plural(cleaned.Total, "alter Eintrag", "alte Einträge")} entfernt.", $"{cleaned.Total} old rows removed.")) : null,
+            _ => null,
+        };
+        if (result is { Ok: true })
+        {
+            log.LogInformation("{Action} through the platform API by {Caller}", id, call.Caller);
         }
 
-        await overview.MaintainAsync(ct);
-        log.LogInformation("Maintenance through the platform API by {Caller}", call.Caller);
-        return new MatActionResult(true, call.T("Aufgeräumt.", "Cleaned up."));
+        return result;
     }
 }

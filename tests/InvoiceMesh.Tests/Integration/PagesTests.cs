@@ -70,7 +70,7 @@ public sealed class PagesTests : IClassFixture<AppFixture>
             $"/Schemas/Group?id={schema}&group=lines", $"/Schemas/Group?id={schema}", $"/Schemas/Versions?id={schema}",
             "/Mappings", "/Mappings/Edit", $"/Mappings/Edit?id={mapping}", $"/Mappings/Rule?id={mapping}&target=invoice.number", $"/Mappings/Rule?id={mapping}&target=lines.name",
             $"/Mappings/Test?id={mapping}", $"/Mappings/Versions?id={mapping}",
-            "/Exports", "/Exports/Edit", $"/Exports/Edit?id={export}", $"/Exports/Run?id={export}", "/Formats",
+            "/Exports", "/Exports/Edit", $"/Exports/Edit?id={export}", $"/Exports/Run?id={export}",
             "/Admin/Users", "/Admin/Users/Edit", "/Admin/Shares", $"/Admin/Shares/Edit?id={share}", "/Admin/Processing", "/Admin/Formats", "/Admin/Formats/Edit",
             "/Admin/Storage", "/Admin/Backup", "/Admin/Backup/Plans", "/Admin/Backup/Plans/Edit", "/Admin/Backup/Targets", "/Admin/Backup/Targets/Edit", "/Admin/Backup/Restore", "/Admin/Security", "/Admin/Activity",
             "/Admin/System", "/Account/Profile", "/Account/Security",

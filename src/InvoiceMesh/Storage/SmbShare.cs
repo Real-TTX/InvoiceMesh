@@ -47,7 +47,7 @@ public sealed class SmbShare(SmbOptions options)
                     session.CloseQuietly(handle);
                 }
 
-                return new ShareCheck(true, $"Verbunden mit {options.Host}, Freigabe „{options.Share}“, Ordner „{FolderPath()}“: Dateien können geschrieben werden.", FreeSpace(session));
+                return new ShareCheck(true, "Das NAS funktioniert.", FreeSpace(session));
             }
             catch (StorageException ex)
             {

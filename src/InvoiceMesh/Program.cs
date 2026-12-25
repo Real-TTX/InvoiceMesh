@@ -119,6 +119,9 @@ builder.Services.AddHttpClient(ExportPlanService.HttpClientName, c => c.Timeout 
 builder.Services.AddHostedService<ProcessingWorker>();
 builder.Services.AddHostedService<MaintenanceService>();
 builder.Services.AddScoped<SystemService>();
+builder.Services.AddScoped<FormatService>();
+builder.Services.AddScoped<StorageSettings>();
+builder.Services.AddScoped<SystemStatusService>();
 builder.Services.AddScoped<DemoData>();
 builder.Services.AddScoped<NavCounts>();
 builder.Services.AddScoped<ShellFactory>();

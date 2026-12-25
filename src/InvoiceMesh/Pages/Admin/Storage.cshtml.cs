@@ -1,162 +1,108 @@
-using System.ComponentModel.DataAnnotations;
 using InvoiceMesh.Configuration;
-using InvoiceMesh.Data;
 using InvoiceMesh.Services;
 using InvoiceMesh.Storage;
 using InvoiceMesh.UiKit;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace InvoiceMesh.Pages.Admin;
 
-/// <summary>Where the documents and generated files are kept: the volume of the container, or a share of a NAS (SMB). Files written earlier stay where they are, or are moved on request.</summary>
-public sealed class StorageModel(ConfigStore config, SecretProtector secrets, FileStoreService files, ImDbContext db, ActivityLogger log) : PageModelBase
+/// <summary>Where the files of the documents are kept: the data folder, or a NAS. Files written earlier stay where they are and work, or are moved on request.</summary>
+public sealed class StorageModel(StorageSettings storage, SystemService system, FileStoreService files, ActivityLogger log) : PageModelBase
 {
     public sealed class InputModel
     {
-        [Display(Name = "Speicherort")]
         public StorageMode Mode { get; set; } = StorageMode.Local;
 
-        [Display(Name = "Server")]
-        public string Host { get; set; } = "";
+        public string? Host { get; set; }
 
-        [Display(Name = "Freigabe")]
-        public string Share { get; set; } = "";
+        public string? Share { get; set; }
 
-        [Display(Name = "Ordner in der Freigabe")]
-        public string Path { get; set; } = "InvoiceMesh";
+        public string? Folder { get; set; } = StorageSettings.DefaultFolder;
 
-        [Display(Name = "Domäne (optional)")]
         public string? Domain { get; set; }
 
-        [Display(Name = "Benutzername")]
         public string? UserName { get; set; }
 
-        [Display(Name = "Passwort")]
         public string? Password { get; set; }
     }
 
-    public sealed record Usage(int LocalFiles, long LocalBytes, int SmbFiles, long SmbBytes);
+    public static readonly List<SelectListItem> Modes = [new("Im Datenordner", nameof(StorageMode.Local)), new("Auf dem NAS", nameof(StorageMode.Smb))];
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    public bool HasPassword => !string.IsNullOrEmpty(config.Current.Storage.PasswordProtected);
+    public bool HasPassword => storage.HasPassword;
 
-    public Usage Stored { get; private set; } = new(0, 0, 0, 0);
+    public StoredFiles Stored { get; private set; } = null!;
 
-    public string? Test { get; private set; }
+    /// <summary>What "Prüfen" found out.</summary>
+    public (bool Ok, string Message)? Check { get; private set; }
 
-    public bool TestOk { get; private set; }
+    /// <summary>Files that are not in the place that is chosen: they can be moved there.</summary>
+    public FileCount Elsewhere => storage.Current.Mode == StorageMode.Smb ? Stored.Local : Stored.Nas;
 
-    public IReadOnlyList<string> Shares { get; private set; } = [];
+    public bool OnNas => storage.Current.Mode == StorageMode.Smb;
 
     public async Task OnGetAsync()
     {
         await PrepareAsync();
-        var s = config.Current.Storage;
-        Input = new InputModel { Mode = s.Mode, Host = s.Host, Share = s.Share, Path = s.Path, Domain = s.Domain, UserName = s.UserName };
+        var s = storage.Current;
+        Input = new InputModel { Mode = s.Mode, Host = s.Host, Share = s.Share, Folder = s.Path, Domain = s.Domain, UserName = s.UserName };
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
         await PrepareAsync();
-        if (Input.Mode == StorageMode.Smb)
+        if (Input.Mode == StorageMode.Local)
         {
-            if (string.IsNullOrWhiteSpace(Input.Host))
+            // What was set up for the NAS stays, ready for the next switch.
+            storage.UseDataFolder();
+        }
+        else
+        {
+            if (!IsComplete(withShare: true))
             {
-                ModelState.AddModelError("Input.Host", "Bitte gib den Server (Namen oder Adresse) des NAS an.");
+                return Page();
             }
 
-            if (string.IsNullOrWhiteSpace(Input.Share))
+            var check = await storage.CheckAsync(Nas, HttpContext.RequestAborted);
+            if (!check.Ok)
             {
-                ModelState.AddModelError("Input.Share", "Bitte gib den Namen der Freigabe an.");
+                Check = (false, "Nicht gespeichert: " + check.Message);
+                return Page();
             }
+
+            storage.UseNas(Nas);
         }
 
-        if (!ModelState.IsValid)
-        {
-            return Page();
-        }
-
-        // The fields of the NAS are not posted while the volume is chosen: what was set up for the NAS stays, ready for the next switch.
-        config.Update(c =>
-        {
-            var s = c.Storage;
-            s.Mode = Input.Mode;
-            if (Input.Mode != StorageMode.Smb)
-            {
-                return;
-            }
-
-            s.Host = Input.Host.Trim();
-            s.Share = Input.Share.Trim();
-            s.Path = string.IsNullOrWhiteSpace(Input.Path) ? "InvoiceMesh" : Input.Path.Trim().Trim('/', '\\');
-            s.Domain = Input.Domain?.Trim() ?? "";
-            s.UserName = Input.UserName?.Trim() ?? "";
-            if (!string.IsNullOrEmpty(Input.Password))
-            {
-                s.PasswordProtected = secrets.Protect(Input.Password);
-            }
-        });
-        await log.LogAsync("Speicher geändert", "Storage", null, Input.Mode == StorageMode.Smb ? $"NAS {Input.Host}/{Input.Share}" : "Volume");
-        Flash("Der Speicher ist eingestellt. Neue Dateien werden dort abgelegt.");
+        await log.LogAsync("Speicher geändert", "Storage", null, Input.Mode == StorageMode.Smb ? $"NAS {Input.Host}/{Input.Share}" : "Datenordner");
+        Flash("Gespeichert. Neue Dateien liegen ab jetzt dort.");
         return RedirectToPage();
     }
 
-    /// <summary>Tries the settings in the form (not yet saved): connects, creates a small file and removes it.</summary>
+    /// <summary>Tries what is in the form, without saving it.</summary>
     public async Task<IActionResult> OnPostTestAsync()
     {
         await PrepareAsync();
-        if (string.IsNullOrWhiteSpace(Input.Host) || string.IsNullOrWhiteSpace(Input.Share))
+        if (IsComplete(withShare: false))
         {
-            ModelState.AddModelError("Input.Host", "Bitte gib Server und Freigabe an, damit die Verbindung geprüft werden kann.");
-            return Page();
-        }
-
-        var password = string.IsNullOrEmpty(Input.Password) ? secrets.Unprotect(config.Current.Storage.PasswordProtected) : Input.Password;
-        var share = new SmbShare(new SmbOptions(Input.Host.Trim(), Input.Share.Trim(), Input.Path, Input.Domain, Input.UserName, password));
-        var check = await share.CheckAsync(HttpContext.RequestAborted);
-        TestOk = check.Ok;
-        Test = check.Ok && check.FreeBytes is { } free ? $"{check.Message} Frei: {Fmt.FileSize(free)}." : check.Message;
-        return Page();
-    }
-
-    /// <summary>Lists the shares of the server, so that the name does not have to be guessed.</summary>
-    public async Task<IActionResult> OnPostSharesAsync()
-    {
-        await PrepareAsync();
-        if (string.IsNullOrWhiteSpace(Input.Host))
-        {
-            ModelState.AddModelError("Input.Host", "Bitte gib zuerst den Server an.");
-            return Page();
-        }
-
-        try
-        {
-            var password = string.IsNullOrEmpty(Input.Password) ? secrets.Unprotect(config.Current.Storage.PasswordProtected) : Input.Password;
-            Shares = await SmbShare.ListSharesAsync(Input.Host.Trim(), Input.Domain, Input.UserName, password, HttpContext.RequestAborted);
-            Test = Shares.Count == 0 ? "Der Server zeigt keine Freigaben." : "Freigaben auf dem Server: " + string.Join(", ", Shares);
-            TestOk = Shares.Count > 0;
-        }
-        catch (StorageException ex)
-        {
-            Test = ex.Message;
+            Check = await storage.CheckAsync(Nas, HttpContext.RequestAborted);
         }
 
         return Page();
     }
 
-    public async Task<IActionResult> OnPostMoveAsync(string to)
+    /// <summary>Moves the files that lie elsewhere to the place that is chosen.</summary>
+    public async Task<IActionResult> OnPostMoveAsync()
     {
-        var scheme = to == FileStoreService.SmbScheme ? FileStoreService.SmbScheme : FileStoreService.LocalScheme;
         try
         {
-            var result = await files.MoveAllAsync(scheme, HttpContext.RequestAborted);
-            await log.LogAsync("Dateien verschoben", "Storage", null, $"{result.Moved} nach {scheme}, {result.Failed} Fehler");
+            var result = await files.MoveAllAsync(OnNas ? FileStoreService.SmbScheme : FileStoreService.LocalScheme, HttpContext.RequestAborted);
+            await log.LogAsync("Dateien verschoben", "Storage", null, $"{result.Moved} verschoben, {result.Failed} Fehler");
             if (result.Failed == 0)
             {
-                Flash(result.Moved == 0 ? "Es gab nichts zu verschieben." : $"{Ui.Plural(result.Moved, "Datei ist", "Dateien sind")} verschoben.");
+                Flash($"{Ui.Plural(result.Moved, "Datei ist", "Dateien sind")} verschoben.");
             }
             else
             {
@@ -171,12 +117,27 @@ public sealed class StorageModel(ConfigStore config, SecretProtector secrets, Fi
         return RedirectToPage();
     }
 
+    private NasAccess Nas => new(Input.Host?.Trim() ?? "", Input.Share?.Trim() ?? "", Input.Folder?.Trim() ?? "", Input.Domain?.Trim(), Input.UserName?.Trim(), Input.Password);
+
+    private bool IsComplete(bool withShare)
+    {
+        if (string.IsNullOrWhiteSpace(Input.Host))
+        {
+            ModelState.AddModelError("Input.Host", "Bitte gib den Namen oder die Adresse des NAS ein.");
+        }
+
+        if (withShare && string.IsNullOrWhiteSpace(Input.Share))
+        {
+            ModelState.AddModelError("Input.Share", "Bitte gib die Freigabe ein.");
+        }
+
+        return ModelState.IsValid;
+    }
+
     private async Task PrepareAsync()
     {
-        Head("Speicher (NAS)", "Wo die PDFs der ausgestellten Rechnungen und das Logo liegen.", ("Einstellungen", null), ("Speicher (NAS)", null));
+        Head("Speicher", null, ("Einstellungen", null), ("Speicher", null));
         ViewData["Width"] = "narrow";
-        var all = await db.StoredFile.AsNoTracking().Select(f => new { f.StorageKey, f.SizeBytes }).ToListAsync();
-        var smb = all.Where(f => f.StorageKey.StartsWith(FileStoreService.SmbScheme + ":", StringComparison.Ordinal)).ToList();
-        Stored = new Usage(all.Count - smb.Count, all.Sum(f => f.SizeBytes) - smb.Sum(f => f.SizeBytes), smb.Count, smb.Sum(f => f.SizeBytes));
+        Stored = await system.GetFilesAsync(HttpContext.RequestAborted);
     }
 }
