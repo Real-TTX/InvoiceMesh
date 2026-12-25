@@ -497,6 +497,12 @@ internal sealed partial class TextItems
             {
                 foreach (var q in tokens.Where(t => (t.End <= p.Start || t.Start >= p.End && t.End <= a.Start) && t.Value != 0))
                 {
+                    // Every digit has to be explained: "1 400,00   2 800,00" is not 400 × 2 = 800, because nothing says what the 1 is.
+                    if (LeavesDigits(a, p, q) || LeavesDigits(p, a, q) || LeavesDigits(q, a, p))
+                    {
+                        continue;
+                    }
+
                     foreach (var d in percents.Prepend(null))
                     {
                         if (d is not null && (d.Value is <= 0 or > 100 || d.Start < Math.Min(q.Start, p.Start)))
@@ -527,6 +533,9 @@ internal sealed partial class TextItems
         }
 
         return best;
+
+        // The digits before the space of "1 400,00" are the number of the line, the quantity or the price; otherwise they belong to the amount.
+        bool LeavesDigits(Token t, Token one, Token other) => t is { Joined: false, Number: { IsMoney: true, Joined: { } whole } } && whole.Start >= positionEnd && !(one.Start >= whole.Start && one.End <= t.Start) && !(other.Start >= whole.Start && other.End <= t.Start);
 
         static int Fit(ColumnKind? found, ColumnKind wanted) => found is null ? 0 : found == wanted ? 3 : found is ColumnKind.Other ? 0 : -5;
     }
@@ -680,7 +689,7 @@ internal sealed partial class TextItems
                 continue;
             }
 
-            if (current is not null && !row.AfterGap && !row.IsRepeated && Continues(row, head))
+            if (current is not null && !row.AfterGap && !row.IsRepeated && Continues(row, head, current))
             {
                 current.More.Add(SpacesRegex().Replace(row.Text.Trim(), " "));
                 current.MoreRows.Add(i);
@@ -740,7 +749,7 @@ internal sealed partial class TextItems
         return PositionRegex().Match(row.Text) is { Success: true } m && row.Text[m.Length..].Trim() is { Length: > 1 } text ? (m.Groups[1].Value, SpacesRegex().Replace(text, " ")) : null;
     }
 
-    private bool Continues(TextRow row, Head head)
+    private bool Continues(TextRow row, Head head, Line line)
     {
         if (row.Text.Contains("IBAN", StringComparison.OrdinalIgnoreCase) || PageRegex().IsMatch(row.Text) || row.Cells.Count > 2)
         {
@@ -749,7 +758,14 @@ internal sealed partial class TextItems
 
         // Text at the left edge below a table whose descriptions stand further right is a heading or the next block.
         var column = head.Columns.FirstOrDefault(c => c.Kind == ColumnKind.Description);
-        return !_page.HasColumns || !head.Placed || column is null || row.Cells[0].Start >= column.Start - 1;
+        if (!_page.HasColumns || !head.Placed || column is null || row.Cells[0].Start >= column.Start - 1)
+        {
+            return true;
+        }
+
+        // The names can begin left of their heading; then a row that begins exactly below the name goes on with it.
+        var name = line.Name.Length == 0 ? -1 : line.Row.Text.IndexOf(line.Name, StringComparison.Ordinal);
+        return name > 0 && row.Cells[0].Start == name;
     }
 
     [GeneratedRegex(@"\b(?:Seite|Page|Página|Pagina|Sida|Side|Strona|Strana|Blatt)\s*:?\s*\d+", RegexOptions.IgnoreCase)]
@@ -855,7 +871,7 @@ internal sealed partial class TextItems
             item.Set("BT-153", line.Name, sure, line.NameWhere);
             if (line.More.Count > 0)
             {
-                item.Set("BT-154", string.Join(' ', line.More), sure, line.MoreRows.Count > 0 ? TextPage.Where(_page.Rows[line.MoreRows[0]]) : where);
+                item.Set("BT-154", string.Join(' ', line.More), sure, line.MoreRows.Count switch { 0 => where, 1 => TextPage.Where(_page.Rows[line.MoreRows[0]]), _ => TextPage.Where(line.MoreRows.Select(i => _page.Rows[i])) });
             }
 
             item.Set("BT-155", line.Article, sure, where);

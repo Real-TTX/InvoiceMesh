@@ -157,7 +157,7 @@ else
         <a class="mat-btn mat-btn--secondary" href="/files/@Model.Id/extracted.json">@Ui.Icon("download")<span>Ausgelesen (JSON)</span></a>
         @if (Model.SchemaChoices.Count > 1)
         {
-            <button type="button" class="mat-btn mat-btn--secondary" data-dialog-open="#schema-dialog">@Ui.Icon("layers")<span>Anderes Schema</span></button>
+            <button type="button" class="mat-btn mat-btn--secondary" data-dialog-open="#schema-dialog">@Ui.Icon("layers")<span>Andere Feldliste</span></button>
         }
         else
         {
@@ -169,8 +169,8 @@ else
     {
         <dialog class="mat-dialog" id="schema-dialog" aria-labelledby="schema-dialog-title">
             <form method="post" asp-page-handler="Schema" asp-route-id="@Model.Id">
-                <div class="mat-dialog__head"><h2 class="mat-dialog__title" id="schema-dialog-title">Anderes Schema</h2></div>
-                <div class="mat-dialog__body mat-form"><mat-field name="schema" label="Zielschema" kind="picker" options="@Model.SchemaChoices" value="@report?.TargetSchemaId.ToString()" required /></div>
+                <div class="mat-dialog__head"><h2 class="mat-dialog__title" id="schema-dialog-title">Andere Feldliste</h2></div>
+                <div class="mat-dialog__body mat-form"><mat-field name="schema" label="Feldliste" kind="picker" options="@Model.SchemaChoices" value="@report?.TargetSchemaId.ToString()" required /></div>
                 <div class="mat-dialog__foot"><button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("check")<span>Neu zuordnen</span></button><button type="button" class="mat-btn mat-btn--secondary" data-dialog-close>@Ui.Icon("x")<span>Abbrechen</span></button></div>
             </form>
         </dialog>

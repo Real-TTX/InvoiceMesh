@@ -61,7 +61,7 @@ public sealed class SystemService(ImDbContext db, ConfigStore config, TimeProvid
         ["Benutzer"] = await db.User.CountAsync(ct),
         ["Belege"] = await db.Invoice.CountAsync(ct),
         ["Erzeugte Dateien"] = await db.GeneratedFile.CountAsync(ct),
-        ["Zielschemas"] = await db.TargetSchema.CountAsync(ct),
+        ["Feldlisten"] = await db.TargetSchema.CountAsync(ct),
         ["Mappings"] = await db.MappingSet.CountAsync(ct),
         ["Freigabe-Links"] = await db.ShareLink.CountAsync(ct),
         ["Protokoll"] = await db.ActivityLog.CountAsync(ct),

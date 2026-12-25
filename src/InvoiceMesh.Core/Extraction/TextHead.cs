@@ -682,7 +682,7 @@ internal sealed partial class TextHead
                 text += " " + more;
             }
 
-            _doc.Set("BT-20", text, Confidence.Medium, rows.Count == 1 ? TextPage.Where(row) : $"Text {string.Join(", ", rows.Select(r => "Zeile " + r.Number))}");
+            _doc.Set("BT-20", text, Confidence.Medium, rows.Count == 1 ? TextPage.Where(row) : TextPage.Where(rows));
             return;
         }
     }

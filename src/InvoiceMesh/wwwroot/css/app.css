@@ -24,7 +24,7 @@
 .im-codes li { background: var(--mat-surface-3); padding: var(--mat-space-2) var(--mat-space-3); border-radius: var(--mat-radius); text-align: center; letter-spacing: .05em; }
 .im-qr { display: flex; justify-content: center; margin: var(--mat-space-4) 0; }
 .im-qr svg { width: 200px; height: 200px; background: var(--mat-surface); padding: var(--mat-space-2); border: 1px solid var(--mat-border); border-radius: var(--mat-radius); }
-.im-split { display: grid; gap: var(--mat-space-4); align-items: start; }
+.im-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mat-space-4); align-items: start; }
 @media (min-width: 1100px) { .im-split { grid-template-columns: minmax(0, 1fr) 22rem; } }
 @media (min-width: 1100px) { .im-split--half { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .im-split > aside .mat-kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }

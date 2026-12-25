@@ -117,11 +117,11 @@ public sealed partial class SchemaDefinition
         var problems = new List<string>();
         if (Groups.Count == 0)
         {
-            problems.Add("Das Schema hat noch keine Gruppe.");
+            problems.Add("Die Feldliste hat noch keine Gruppe.");
         }
         else if (Groups.All(g => g.Fields.Count == 0))
         {
-            problems.Add("Das Schema hat noch kein Feld.");
+            problems.Add("Die Feldliste hat noch kein Feld.");
         }
 
         foreach (var duplicate in Groups.GroupBy(g => g.Key, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))

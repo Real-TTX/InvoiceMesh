@@ -466,8 +466,8 @@ public sealed class InvoiceService(
                 report.Findings.Add(new Finding("MAP-CORRECTION", Severity.Info, CheckScope.Mapping, $"Der von Hand gesetzte Wert für „{name}“ wird nicht verwendet: das Feld gibt es nicht mehr."));
             }
 
-            report.Checks.Add(new CheckRun(CheckScope.Schema, $"Zielschema „{mapping.SchemaName}“ v{mapping.SchemaVersion}: Datentypen, Pflichtfelder, erlaubte Werte", mapping.Fields.Count, true));
-            report.Checks.Add(new CheckRun(CheckScope.Mapping, $"Mapping „{mapping.MappingName}“ v{mapping.MappingVersion}: Konflikte und Definition", mapping.Fields.Count, true));
+            report.Checks.Add(new CheckRun(CheckScope.Schema, $"Felder „{mapping.SchemaName}“, Stand {mapping.SchemaVersion}: Datentypen, Pflichtfelder, erlaubte Werte", mapping.Fields.Count, true));
+            report.Checks.Add(new CheckRun(CheckScope.Mapping, $"Quellen der Felder, Stand {mapping.MappingVersion}: eindeutig und vollständig", mapping.Fields.Count, true));
         }
 
         var xrechnung = readable ? MakeXRechnung(electronic, corrected, places, DefaultSyntax(parts.Format)) : null;

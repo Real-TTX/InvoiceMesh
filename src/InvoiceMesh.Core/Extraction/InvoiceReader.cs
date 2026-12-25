@@ -159,7 +159,7 @@ public sealed class InvoiceReader(SpecificationRegistry registry, IOcrEngine? oc
         var raw = XmlInvoiceReader.Flatten(root);
         if (raw.Count >= XmlInvoiceReader.MaxRawFields)
         {
-            messages.Add(new ExtractionMessage(MessageSeverity.Warning, "RAW-LIMIT", $"Das XML hat sehr viele Felder. Als Rohdaten für ein Mapping stehen nur die ersten {XmlInvoiceReader.MaxRawFields} bereit."));
+            messages.Add(new ExtractionMessage(MessageSeverity.Warning, "RAW-LIMIT", $"Das XML hat sehr viele Felder. Für eigene Felder stehen nur die ersten {XmlInvoiceReader.MaxRawFields} bereit."));
         }
 
         var semantic = XmlInvoiceReader.ReadSemantic(root, classification.Syntax, messages, out _);
@@ -169,12 +169,12 @@ public sealed class InvoiceReader(SpecificationRegistry registry, IOcrEngine? oc
         {
             case InvoiceSyntax.OtherXml:
                 messages.Add(new ExtractionMessage(MessageSeverity.Error, "XML-NOT-INVOICE",
-                    $"Das XML (Wurzelelement „{root.Name.LocalName}“) ist keine Rechnung in UBL oder CII. Seine Felder stehen als Rohdaten für ein Mapping bereit."));
+                    $"Das XML (Wurzelelement „{root.Name.LocalName}“) ist keine Rechnung in UBL oder CII. Seine Werte lassen sich als eigene Felder übernehmen."));
                 break;
             case InvoiceSyntax.CiiZugferdV1:
                 messages.Add(new ExtractionMessage(MessageSeverity.Warning, "ZUGFERD-V1", insidePdf
                     ? "ZUGFeRD 1.0 ist veraltet. Die Angaben sind aus den Seiten des PDFs gelesen, nicht aus dem XML: prüfe sie."
-                    : "ZUGFeRD 1.0 ist veraltet. Die Felder stehen nur als Rohdaten für ein Mapping bereit."));
+                    : "ZUGFeRD 1.0 ist veraltet. Die Werte lassen sich nur als eigene Felder übernehmen."));
                 break;
         }
 

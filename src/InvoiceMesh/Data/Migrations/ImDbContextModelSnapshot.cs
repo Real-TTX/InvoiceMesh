@@ -950,6 +950,9 @@ namespace InvoiceMesh.Data.Migrations
                     b.Property<DateTime?>("ProcessedDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("ProcessingAttempts")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ProcessingError")
                         .HasColumnType("text");
 
@@ -1454,6 +1457,50 @@ namespace InvoiceMesh.Data.Migrations
                     b.ToTable("ShareLink");
                 });
 
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.SignInAttempt", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Account")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CreateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("LastDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("UpdateUserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Account", "Address")
+                        .IsUnique();
+
+                    b.ToTable("SignInAttempt");
+                });
+
             modelBuilder.Entity("InvoiceMesh.Data.Entities.StoredFile", b =>
                 {
                     b.Property<long>("Id")
@@ -1637,6 +1684,12 @@ namespace InvoiceMesh.Data.Migrations
                         .HasColumnType("text");
 
                     b.Property<string>("Phone")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ResetExpiresDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ResetTokenHash")
                         .HasColumnType("text");
 
                     b.Property<string>("Role")

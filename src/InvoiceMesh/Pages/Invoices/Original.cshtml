@@ -12,7 +12,7 @@
         <div class="mat-card__body">
             @if (text is not null)
             {
-                <pre class="im-code im-code--wrap" tabindex="0" aria-label="Erkannter Text">@text</pre>
+                <pre class="im-code" tabindex="0" aria-label="Erkannter Text">@text</pre>
             }
             else if ((Model.EmbeddedXml ?? Model.OriginalXml) is { } xml)
             {

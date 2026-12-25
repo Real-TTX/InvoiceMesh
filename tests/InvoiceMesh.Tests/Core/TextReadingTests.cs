@@ -295,6 +295,28 @@ public class TextReadingTests
         Assert.Contains(r.Messages, m => m.Code == "TEXT-LINES" && m.Text.Contains("enthalten die Umsatzsteuer", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(" €")]
+    [InlineData("")]
+    public void Thousands_are_not_split_into_a_quantity_that_the_paper_does_not_show(string currency)
+    {
+        // The OCR lost the quantity 2. "400 × 2 = 800" is right, but it is made of the halves of two amounts.
+        var d = Read($"Référence   Désignation   Qté   P.U. HT   Total HT\nTB-240   Table en chêne   1 400,00{currency}   2 800,00{currency}\nCH-01   Chaise   12   128,50{currency}   1 542,00{currency}\n\nTotal HT : 4 342,00 €");
+
+        var lines = d.Items(SemanticCatalog.Lines);
+        Assert.Equal([(null, "2800"), ("12", "1542")], lines.Select(l => (l.Get("BT-129"), l.Get("BT-131"))));
+        Assert.True(lines[0].Get("BT-146") is null or "1400");
+    }
+
+    [Fact]
+    public void A_description_over_several_rows_names_all_of_them()
+    {
+        var line = Assert.Single(Read("Pos.   Beschreibung   Menge   Einzelpreis   Gesamt\n1   Wartung der Kühlanlage   1   480,00   480,00\n    einschließlich Dichtheitsprüfung nach\n    Vorschrift und Protokoll\n\nSumme netto   480,00").Items(SemanticCatalog.Lines));
+
+        Assert.Equal(("Wartung der Kühlanlage", "einschließlich Dichtheitsprüfung nach Vorschrift und Protokoll"), (line.Get("BT-153"), line.Get("BT-154")));
+        Assert.Equal("Text Zeile 3, Zeile 4", line.Fields["BT-154"].Source);
+    }
+
     [Fact]
     public void An_article_code_has_a_column_of_its_own()
     {

@@ -73,7 +73,7 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
 
         if (Ctx.NormalizedJson() is not null)
         {
-            yield return new FileEntry("normalized", "columns", "Zieldaten", $"JSON · Schema „{Ctx.Report?.SchemaName}“", $"/files/{Doc.Id}/normalized.json");
+            yield return new FileEntry("normalized", "columns", "Zieldaten", $"JSON · Feldliste „{Ctx.Report?.SchemaName}“", $"/files/{Doc.Id}/normalized.json");
         }
 
         if (Ctx.Extraction is not null)

@@ -65,16 +65,16 @@
         <summary>Technische Angaben</summary>
         <div class="mat-table-wrap">
             <table class="mat-table">
-                <caption>Zieldaten</caption>
-                <thead><tr><th scope="col">Nr.</th><th scope="col">Anlass</th><th scope="col">Schema</th><th scope="col">Mapping</th><th scope="col">Erstellt</th></tr></thead>
+                <caption>Stände der Daten</caption>
+                <thead><tr><th scope="col">Nr.</th><th scope="col">Anlass</th><th scope="col">Feldliste</th><th scope="col">Quellen</th><th scope="col">Erstellt</th></tr></thead>
                 <tbody>
                     @foreach (var r in Model.History.Revisions)
                     {
                         <tr>
-                            <td data-label="Nr.">@r.Revision.Number @if (r.Revision.Id == Model.Doc.CurrentRevisionId) { @Ui.Pill("aktuell", "ok") }</td>
+                            <td data-label="Nr."><a href="/Invoices/Data?id=@Model.Id&stand=@r.Revision.Number" aria-label="Daten von Stand @r.Revision.Number">@r.Revision.Number</a> @if (r.Revision.Id == Model.Doc.CurrentRevisionId) { @Ui.Pill("aktuell", "ok") }</td>
                             <td data-label="Anlass">@r.Revision.Reason</td>
-                            <td data-label="Schema">@r.Schema</td>
-                            <td data-label="Mapping">@r.Mapping</td>
+                            <td data-label="Feldliste">@r.Schema</td>
+                            <td data-label="Quellen">@r.Mapping</td>
                             <td data-label="Erstellt">@Fmt.Moment(r.Revision.CreateDate)</td>
                         </tr>
                     }
