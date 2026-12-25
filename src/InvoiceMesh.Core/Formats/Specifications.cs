@@ -67,6 +67,7 @@ public sealed class SpecificationRegistry
     public static readonly IReadOnlyList<Specification> BuiltIn =
     [
         new(XRechnung30 + "#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0", false, "XRechnung", "XRechnung Extension", "3.0", RuleSets.En16931 | RuleSets.XRechnung, Both),
+        new(XRechnung30 + "#compliant#urn:xeinkauf.de:kosit:xrechnung:cvd_0.9", false, "XRechnung", "XRechnung CVD (saubere Fahrzeuge)", "3.0", RuleSets.En16931 | RuleSets.XRechnung, Both),
         new(XRechnung30, false, "XRechnung", "XRechnung (CIUS)", "3.0", RuleSets.En16931 | RuleSets.XRechnung, Both),
         new("urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_2.3", false, "XRechnung", "XRechnung (CIUS)", "2.3", RuleSets.En16931 | RuleSets.XRechnung, Both),
         new("urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_2.2", false, "XRechnung", "XRechnung (CIUS)", "2.2", RuleSets.En16931 | RuleSets.XRechnung, Both),

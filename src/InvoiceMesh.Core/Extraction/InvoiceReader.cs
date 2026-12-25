@@ -132,7 +132,7 @@ public sealed class InvoiceReader(SpecificationRegistry registry, IOcrEngine? oc
         var classification = XmlInvoiceReader.Classify(root);
         var described = XmlInvoiceReader.Describe(classification, registry, format, evidence, insidePdf);
         var raw = XmlInvoiceReader.Flatten(root);
-        var semantic = XmlInvoiceReader.ReadSemantic(root, classification.Syntax, messages);
+        var semantic = XmlInvoiceReader.ReadSemantic(root, classification.Syntax, messages, out _);
         CheckStructure(bytes, classification.Syntax, root.Name.NamespaceName, described, messages);
         switch (classification.Syntax)
         {
@@ -168,7 +168,7 @@ public sealed class InvoiceReader(SpecificationRegistry registry, IOcrEngine? oc
     /// The check of the structure against the official XML schema. A violation is an error where the specification requires that schema (EN 16931,
     /// XRechnung, Peppol on UBL 2.1 or CII D16B); for an Extended profile or another UBL version, which may go beyond it, it is a warning.
     /// </summary>
-    private static void CheckStructure(byte[] bytes, InvoiceSyntax syntax, string rootNamespace, DetectedFormat format, List<ExtractionMessage> messages)
+    internal static void CheckStructure(byte[] bytes, InvoiceSyntax syntax, string rootNamespace, DetectedFormat format, List<ExtractionMessage> messages)
     {
         var check = XmlSchemas.Check(bytes, syntax, rootNamespace);
         if (check is null)
