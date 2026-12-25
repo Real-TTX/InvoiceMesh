@@ -1,0 +1,31 @@
+@model (string Id, string Name, string? Value, bool Autofocus)
+@using InvoiceMesh.Core.Semantics
+@using InvoiceMesh.Services.Documents
+@* The field of one business term: a calendar for a date, a list for a code, a number with a decimal comma, else a line of text. *@
+@{
+    var type = SemanticCatalog.Field(Model.Id)?.Type ?? SemanticType.Text;
+    var choices = FieldChoices.Of(Model.Id, Model.Value);
+    var label = ValueText.ShortLabel(Model.Id);
+    var value = ValueText.ForInput(Model.Id, Model.Value);
+    var isLong = Model.Id is "BT-20" or "BT-22" or "BT-33" or "BT-120" or "BT-127" or "BT-154";
+}
+@if (choices is not null)
+{
+    <mat-field name="@Model.Name" label="@label" kind="picker" options="@choices" value="@value" clearable />
+}
+else if (type == SemanticType.Date)
+{
+    <mat-field name="@Model.Name" label="@label" kind="date-picker" value="@value" />
+}
+else if (type is SemanticType.Amount or SemanticType.UnitPrice or SemanticType.Quantity or SemanticType.Percent)
+{
+    <mat-field name="@Model.Name" label="@label" value="@value" inputmode="decimal" autocomplete="off" autofocus="@Model.Autofocus" />
+}
+else if (isLong)
+{
+    <mat-field name="@Model.Name" label="@label" kind="textarea" rows="3" value="@value" full />
+}
+else
+{
+    <mat-field name="@Model.Name" label="@label" value="@value" autocomplete="off" autofocus="@Model.Autofocus" />
+}

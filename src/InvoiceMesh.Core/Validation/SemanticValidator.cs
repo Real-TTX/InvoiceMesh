@@ -64,6 +64,15 @@ public static partial class SemanticValidator
     }
 
     /// <summary>
+    /// The findings about items with the place the item has in the corrected model: the rules see the document without the lines a person deleted
+    /// (<see cref="SemanticDocument.WithoutEmptyItems()"/>), a page needs the key under which the value can be changed.
+    /// </summary>
+    public static IEnumerable<Finding> InPlace(IEnumerable<Finding> findings, IReadOnlyDictionary<string, IReadOnlyList<int>> places)
+        => findings.Select(f => f.Location is not null && SemanticDocument.TryParseItemKey(f.Location, out var group, out var index, out var field) && places.TryGetValue(group, out var kept) && index < kept.Count
+            ? f with { Location = SemanticDocument.ItemKey(group, kept[index], field) }
+            : f);
+
+    /// <summary>
     /// Whether an XRechnung can be made from the model: the rules of EN 16931 and of XRechnung in full, as for a structured invoice. Returns what is
     /// missing or wrong; empty means ready.
     /// </summary>

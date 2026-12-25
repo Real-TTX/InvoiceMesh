@@ -5,7 +5,7 @@ using InvoiceMesh.Core.Xml;
 namespace InvoiceMesh.Core.Extraction;
 
 /// <summary>What text recognition made of a scan or an image.</summary>
-public sealed record OcrResult(string Text, double? MeanConfidence, string Engine);
+public sealed record OcrResult(string Text, double? MeanConfidence, string Engine, IReadOnlyList<TextLineBox>? Layout = null);
 
 /// <summary>The text recognition of the installation (Tesseract in the container). Not part of the core: it runs a program.</summary>
 public interface IOcrEngine
@@ -115,7 +115,7 @@ public sealed class InvoiceReader(SpecificationRegistry registry, IOcrEngine? oc
         _ => false,
     };
 
-    private ExtractionResult ReadXml(byte[] bytes, DetectedFormat format, List<string> evidence, List<ExtractionMessage> messages, bool insidePdf, ExtractionMethod method, string? text = null)
+    private ExtractionResult ReadXml(byte[] bytes, DetectedFormat format, List<string> evidence, List<ExtractionMessage> messages, bool insidePdf, ExtractionMethod method, string? text = null, IReadOnlyList<TextLineBox>? layout = null)
     {
         System.Xml.Linq.XDocument xml;
         try
@@ -159,6 +159,7 @@ public sealed class InvoiceReader(SpecificationRegistry registry, IOcrEngine? oc
             Semantic = semantic,
             Messages = messages,
             Text = text,
+            Layout = layout ?? [],
             EmbeddedXml = insidePdf ? bytes : null,
         };
     }
@@ -246,7 +247,7 @@ public sealed class InvoiceReader(SpecificationRegistry registry, IOcrEngine? oc
 
             evidence.Add($"Der Anhang „{name}“ ist eine strukturierte Rechnung → hybride Rechnung, die Daten werden aus dem XML gelesen.");
             var hybrid = format with { IsHybrid = true, EmbeddedFileName = name };
-            return ReadXml(xmlBytes, hybrid, evidence, messages, insidePdf: true, ExtractionMethod.EmbeddedXml, pdf.Text);
+            return ReadXml(xmlBytes, hybrid, evidence, messages, insidePdf: true, ExtractionMethod.EmbeddedXml, pdf.Text, pdf.Layout);
         }
 
         if (pdf.HasTextLayer)
@@ -261,6 +262,7 @@ public sealed class InvoiceReader(SpecificationRegistry registry, IOcrEngine? oc
                 SourceFields = result.RawFields,
                 Semantic = result.Semantic,
                 Text = pdf.Text,
+                Layout = pdf.Layout,
                 Messages = messages,
             };
         }
@@ -298,6 +300,7 @@ public sealed class InvoiceReader(SpecificationRegistry registry, IOcrEngine? oc
             SourceFields = result.RawFields,
             Semantic = result.Semantic,
             Text = recognized.Text,
+            Layout = recognized.Layout ?? [],
             OcrConfidence = recognized.MeanConfidence,
             OcrEngine = recognized.Engine,
             Messages = messages,

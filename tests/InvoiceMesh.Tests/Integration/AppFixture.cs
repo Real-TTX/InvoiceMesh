@@ -31,6 +31,7 @@ public sealed class AppFixture : WebApplicationFactory<Program>, IAsyncLifetime
         var b = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable(Variable));
         Directory.CreateDirectory(DataDir);
         Environment.SetEnvironmentVariable("INVOICEMESH_DATA", DataDir);
+        Environment.SetEnvironmentVariable("INVOICEMESH__Security__SignInsPerMinute", "1000");
         Environment.SetEnvironmentVariable("INVOICEMESH__Database__Host", b.Host);
         Environment.SetEnvironmentVariable("INVOICEMESH__Database__Port", b.Port.ToString());
         Environment.SetEnvironmentVariable("INVOICEMESH__Database__Username", b.Username);

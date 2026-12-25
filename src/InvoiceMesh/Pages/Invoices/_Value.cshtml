@@ -1,0 +1,18 @@
+@model (long Id, InvoiceMesh.Services.Documents.ReviewValue V, bool IsOpen)
+@using InvoiceMesh.Services.Documents
+@{
+    var v = Model.V;
+    var marks = string.Join(";", v.Marks.Select(m => FormattableString.Invariant($"{m.Page}:{m.X},{m.Y},{m.Width},{m.Height}")));
+    var (tone, icon, word) = v.State switch
+    {
+        ValueState.Unsure => ("is-unsure", "alert", "bitte prüfen"),
+        ValueState.Corrected => ("is-corrected", "edit", "korrigiert"),
+        ValueState.Confirmed => ("is-confirmed", "check", "bestätigt"),
+        ValueState.Missing => ("is-missing", null, "fehlt"),
+        _ => ("", (string?)null, (string?)null),
+    };
+}
+<a class="im-val @tone @(v.Text.Length > 40 ? "im-val--wide" : "")" href="?id=@Model.Id&amp;wert=@Uri.EscapeDataString(v.Key)" data-swap aria-current="@(Model.IsOpen ? "true" : null)" data-marks="@(marks.Length > 0 ? marks : null)" id="v-@v.Key">
+    <span class="im-val__label">@v.Label@if (icon is not null) { @Ui.Icon(icon, "im-val__icon") <span class="mat-sr-only">@word</span> }</span>
+    <span class="im-val__text">@(v.State == ValueState.Missing ? "fehlt" : v.Text)</span>
+</a>

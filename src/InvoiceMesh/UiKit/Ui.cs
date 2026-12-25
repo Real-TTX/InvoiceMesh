@@ -10,6 +10,9 @@ public static class AppVersion
 {
     public static string Current { get; } = Read();
 
+    /// <summary>The version of the toolkit the pages are drawn with (the assembly MatUi in lib/MatUi).</summary>
+    public static string Toolkit { get; } = typeof(MatUi.Razor.UiAssets).Assembly.GetName().Version?.ToString(3) ?? "";
+
     private static string Read()
     {
         var informational = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
@@ -117,7 +120,7 @@ public static partial class Ui
     private static readonly Dictionary<string, string> Singulars = new(StringComparer.Ordinal)
     {
         ["Einträge"] = "Eintrag", ["Pläne"] = "Plan", ["Ziele"] = "Ziel", ["Links"] = "Link", ["Freigaben"] = "Freigabe", ["Rechnungen"] = "Rechnung",
-        ["Belege"] = "Beleg", ["Regeln"] = "Regel", ["Felder"] = "Feld", ["Versionen"] = "Version", ["Positionen"] = "Position", ["Entwürfe"] = "Entwurf", ["Mappings"] = "Mapping", ["Schemas"] = "Schema", ["Exporte"] = "Export", ["Korrekturen"] = "Korrektur", ["Werte"] = "Wert", ["Angaben"] = "Angabe", ["Dateien"] = "Datei", ["Befunde"] = "Befund",
+        ["Belege"] = "Beleg", ["Regeln"] = "Regel", ["Felder"] = "Feld", ["Versionen"] = "Version", ["Positionen"] = "Position", ["Entwürfe"] = "Entwurf", ["Mappings"] = "Mapping", ["Schemas"] = "Schema", ["Exporte"] = "Export", ["Korrekturen"] = "Korrektur", ["Werte"] = "Wert", ["Angaben"] = "Angabe", ["Dateien"] = "Datei", ["Befunde"] = "Befund", ["Hinweise"] = "Hinweis",
     };
 
     /// <summary>The name of the things in a list for a count: "1 Rechnung", "3 Rechnungen". Names that are not known keep their plural.</summary>

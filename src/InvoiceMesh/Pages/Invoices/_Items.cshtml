@@ -1,0 +1,26 @@
+@model (long Id, InvoiceMesh.Services.Documents.ReviewItems G)
+@using InvoiceMesh.Services.Documents
+@* The lines (or the VAT rows, allowances, charges): each row opens the page of its item. *@
+@{ var g = Model.G; }
+<section class="im-sec" aria-labelledby="sec-@g.Group">
+    <partial name="_SectionHead" model='(Model.Id, "sec-" + g.Group, g.Icon, g.Title, g.Items.Count, g.Unsure)' />
+    @if (g.Items.Count > 0)
+    {
+        <ul class="mat-itemlist mat-itemlist--inset im-items">
+            @foreach (var i in g.Items)
+            {
+                var marks = string.Join(";", i.Marks.Select(m => FormattableString.Invariant($"{m.Page}:{m.X},{m.Y},{m.Width},{m.Height}")));
+                <li class="mat-item" data-marks="@(marks.Length > 0 ? marks : null)">
+                    <a class="mat-item__main" href="/Invoices/Item?id=@Model.Id&amp;group=@g.Group&amp;n=@i.Number">
+                        <span class="mat-item__body">
+                            <span class="mat-item__title">@i.Title@if (i.State == ValueState.Unsure) { @Ui.Icon("alert", "im-val__icon im-val__icon--unsure") <span class="mat-sr-only">bitte prüfen</span> }</span>
+                            @if (i.Detail.Length > 0) { <span class="mat-item__text">@i.Detail</span> }
+                        </span>
+                        <span class="mat-item__end im-money">@i.Amount</span>
+                    </a>
+                </li>
+            }
+        </ul>
+    }
+    <div class="im-sec__foot"><a class="mat-btn mat-btn--ghost mat-btn--sm" href="/Invoices/Item?id=@Model.Id&amp;group=@g.Group">@Ui.Icon("plus")<span>@g.AddLabel</span></a></div>
+</section>

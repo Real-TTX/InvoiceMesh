@@ -1,0 +1,19 @@
+@model (InvoiceMesh.Pages.Invoices.DataModel Page, InvoiceMesh.Core.Mapping.FieldOutcome F)
+@using InvoiceMesh.Core.Mapping
+@* One field of the target schema: its name above its value; a click opens where it came from and a field to set it. *@
+@{
+    var f = Model.F;
+    var text = Model.Page.TextOf(f);
+    var (tone, icon, word) = f.Status switch
+    {
+        FieldStatus.Invalid => ("is-invalid", "x-circle", "ungültig"),
+        FieldStatus.Conflict => ("is-unsure", "alert", "Quellen widersprechen sich"),
+        FieldStatus.Manual => ("is-corrected", "edit", "von Hand gesetzt"),
+        FieldStatus.Default => ("", "info", "Standardwert"),
+        _ => f.Value is null ? ("is-missing", f.Required ? "x-circle" : null, "fehlt") : ("", (string?)null, ""),
+    };
+}
+<a class="im-val @tone @(f.Value is null && f.Required ? "is-invalid" : "") @(text.Length > 60 ? "im-val--wide" : "")" id="f-@f.Address" href="?id=@Model.Page.Id&amp;feld=@Uri.EscapeDataString(f.Address)" data-swap aria-current="@(Model.Page.Open?.Address == f.Address ? "true" : null)">
+    <span class="im-val__label">@f.FieldLabel@if (icon is not null) { @Ui.Icon(icon, "im-val__icon") <span class="mat-sr-only">@word</span> }</span>
+    <span class="im-val__text">@(f.Value is null ? "fehlt" : text)</span>
+</a>

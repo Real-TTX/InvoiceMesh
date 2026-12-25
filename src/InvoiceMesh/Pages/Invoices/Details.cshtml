@@ -1,178 +1,149 @@
 @page
 @model InvoiceMesh.Pages.Invoices.DetailsModel
+@using InvoiceMesh.Core.Validation
+@using InvoiceMesh.Services.Documents
 @{
-    var d = Model.Ctx.Corrected;
     var doc = Model.Doc;
-    string? V(string id) => d.Get(id);
+    var review = Model.Review;
+    var errors = review.Tasks.Count(t => t.Severity == Severity.Error);
 }
-
-<partial name="_LinkTabs" model="Model.Tabs" />
 
 @if (Model.IsPending)
 {
-    <div class="mat-alert mat-alert--info" role="status" data-poll-ids="@doc.Id">
-        @Ui.Icon("refresh")
-        <div class="mat-alert__body"><strong>Der Beleg wird verarbeitet.</strong> Die Seite aktualisiert sich, sobald er fertig ist.</div>
+    <div class="mat-empty mat-empty--framed" role="status" data-poll-ids="@doc.Id">
+        <span class="mat-spinner" aria-hidden="true"></span>
+        <div class="mat-empty__title">Wird ausgelesen</div>
+        <p>@doc.FileName</p>
     </div>
-}
-else if (doc.ProcessingStatus == ProcessingStatus.Failed)
-{
-    <div class="mat-alert mat-alert--danger" role="alert">
-        @Ui.Icon("x-circle")
-        <div class="mat-alert__body"><strong>Die Verarbeitung ist fehlgeschlagen.</strong> @doc.ProcessingError</div>
-    </div>
-}
-else if (Model.SchemaOutdated)
-{
-    <div class="mat-alert mat-alert--warning" role="note">
-        @Ui.Icon("alert")
-        <div class="mat-alert__body"><strong>Ältere Schemaversion.</strong> Die Daten wurden mit @Model.SchemaName normalisiert; inzwischen gilt eine neuere Version. „Neu normalisieren“ erzeugt eine neue Revision, die alte bleibt erhalten.</div>
-    </div>
+    return;
 }
 
-<div class="im-split im-split--half">
-    <section class="mat-card" aria-labelledby="facts-title">
-        <div class="mat-card__head">@Ui.Icon("file-text")<h2 class="mat-card__title" id="facts-title">Allgemeine Informationen</h2>@Labels.Pill(doc)</div>
-        <div class="mat-card__body">
-            <dl class="mat-kv">
-                <dt>Rechnungsnummer</dt><dd>@(V("BT-1") ?? "–")</dd>
-                <dt>Art</dt><dd>@(V("BT-3") is { } t ? $"{InvoicePdf.TypeLabel(t)} ({t})" : "–")</dd>
-                <dt>Rechnungsdatum</dt><dd>@(d.Date("BT-2") is { } date ? Fmt.Date(date) : "–")</dd>
-                <dt>Fällig</dt><dd>@(d.Date("BT-9") is { } due ? Fmt.Date(due) : "–")</dd>
-                <dt>Lieferant</dt><dd>@(V("BT-27") ?? V("BT-28") ?? "–")@(V("BT-31") is { } vat ? $" · {vat}" : "")</dd>
-                <dt>Empfänger</dt><dd>@(V("BT-44") ?? V("BT-45") ?? "–")@(V("BT-48") is { } bvat ? $" · {bvat}" : "")</dd>
-                <dt>Käuferreferenz</dt><dd>@(V("BT-10") ?? "–")</dd>
-                <dt>Währung</dt><dd>@(V("BT-5") ?? "–")</dd>
-                <dt>Netto</dt><dd>@Ui.Amount(d.Decimal("BT-109"), V("BT-5"))</dd>
-                <dt>Umsatzsteuer</dt><dd>@Ui.Amount(d.Decimal("BT-110"), V("BT-5"))</dd>
-                <dt>Gesamtbetrag</dt><dd><strong>@Ui.Amount(d.Decimal("BT-112"), V("BT-5"))</strong></dd>
-                <dt>Positionen</dt><dd>@d.Items(InvoiceMesh.Core.Semantics.SemanticCatalog.Lines).Count</dd>
-            </dl>
-        </div>
-    </section>
+<div class="im-work" data-work>
+    <div class="im-work__switch mat-seg" role="group" aria-label="Ansicht">
+        <button type="button" class="mat-seg__btn" data-work-show="values" aria-pressed="true">Werte</button>
+        <button type="button" class="mat-seg__btn" data-work-show="paper" aria-pressed="false">Original</button>
+    </div>
 
-    <section class="mat-card" aria-labelledby="steps-title">
-        <div class="mat-card__head">@Ui.Icon("route")<h2 class="mat-card__title" id="steps-title">Verarbeitungsstatus</h2>@Labels.Pill(doc.ProcessingStatus)</div>
-        <div class="mat-card__body">
-            <ul class="im-steps-list">
-                @foreach (var s in Model.Steps)
-                {
-                    <li class="im-step is-@s.Tone">
-                        @Ui.Icon(s.Icon, "im-step__icon")
-                        <span>@if (s.Href is not null) { <a href="@s.Href">@s.Title</a> } else { @s.Title }</span>
-                        <span class="im-step__end">@s.Result</span>
-                    </li>
-                }
-            </ul>
-            <p class="mat-hint">Verarbeitung und Validierung werden getrennt ausgewiesen: ein Beleg kann fehlerfrei verarbeitet und trotzdem ungültig sein.</p>
-            @if (doc.ReviewedDate is { } reviewed)
-            {
-                <p class="mat-hint">@Ui.Icon("check")Geprüft am @Fmt.Moment(reviewed).</p>
-            }
-        </div>
-    </section>
-</div>
+    <partial name="_Original" model="(Model.Preview, doc, Model.ShowsInBrowser)" />
 
-<div class="im-split im-split--half">
-    <section class="mat-card" aria-labelledby="files-title">
-        <div class="mat-card__head">@Ui.Icon("paperclip")<h2 class="mat-card__title" id="files-title">Zugehörige Dateien</h2><a class="mat-card__sub" href="/Invoices/Files?id=@doc.Id">Alle Dateien</a></div>
-        <div class="mat-card__body">
-            <ul class="im-notes">
-                <li class="im-note">
-                    @Ui.Icon("file", "im-note__icon im-note__icon--info")
-                    <div class="im-note__body"><a class="im-note__title" href="/files/@doc.Id/original?download=1">Originaldatei</a><span class="im-note__meta">@doc.FileName · @Fmt.FileSize(doc.SizeBytes) · unverändert</span></div>
-                </li>
-                @if (doc.EmbeddedXmlFile is { } xml)
-                {
-                    <li class="im-note">
-                        @Ui.Icon("file-code", "im-note__icon im-note__icon--info")
-                        <div class="im-note__body"><a class="im-note__title" href="/files/@doc.Id/embedded">Eingebettetes XML</a><span class="im-note__meta">@xml.FileName · @Fmt.FileSize(xml.SizeBytes)</span></div>
-                    </li>
-                }
-                @foreach (var f in Model.Ctx.Files.Take(4))
-                {
-                    <li class="im-note">
-                        @Ui.Icon(f.Kind == GeneratedKind.Pdf ? "file-text" : "file-code", "im-note__icon im-note__icon--ok")
-                        <div class="im-note__body"><a class="im-note__title" href="/files/generated/@f.Id?download=1">@Labels.Of(f.Kind)</a><span class="im-note__meta">@f.StoredFile?.FileName · @Fmt.Moment(f.CreateDate)@(f.Check is null ? "" : " · " + f.Check)</span></div>
-                    </li>
-                }
-            </ul>
-        </div>
-    </section>
+    <section class="im-values" id="values" aria-label="Ausgelesene Werte" data-swap-area>
+        <div class="im-values__scroll">
+            @if (Model.IsFailed)
+            {
+                <div class="mat-alert mat-alert--danger" role="alert">
+                    @Ui.Icon("x-circle")
+                    <div class="mat-alert__body"><strong>Nicht lesbar.</strong> @doc.ProcessingError</div>
+                </div>
+            }
 
-    <section class="mat-card" aria-labelledby="hint-title">
-        <div class="mat-card__head">@Ui.Icon("info")<h2 class="mat-card__title" id="hint-title">Hinweise</h2></div>
-        <div class="mat-card__body">
-            @{
-                var errors = Model.Ctx.ValidationReport?.Findings.Where(f => f.Severity == InvoiceMesh.Core.Validation.Severity.Error).Take(4).ToList() ?? [];
-                var unsure = Model.Ctx.Corrected.Uncertain().Count();
-            }
-            @if (errors.Count == 0 && unsure == 0 && Model.Ctx.XRechnungMissing.Count == 0)
+            @* ---- the value that is open ---- *@
+            @if (Model.IsAdding)
             {
-                <p class="mat-muted">Nichts Besonderes: die Daten sind vollständig und stimmen.</p>
+                <partial name="_AddValue" model="Model" />
             }
-            <ul class="im-notes">
-                @foreach (var e in errors)
-                {
-                    <li class="im-note">@Ui.Icon("x-circle", "im-note__icon im-note__icon--error")<div class="im-note__body"><span class="im-note__title">@e.RuleId</span><span class="im-note__meta">@e.Message</span></div></li>
-                }
-                @if (unsure > 0)
-                {
-                    <li class="im-note">@Ui.Icon("alert", "im-note__icon im-note__icon--warn")<div class="im-note__body"><a class="im-note__title" href="/Invoices/Data?id=@doc.Id">@Ui.CountNoun(unsure, "Werte") unsicher erkannt</a><span class="im-note__meta">Aus Text gelesen. Prüfe sie im Vergleich und korrigiere, was nicht stimmt.</span></div></li>
-                }
-                @if (!doc.XRechnungReady && Model.Ctx.XRechnungMissing.Count > 0 && doc.ProcessingStatus == ProcessingStatus.Processed)
-                {
-                    <li class="im-note">@Ui.Icon("info", "im-note__icon im-note__icon--info")<div class="im-note__body"><a class="im-note__title" href="/Invoices/Validation?id=@doc.Id#xrechnung">Für eine XRechnung fehlt etwas</a><span class="im-note__meta">@string.Join(", ", Model.Ctx.XRechnungMissing.Take(4).Select(m => m.RuleId))@(Model.Ctx.XRechnungMissing.Count > 4 ? " …" : "")</span></div></li>
-                }
-            </ul>
-        </div>
-    </section>
-</div>
+            else if (Model.Open is { } open)
+            {
+                <partial name="_EditValue" model="(Model.Id, open, review.Tasks.Where(t => t.Key == open.Key))" />
+            }
+            else if (review.Tasks.Count > 0 && !Model.IsFailed)
+            {
+                <section class="im-tasks" aria-labelledby="tasks-title">
+                    <h2 class="im-tasks__title" id="tasks-title">@(errors > 0 ? Ui.CountNoun(errors, "Fehler") + (review.Tasks.Count > errors ? $", {Ui.CountNoun(review.Tasks.Count - errors, "Hinweise")}" : "") : Ui.CountNoun(review.Tasks.Count, "Hinweise"))</h2>
+                    <ul class="mat-itemlist mat-itemlist--inset">
+                        @foreach (var t in review.Tasks)
+                        {
+                            <partial name="_Task" model="(Model.Id, t, t.Key is null ? null : review.Value(t.Key))" />
+                        }
+                    </ul>
+                </section>
+            }
+            else if (review.UnsureCount == 0 && !Model.IsFailed)
+            {
+                <div class="mat-alert mat-alert--success">
+                    @Ui.Icon("check-circle")
+                    <div class="mat-alert__body"><strong>Keine Fehler gefunden.</strong> @if (Model.IsOpen) { <text>Vergleiche die Werte noch mit dem Original.</text> }</div>
+                </div>
+            }
+            @if (review.UnsureCount > 0 && Model.Open is null && !Model.IsAdding)
+            {
+                <div class="mat-alert mat-alert--warning">
+                    @Ui.Icon("alert")
+                    <div class="mat-alert__body"><strong>@(review.UnsureCount == 1 ? "1 Wert ist" : $"{review.UnsureCount} Werte sind") unsicher gelesen.</strong> Vergleiche @(review.UnsureCount == 1 ? "ihn" : "sie") mit dem Original.</div>
+                </div>
+            }
 
-@if (!Model.IsPending)
-{
-    <form method="post" class="mat-form">
-        <div class="mat-btn-row">
-            @if (doc.XRechnungReady)
+            @* ---- the values ---- *@
+            @if (Model.Ctx.Extraction is not null && !Model.IsFailed)
             {
-                <button type="submit" asp-page-handler="XRechnung" asp-route-id="@doc.Id" class="mat-btn mat-btn--primary">@Ui.Icon("file-code")<span>XRechnung erzeugen</span></button>
-            }
-            @if (doc.CurrentExtractionId is not null)
-            {
-                <a class="mat-btn @(doc.XRechnungReady ? "mat-btn--secondary" : "mat-btn--primary")" href="/Invoices/Correct?id=@doc.Id">@Ui.Icon("edit")<span>Korrigieren</span></a>
-            }
-            @if (doc.NeedsReview && doc.ReviewedDate is null && doc.ProcessingStatus == ProcessingStatus.Processed)
-            {
-                <button type="submit" asp-page-handler="Reviewed" asp-route-id="@doc.Id" class="mat-btn mat-btn--secondary">@Ui.Icon("check")<span>Als geprüft markieren</span></button>
-            }
-            <a class="mat-btn mat-btn--secondary" href="/Invoices/Share?id=@doc.Id">@Ui.Icon("share")<span>Freigeben</span></a>
-            <button type="submit" asp-page-handler="Reprocess" asp-route-id="@doc.Id" class="mat-btn mat-btn--secondary" data-confirm="Die Originaldatei neu auslesen? Korrekturen bleiben erhalten und werden neu angewendet." data-confirm-ok="Neu verarbeiten">@Ui.Icon("refresh")<span>Neu verarbeiten</span></button>
-            <a class="mat-btn mat-btn--secondary" href="/Invoices">@Ui.Icon("back")<span>Zurück</span></a>
-            <span class="mat-btn-row__spacer"></span>
-            <button type="submit" asp-page-handler="Delete" asp-route-id="@doc.Id" class="mat-btn mat-btn--danger" data-confirm="Diesen Beleg aus den Listen entfernen? Original und Verlauf bleiben gespeichert." data-confirm-ok="Löschen">@Ui.Icon("trash")<span>Löschen</span></button>
-        </div>
-    </form>
-
-    @if (doc.CurrentExtractionId is not null)
-    {
-        <form method="post" asp-page-handler="Renormalize" asp-route-id="@doc.Id" class="mat-form">
-            <im-card title="Neu normalisieren" icon="layers">
-                <p class="mat-hint">Erzeugt die normalisierten Daten neu, mit der aktiven Version des gewählten Schemas und dem passenden Mapping. Frühere Revisionen bleiben im Verlauf.</p>
-                <div class="mat-form__grid">
-                    <div class="mat-field">
-                        <label class="mat-label" for="schemaId">Zielschema</label>
-                        <select class="mat-select" id="schemaId" name="schemaId">
-                            @foreach (var s in Model.Schemas)
+                @foreach (var s in review.Sections)
+                {
+                    <section class="im-sec" aria-labelledby="sec-@s.Icon">
+                        <partial name="_SectionHead" model='(Model.Id, "sec-" + s.Icon, s.Icon, s.Title, 0, s.Unsure)' />
+                        <div class="im-vals">
+                            @foreach (var v in s.Values)
                             {
-                                <option value="@s.Id" selected="@(Model.Ctx.Report?.TargetSchemaId == s.Id)">@s.Name@(s.IsDefault ? " (Standard)" : "")</option>
+                                <partial name="_Value" model="(Model.Id, v, v.Key == Model.Open?.Key)" />
                             }
-                        </select>
-                    </div>
+                        </div>
+                    </section>
+                    @if (s.Title is "Käufer")
+                    {
+                        <partial name="_Items" model="(Model.Id, review.Groups[0])" />
+                    }
+                    @if (s.Title is "Beträge")
+                    {
+                        @foreach (var g in review.Groups.Skip(1).Where(g => g.Items.Count > 0))
+                        {
+                            <partial name="_Items" model="(Model.Id, g)" />
+                        }
+                    }
+                }
+                @if (review.Technical.Count > 0)
+                {
+                    <details class="im-more">
+                        <summary>Technische Angaben</summary>
+                        <div class="im-vals">
+                            @foreach (var v in review.Technical)
+                            {
+                                <partial name="_Value" model="(Model.Id, v, v.Key == Model.Open?.Key)" />
+                            }
+                        </div>
+                    </details>
+                }
+                <div class="im-values__add">
+                    <a class="mat-btn mat-btn--ghost" href="?id=@Model.Id&amp;wert=neu" data-swap>@Ui.Icon("plus")<span>Angabe ergänzen</span></a>
+                    @foreach (var g in review.Groups.Skip(1).Where(g => g.Items.Count == 0))
+                    {
+                        <a class="mat-btn mat-btn--ghost" href="/Invoices/Item?id=@Model.Id&amp;group=@g.Group">@Ui.Icon("plus")<span>@g.AddLabel</span></a>
+                    }
                 </div>
-                <div class="mat-btn-row">
-                    <button type="submit" class="mat-btn mat-btn--secondary">@Ui.Icon("refresh")<span>Neu normalisieren</span></button>
-                </div>
-            </im-card>
+            }
+        </div>
+
+        <form method="post" class="im-values__foot" asp-route-id="@Model.Id" asp-route-wert="">
+            @if (Model.IsOpen)
+            {
+                <button type="submit" asp-page-handler="Reviewed" asp-route-id="@Model.Id" class="mat-btn mat-btn--primary">@Ui.Icon("check")<span>@(Model.NextId is null ? "Bestätigen" : "Bestätigen und weiter")</span></button>
+            }
+            else if (Model.IsFailed)
+            {
+                <button type="submit" asp-page-handler="Reprocess" asp-route-id="@Model.Id" class="mat-btn mat-btn--primary">@Ui.Icon("refresh")<span>Neu auslesen</span></button>
+            }
+            @if (Model.XRechnung is { } xr)
+            {
+                <a class="mat-btn @(Model.IsOpen ? "mat-btn--secondary" : "mat-btn--primary")" href="/files/generated/@xr.Id?download=1">@Ui.Icon("download")<span>XRechnung</span></a>
+            }
+            else if (doc.XRechnungReady)
+            {
+                <button type="submit" asp-page-handler="XRechnung" asp-route-id="@Model.Id" class="mat-btn @(Model.IsOpen ? "mat-btn--secondary" : "mat-btn--primary")">@Ui.Icon("file-code")<span>XRechnung erstellen</span></button>
+            }
+            <a class="mat-btn mat-btn--secondary im-short" href="/Invoices/Share?id=@Model.Id" aria-label="Freigeben">@Ui.Icon("share")<span>Freigeben</span></a>
+            <span class="mat-btn-row__spacer"></span>
+            @if (!Model.IsFailed)
+            {
+                <button type="submit" asp-page-handler="Reprocess" asp-route-id="@Model.Id" class="mat-btn mat-btn--ghost mat-btn--icon" aria-label="Neu auslesen" data-tip="Neu auslesen" data-confirm="Das Original neu auslesen? Deine Korrekturen bleiben erhalten." data-confirm-ok="Neu auslesen">@Ui.Icon("refresh")</button>
+            }
+            <button type="submit" asp-page-handler="Delete" asp-route-id="@Model.Id" class="mat-btn mat-btn--ghost mat-btn--icon im-danger" aria-label="Löschen" data-tip="Löschen" data-confirm="@doc.DisplayName löschen? Original und Verlauf bleiben gespeichert." data-confirm-ok="Löschen" data-confirm-danger>@Ui.Icon("trash")</button>
         </form>
-    }
-}
+    </section>
+</div>

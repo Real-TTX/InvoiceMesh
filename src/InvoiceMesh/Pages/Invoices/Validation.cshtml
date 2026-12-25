@@ -1,122 +1,108 @@
 @page
 @model InvoiceMesh.Pages.Invoices.ValidationModel
 @using InvoiceMesh.Core.Validation
+@using InvoiceMesh.Services.Documents
 @{
     var report = Model.Ctx.ValidationReport;
     var v = Model.Ctx.Validation;
 }
 
-<partial name="_LinkTabs" model="Model.Tabs" />
-
 @if (report is null || v is null)
 {
     <div class="mat-empty mat-empty--framed">
         <span class="mat-empty__icon">@Ui.Icon("shield")</span>
-        <div class="mat-empty__title">Noch nicht validiert</div>
-        <p>Der Beleg wurde noch nicht geprüft.</p>
+        <div class="mat-empty__title">Noch nicht geprüft</div>
     </div>
+    return;
 }
-else
-{
-    <div class="mat-grid im-stats">
-        @Ui.Kpi("Ergebnis", Labels.Of(v.Status), $"geprüft {Fmt.Moment(v.CreateDate)}", v.Status == ValidationStatus.Invalid ? "x-circle" : v.Status == ValidationStatus.Warnings ? "alert" : "check-circle", bad: v.Status == ValidationStatus.Invalid)
-        @Ui.Kpi("Fehler", v.Errors.ToString(), "verletzen eine Regel", "x-circle", href: $"/Invoices/Validation?id={Model.Id}&stufe=fehler", bad: v.Errors > 0)
-        @Ui.Kpi("Warnungen", v.Warnings.ToString(), "sollten geprüft werden", "alert", href: $"/Invoices/Validation?id={Model.Id}&stufe=warnungen")
-        @Ui.Kpi("XRechnung", v.XRechnungReady ? "möglich" : "nicht möglich", v.XRechnungReady ? "alle Pflichtangaben da" : Ui.CountNoun(Model.Ctx.XRechnungMissing.Count, "Befunde"), "file-code", href: "#xrechnung")
-    </div>
 
-    <div class="im-split">
+<div class="im-split">
+    <div class="im-stack">
         <section class="mat-card" aria-labelledby="findings-title">
-            <div class="mat-card__head">@Ui.Icon("list")<h2 class="mat-card__title" id="findings-title">Befunde</h2></div>
-            <div class="mat-card__body">
-                <nav class="mat-tabs mat-tabs--pills" aria-label="Befunde filtern">
-                    @foreach (var (key, label) in new (string?, string)[] { (null, "Alle"), ("fehler", "Fehler"), ("warnungen", "Warnungen"), ("hinweise", "Hinweise") })
+            <div class="mat-card__head">@Ui.Icon("shield")<h2 class="mat-card__title" id="findings-title">Ergebnis</h2><span class="mat-card__sub">@Fmt.Moment(v.CreateDate)</span></div>
+            @if (Model.Findings.Count == 0 && Model.UnsureCount == 0)
+            {
+                <div class="mat-card__body">
+                    <div class="mat-alert mat-alert--success">@Ui.Icon("check-circle")<div class="mat-alert__body"><strong>Keine Fehler gefunden.</strong></div></div>
+                </div>
+            }
+            else
+            {
+                <ul class="mat-itemlist">
+                    @foreach (var f in Model.Findings)
                     {
-                        var active = key == Model.SeverityFilter;
-                        <a class="mat-tab @(active ? "is-active" : "")" href="/Invoices/Validation?id=@Model.Id@(key is null ? "" : "&stufe=" + key)" aria-current="@(active ? "page" : null)">@label</a>
+                        <li class="mat-item im-task im-task--@(f.Finding.Severity switch { Severity.Error => "error", Severity.Warning => "warn", _ => "info" })">
+                            @if (f.Href is null)
+                            {
+                                <div class="mat-item__main"><partial name="_Finding" model="f" /></div>
+                            }
+                            else
+                            {
+                                <a class="mat-item__main" href="@f.Href"><partial name="_Finding" model="f" /></a>
+                            }
+                        </li>
                     }
-                </nav>
-                @if (Model.Findings.Count == 0)
-                {
-                    <div class="mat-empty">
-                        <span class="mat-empty__icon">@Ui.Icon("check-circle")</span>
-                        <div class="mat-empty__title">Keine Befunde</div>
-                        <p>In dieser Auswahl gibt es nichts zu beanstanden.</p>
-                    </div>
-                }
-                else
-                {
-                    <div class="mat-table-wrap">
-                        <table class="mat-table">
-                            <caption class="mat-sr-only">Befunde der Validierung</caption>
-                            <thead><tr><th scope="col">Stufe</th><th scope="col">Regel</th><th scope="col">Befund</th><th scope="col" class="mat-hide-sm">Bereich</th></tr></thead>
-                            <tbody>
-                                @foreach (var f in Model.Findings)
-                                {
-                                    <tr>
-                                        <td data-label="Stufe">@Labels.Pill(f.Severity)</td>
-                                        <td data-label="Regel"><span class="im-source">@f.RuleId</span></td>
-                                        <td data-label="Befund">@f.Message@if (f.Location is not null) { <small class="im-sub im-source">@f.Location@(f.Value is null ? "" : " = " + f.Value)</small> }</td>
-                                        <td data-label="Bereich" class="mat-hide-sm">@ValidationReport.ScopeLabel(f.Scope)</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                }
-            </div>
+                    @if (Model.UnsureCount > 0)
+                    {
+                        <li class="mat-item im-task im-task--warn">
+                            <a class="mat-item__main" href="/Invoices/Details?id=@Model.Id">
+                                @Ui.Icon("alert", "im-task__icon")
+                                <span class="mat-item__body"><span class="mat-item__title">@(Model.UnsureCount == 1 ? "1 Wert ist" : $"{Model.UnsureCount} Werte sind") unsicher gelesen</span><span class="mat-item__text">Vergleiche sie mit dem Original.</span></span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            }
         </section>
 
-        <aside class="mat-grid">
-            <section class="mat-card" aria-labelledby="checks-title">
-                <div class="mat-card__head">@Ui.Icon("check-square")<h2 class="mat-card__title" id="checks-title">Durchgeführte Prüfungen</h2></div>
-                <div class="mat-card__body">
-                    <ul class="im-steps-list">
-                        @foreach (var c in report.Checks)
-                        {
-                            var count = report.Findings.Count(f => f.Scope == c.Scope && f.Severity == Severity.Error);
-                            <li class="im-step @(!c.Performed ? "" : count > 0 ? "is-error" : "is-ok")">
-                                @Ui.Icon(!c.Performed ? "minus" : count > 0 ? "x-circle" : "check-circle", "im-step__icon")
-                                <span>@ValidationReport.ScopeLabel(c.Scope)<small class="im-sub mat-muted">@c.Title@(c.Performed ? "" : " · nicht geprüft: " + c.Reason)</small></span>
-                                <span class="im-step__end">@(c.Performed ? Ui.CountNoun(c.RuleCount, c.Scope == CheckScope.Structure ? "Schemas" : "Regeln") : "–")</span>
-                            </li>
-                        }
-                    </ul>
-                    <p class="mat-hint">InvoiceMesh prüft die Regeln von EN 16931, XRechnung und Peppol BIS, die es kennt. Die verbindliche Prüfung einer XRechnung macht der Validator der KoSIT.</p>
-                </div>
-            </section>
-
-            <section class="mat-card" aria-labelledby="xrechnung">
-                <div class="mat-card__head">@Ui.Icon("file-code")<h2 class="mat-card__title" id="xrechnung">XRechnung</h2></div>
-                <div class="mat-card__body">
-                    @if (v.XRechnungReady)
+        <section class="mat-card" aria-labelledby="xrechnung">
+            <div class="mat-card__head">@Ui.Icon("file-code")<h2 class="mat-card__title" id="xrechnung">XRechnung</h2>@(v.XRechnungReady ? Ui.Pill("möglich", "ok", "check") : Ui.Pill("nicht möglich", "plain"))</div>
+            @if (!v.XRechnungReady && Model.Missing.Count > 0)
+            {
+                <ul class="mat-itemlist">
+                    @foreach (var f in Model.Missing)
                     {
-                        <p>Alle Angaben, die eine XRechnung 3.0 verlangt, sind vorhanden und stimmen.</p>
-                    }
-                    else if (Model.Ctx.XRechnungMissing.Count == 0)
-                    {
-                        <p class="mat-muted">Der Beleg konnte nicht ausgelesen werden.</p>
-                    }
-                    else
-                    {
-                        <p>Eine XRechnung wird nur aus vollständigen Daten erzeugt; nichts wird ergänzt. Es fehlt oder widerspricht sich:</p>
-                        <ul class="im-notes">
-                            @foreach (var m in Model.Ctx.XRechnungMissing)
+                        <li class="mat-item im-task im-task--info">
+                            @if (f.Href is null)
                             {
-                                <li class="im-note">@Ui.Icon("minus", "im-note__icon")<div class="im-note__body"><span class="im-note__title">@m.RuleId</span><span class="im-note__meta">@m.Message</span></div></li>
+                                <div class="mat-item__main"><partial name="_Finding" model="f" /></div>
                             }
-                        </ul>
-                        <p class="mat-hint">Fehlende Angaben lassen sich als Korrektur ergänzen, wenn sie bekannt sind.</p>
+                            else
+                            {
+                                <a class="mat-item__main" href="@f.Href"><partial name="_Finding" model="f" /></a>
+                            }
+                        </li>
                     }
-                </div>
-            </section>
-        </aside>
+                </ul>
+            }
+            else if (!v.XRechnungReady)
+            {
+                <div class="mat-card__body"><p class="mat-muted">@(Model.Findings.Any(f => f.Finding.Severity == Severity.Error) ? "Erst müssen die Fehler oben behoben sein." : "Der Beleg konnte nicht ausgelesen werden.")</p></div>
+            }
+            else
+            {
+                <div class="mat-card__body"><p class="mat-muted">Alle Pflichtangaben sind da. Erstellen kannst du sie unter <a href="/Invoices/Files?id=@Model.Id">Ausgaben</a>.</p></div>
+            }
+        </section>
     </div>
 
-    <div class="mat-btn-row">
-        <a class="mat-btn mat-btn--primary" href="/files/@Model.Id/report.pdf?download=1">@Ui.Icon("download")<span>Bericht (PDF)</span></a>
-        <a class="mat-btn mat-btn--secondary" href="/files/@Model.Id/report.json">@Ui.Icon("download")<span>Bericht (JSON)</span></a>
-        <a class="mat-btn mat-btn--secondary" href="/Invoices/Correct?id=@Model.Id">@Ui.Icon("edit")<span>Korrigieren</span></a>
-        <a class="mat-btn mat-btn--secondary" href="/Invoices/Details?id=@Model.Id">@Ui.Icon("back")<span>Zurück</span></a>
-    </div>
-}
+    <section class="mat-card" aria-labelledby="checks-title">
+        <div class="mat-card__head">@Ui.Icon("check-square")<h2 class="mat-card__title" id="checks-title">Geprüft wurde</h2></div>
+        <ul class="mat-itemlist">
+            @foreach (var c in report.Checks)
+            {
+                var count = report.Findings.Count(f => f.Scope == c.Scope && f.Severity == Severity.Error);
+                <li class="mat-item"><div class="mat-item__main im-check @(!c.Performed ? "" : count > 0 ? "is-error" : "is-ok")">
+                    @Ui.Icon(!c.Performed ? "minus" : count > 0 ? "x-circle" : "check-circle", "im-check__icon")
+                    <span class="mat-item__body"><span class="mat-item__title">@ValidationReport.ScopeLabel(c.Scope)</span><span class="mat-item__text">@(c.Performed ? c.Title : c.Reason)</span></span>
+                </div></li>
+            }
+        </ul>
+        <div class="mat-card__foot"><p class="mat-hint">Verbindlich prüft eine XRechnung nur der Validator der KoSIT.</p></div>
+    </section>
+</div>
+
+<div class="mat-btn-row">
+    <a class="mat-btn mat-btn--primary" href="/files/@Model.Id/report.pdf?download=1">@Ui.Icon("download")<span>Bericht als PDF</span></a>
+    <a class="mat-btn mat-btn--secondary" href="/files/@Model.Id/report.json">@Ui.Icon("download")<span>Bericht als JSON</span></a>
+</div>

@@ -12,6 +12,7 @@ using InvoiceMesh.Services;
 using InvoiceMesh.Services.Auth;
 using InvoiceMesh.Services.Automation;
 using InvoiceMesh.Services.Backup;
+using InvoiceMesh.Services.Documents;
 using InvoiceMesh.Services.Processing;
 using InvoiceMesh.Storage;
 using InvoiceMesh.UiKit;
@@ -91,6 +92,7 @@ builder.Services.AddScoped<FileStoreService>();
 builder.Services.AddScoped<ShareService>();
 builder.Services.AddScoped<DefinitionService>();
 builder.Services.AddScoped<InvoiceService>();
+builder.Services.AddScoped<PreviewService>();
 builder.Services.AddScoped<ExportService>();
 builder.Services.AddScoped<BackupStoreFactory>();
 builder.Services.AddScoped<DatabaseArchive>();
@@ -180,13 +182,14 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 
-// The sign-in form: 10 attempts a minute per address (the account itself is locked after five wrong passwords).
+// The sign-in form: 10 attempts a minute per address (the account itself is locked after five wrong passwords); the tests, all from one address, raise it.
+var signInsPerMinute = int.TryParse(Environment.GetEnvironmentVariable("INVOICEMESH__Security__SignInsPerMinute"), out var perMinute) && perMinute > 0 ? perMinute : 10;
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy("signin", http => HttpMethods.IsPost(http.Request.Method)
         ? RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = signInsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
         : RateLimitPartition.GetNoLimiter("none"));
 });
 
@@ -299,6 +302,18 @@ app.MapGet("/files/{id:long}/original", async (long id, HttpContext http, ImDbCo
 {
     var doc = await db.Invoice.AsNoTracking().Include(i => i.OriginalFile).FirstOrDefaultAsync(i => i.Id == id);
     return doc?.OriginalFile is null ? Results.NotFound() : await FileResults.SendAsync(http, files, doc.OriginalFile, doc.FileName);
+});
+
+// A page of a document as an image (the page of the document shows them beside the values). The version is part of the address, so the browser can keep it.
+app.MapGet("/files/{id:long}/page/{version}/{number:int}", async (long id, string version, int number, HttpContext http, ImDbContext db, PreviewService previews) =>
+{
+    if (!await db.Invoice.AnyAsync(i => i.Id == id) || previews.PageFileOf(id, version, number) is not { } page)
+    {
+        return Results.NotFound();
+    }
+
+    http.Response.Headers.CacheControl = "private, max-age=31536000, immutable";
+    return Results.File(page.Path, page.ContentType);
 });
 
 // The XML that was inside a hybrid PDF, as it was found.

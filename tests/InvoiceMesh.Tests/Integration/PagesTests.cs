@@ -64,7 +64,7 @@ public sealed class PagesTests : IClassFixture<AppFixture>
         [
             "/", "/Invoices", "/Invoices?status=pruefen&sort=betrag&dir=desc", "/Invoices?status=fehler", "/Invoices?format=UBL", "/Invoices?xrechnung=ja", "/Invoices?schema=veraltet", "/Invoices/Upload",
             $"/Invoices/Details?id={doc}", $"/Invoices/Original?id={doc}", $"/Invoices/Data?id={doc}", $"/Invoices/Data?id={doc}&q=Item", $"/Invoices/Validation?id={doc}", $"/Invoices/Validation?id={doc}&stufe=warnungen",
-            $"/Invoices/Files?id={doc}", $"/Invoices/History?id={doc}", $"/Invoices/Correct?id={doc}", $"/Invoices/Share?id={doc}",
+            $"/Invoices/Files?id={doc}", $"/Invoices/History?id={doc}", $"/Invoices/Item?id={doc}&group=BG-25&n=1", $"/Invoices/Share?id={doc}",
             $"/Invoices/Details?id={failed}", $"/Invoices/Original?id={failed}", $"/Invoices/Validation?id={failed}", $"/Invoices/Files?id={failed}",
             "/Schemas", "/Schemas/Edit", $"/Schemas/Edit?id={schema}", $"/Schemas/Field?id={schema}&group=invoice&field=number", $"/Schemas/Field?id={schema}&group=invoice",
             $"/Schemas/Group?id={schema}&group=lines", $"/Schemas/Group?id={schema}", $"/Schemas/Versions?id={schema}",
@@ -108,10 +108,10 @@ public sealed class PagesTests : IClassFixture<AppFixture>
         // the preview of the files: the XRechnung without a choice, the JSON of the normalized data, the report in a frame; an unknown choice shows nothing
         Assert.Contains("CustomizationID", await AppFixture.TextAsync(client, $"/Invoices/Files?id={doc}"));
         var normalized = await AppFixture.TextAsync(client, $"/Invoices/Files?id={doc}&show=normalized");
-        Assert.Contains("Vorschau: Normalisierte Daten", normalized);
+        Assert.Contains("Zieldaten", normalized);
         Assert.Contains("RE-2026-0815", normalized);
         Assert.Contains($"src=\"/files/{doc}/report.pdf\"", await AppFixture.TextAsync(client, $"/Invoices/Files?id={doc}&show=report"));
-        Assert.DoesNotContain("Vorschau:", await AppFixture.TextAsync(client, $"/Invoices/Files?id={doc}&show=g999999"));
+        Assert.Contains("Keine Vorschau", await AppFixture.TextAsync(client, $"/Invoices/Files?id={doc}&show=g999999"));
 
         // the structure was checked against the XML schema, and the report says so
         var validation = await AppFixture.TextAsync(client, $"/Invoices/Validation?id={doc}");

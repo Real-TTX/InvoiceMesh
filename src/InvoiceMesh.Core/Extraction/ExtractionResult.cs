@@ -69,6 +69,20 @@ public sealed record SourceField(string Path, string Value, Confidence Confidenc
     }
 }
 
+/// <summary>
+/// Where a line of <see cref="ExtractionResult.Text"/> stands in the original: its number (as the values name it, "Text Zeile 12"), the page (from 1) and the box around it
+/// as shares of the page (0 to 1, from the top left), so that a page can mark the place whatever size it shows the original in.
+/// </summary>
+public sealed record TextLineBox(int Line, int Page, double X, double Y, double Width, double Height)
+{
+    /// <summary>A box in the coordinates of a page of the given size, with the shares rounded to a tenth of a per mille.</summary>
+    public static TextLineBox Of(int line, int page, double left, double top, double width, double height, double pageWidth, double pageHeight)
+    {
+        static double Share(double value, double of) => of <= 0 ? 0 : Math.Round(Math.Clamp(value / of, 0, 1), 4);
+        return new TextLineBox(line, page, Share(left, pageWidth), Share(top, pageHeight), Share(width, pageWidth), Share(height, pageHeight));
+    }
+}
+
 /// <summary>Everything a reader got out of a file. The original file is never part of it: it stays as it came, elsewhere.</summary>
 public sealed class ExtractionResult
 {
@@ -82,6 +96,9 @@ public sealed class ExtractionResult
 
     /// <summary>The text of a PDF or the recognised text of a scan (null for XML).</summary>
     public string? Text { get; init; }
+
+    /// <summary>Where the lines of <see cref="Text"/> stand on the pages (empty for XML).</summary>
+    public IReadOnlyList<TextLineBox> Layout { get; init; } = [];
 
     /// <summary>The mean confidence of the text recognition, 0 to 100.</summary>
     public double? OcrConfidence { get; init; }

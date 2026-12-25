@@ -1,0 +1,15 @@
+@model (long Id, string HeadId, string Icon, string Title, int Count, IReadOnlyList<string> Unsure)
+@* The head of a section; when values in it were read with doubt, one click says that they are right. *@
+<div class="im-sec__head">
+    <h2 class="im-sec__title" id="@Model.HeadId">@Ui.Icon(Model.Icon)@Model.Title@if (Model.Count > 0) { <span class="mat-badge mat-badge--soft">@Model.Count</span> }</h2>
+    @if (Model.Unsure.Count > 0)
+    {
+        <form method="post" asp-page="/Invoices/Details" asp-page-handler="Confirm" asp-route-id="@Model.Id" data-swap>
+            @foreach (var key in Model.Unsure)
+            {
+                <input type="hidden" name="key" value="@key" />
+            }
+            <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm" aria-describedby="@Model.HeadId">@Ui.Icon("check")<span>Stimmt</span></button>
+        </form>
+    }
+</div>

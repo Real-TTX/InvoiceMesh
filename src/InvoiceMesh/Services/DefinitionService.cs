@@ -62,6 +62,10 @@ public sealed class DefinitionService(ImDbContext db, ICurrentUser user, TimePro
 
     public static SchemaDefinition Definition(TargetSchemaVersion v) => CoreJson.Deserialize<SchemaDefinition>(v.DefinitionJson);
 
+    /// <summary>The schemas data can be made in (those with an active version), the default first.</summary>
+    public Task<List<TargetSchema>> SchemasAsync(CancellationToken ct = default)
+        => db.TargetSchema.AsNoTracking().Where(s => db.TargetSchemaVersion.Any(v => v.TargetSchemaId == s.Id && v.State == VersionState.Active)).OrderByDescending(s => s.IsDefault).ThenBy(s => s.Name).ToListAsync(ct);
+
     public async Task<TargetSchema> DefaultSchemaAsync(CancellationToken ct = default)
         => await db.TargetSchema.OrderByDescending(s => s.IsDefault).ThenBy(s => s.Id).FirstOrDefaultAsync(ct)
            ?? throw new DefinitionException("Es gibt kein Zielschema. Lege eines an.");

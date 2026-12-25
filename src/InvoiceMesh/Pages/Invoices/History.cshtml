@@ -4,7 +4,6 @@
     var active = Model.Ctx.ActiveCorrections(CorrectionScope.Source).Concat(Model.Ctx.Corrections.Where(c => c.Scope == CorrectionScope.Target)).Select(c => c.Id).ToHashSet();
 }
 
-<partial name="_LinkTabs" model="Model.Tabs" />
 
 <im-tabs id="history" label="Verlauf des Belegs">
     <im-tab id="events" title="Ereignisse" icon="activity" count="@Model.Events.Count">

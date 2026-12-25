@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using InvoiceMesh.Configuration;
@@ -16,7 +15,7 @@ public sealed class TesseractOcr(ConfigStore config, ILogger<TesseractOcr> logge
 {
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(3);
 
-    private static readonly Lazy<string?> Version = new(() => Run("tesseract", ["--version"], null, TimeSpan.FromSeconds(10)).GetAwaiter().GetResult() is { ExitCode: 0 } r
+    private static readonly Lazy<string?> Version = new(() => ExternalProgram.RunAsync("tesseract", ["--version"], null, TimeSpan.FromSeconds(10)).GetAwaiter().GetResult() is { ExitCode: 0 } r
         ? (r.Output + r.Error).Split('\n').FirstOrDefault()?.Trim()
         : null);
 
@@ -35,7 +34,7 @@ public sealed class TesseractOcr(ConfigStore config, ILogger<TesseractOcr> logge
             {
                 var pdf = Path.Combine(folder, "in.pdf");
                 await File.WriteAllBytesAsync(pdf, bytes, ct);
-                var render = await Run("pdftoppm", ["-r", "300", "-gray", "-png", "-l", "10", pdf, Path.Combine(folder, "page")], folder, Limit, ct);
+                var render = await ExternalProgram.RunAsync("pdftoppm", ["-r", "300", "-gray", "-png", "-l", "10", pdf, Path.Combine(folder, "page")], folder, Limit, ct);
                 if (render.ExitCode != 0)
                 {
                     throw new InvalidOperationException("Das PDF konnte nicht in Bilder umgewandelt werden: " + render.Error.Trim());
@@ -53,22 +52,28 @@ public sealed class TesseractOcr(ConfigStore config, ILogger<TesseractOcr> logge
             var languages = Sanitize(config.Current.Processing.OcrLanguages);
             var text = new StringBuilder();
             var confidences = new List<double>();
+            var layout = new List<TextLineBox>();
+            var number = 0;
+            var page = 1;
             foreach (var image in images)
             {
                 // --psm 6 would force one block; the default (3) finds the columns of an invoice better. TSV gives words with confidences.
-                var tsv = await Run("tesseract", [image, "stdout", "-l", languages, "--psm", "3", "tsv"], folder, Limit, ct);
+                var tsv = await ExternalProgram.RunAsync("tesseract", [image, "stdout", "-l", languages, "--psm", "3", "tsv"], folder, Limit, ct);
                 if (tsv.ExitCode != 0)
                 {
                     throw new InvalidOperationException("Tesseract ist fehlgeschlagen: " + tsv.Error.Trim());
                 }
 
-                var (pageText, pageConfidences) = ReadTsv(tsv.Output);
-                text.AppendLine(pageText);
-                confidences.AddRange(pageConfidences);
+                var read = ReadTsv(tsv.Output, page, number);
+                text.Append(read.Text);
+                number += read.Lines;
+                page += Math.Max(1, read.Pages);
+                confidences.AddRange(read.Confidences);
+                layout.AddRange(read.Layout);
             }
 
             var mean = confidences.Count == 0 ? (double?)null : Math.Round(confidences.Average(), 1);
-            return new OcrResult(text.ToString(), mean, $"{Version.Value ?? "Tesseract"} ({languages})");
+            return new OcrResult(text.ToString(), mean, $"{Version.Value ?? "Tesseract"} ({languages})", layout);
         }
         finally
         {
@@ -85,38 +90,77 @@ public sealed class TesseractOcr(ConfigStore config, ILogger<TesseractOcr> logge
 
     private sealed record OcrWord(int Left, int Top, int Width, int Height, string Text);
 
+    /// <summary>What Tesseract's TSV says: the text in lines, the confidences of the words, where each line stands, and the number of pages (a TIFF can have several).</summary>
+    internal sealed record TsvText(string Text, List<double> Confidences, List<TextLineBox> Layout, int Pages, int Lines);
+
     /// <summary>
     /// Rebuilds the lines from Tesseract's TSV by the position of the words on the page, not by its blocks: Tesseract reads the column of the amounts as a
-    /// block of its own, which would separate "Total" from its amount. Words whose vertical middles are close form a line, left to right; a wide gap becomes
-    /// three spaces, as in the text of a PDF. The confidences of the words are collected.
+    /// block of its own, which would separate "Total" from its amount. Words of a page whose vertical middles are close form a line, left to right; a wide gap
+    /// becomes three spaces, as in the text of a PDF. An empty line stands after every page.
     /// </summary>
-    internal static (string Text, List<double> Confidences) ReadTsv(string tsv)
+    /// <param name="firstPage">The number of the first page in this output (a PDF is recognised page by page).</param>
+    /// <param name="linesBefore">How many lines the text has already: the layout counts on from there.</param>
+    internal static TsvText ReadTsv(string tsv, int firstPage = 1, int linesBefore = 0)
     {
-        var words = new List<OcrWord>();
+        var pages = new SortedDictionary<int, (double Width, double Height, List<OcrWord> Words)>();
         var confidences = new List<double>();
         foreach (var row in tsv.Split('\n').Skip(1))
         {
             var c = row.TrimEnd('\r').Split('\t');
-            if (c.Length < 12 || c[0] != "5" || string.IsNullOrWhiteSpace(c[11]))
+            if (c.Length < 10 || !int.TryParse(c[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
             {
                 continue;
             }
 
             int I(int i) => int.Parse(c[i], CultureInfo.InvariantCulture);
-            words.Add(new OcrWord(I(6), I(7), I(8), I(9), c[11]));
-            if (double.TryParse(c[10], NumberStyles.Float, CultureInfo.InvariantCulture, out var conf) && conf >= 0)
+            var page = pages.GetValueOrDefault(number, (0, 0, []));
+            if (c[0] == "1")
             {
-                confidences.Add(conf);
+                pages[number] = (I(8), I(9), page.Words);
+            }
+            else if (c[0] == "5" && c.Length >= 12 && !string.IsNullOrWhiteSpace(c[11]))
+            {
+                page.Words.Add(new OcrWord(I(6), I(7), I(8), I(9), c[11]));
+                pages[number] = page;
+                if (double.TryParse(c[10], NumberStyles.Float, CultureInfo.InvariantCulture, out var confidence) && confidence >= 0)
+                {
+                    confidences.Add(confidence);
+                }
             }
         }
 
-        var height = words.Count == 0 ? 10 : words.Select(w => w.Height).Order().ElementAt(words.Count / 2);
+        var sb = new StringBuilder();
+        var layout = new List<TextLineBox>();
+        var lines = linesBefore;
+        var index = firstPage;
+        foreach (var (width, height, words) in pages.Values)
+        {
+            var typical = words.Count == 0 ? 10 : words.Select(w => w.Height).Order().ElementAt(words.Count / 2);
+            foreach (var row in Rows(words, typical))
+            {
+                sb.AppendLine(Join(row, typical));
+                var left = row.Min(w => w.Left);
+                var top = row.Min(w => w.Top);
+                layout.Add(TextLineBox.Of(++lines, index, left, top, row.Max(w => w.Left + w.Width) - left, row.Max(w => w.Top + w.Height) - top, width, height));
+            }
+
+            sb.AppendLine();
+            lines++;
+            index++;
+        }
+
+        return new TsvText(sb.ToString(), confidences, layout, pages.Count, lines - linesBefore);
+    }
+
+    /// <summary>The words of a page in rows from the top down, each from left to right.</summary>
+    private static List<List<OcrWord>> Rows(List<OcrWord> words, int typicalHeight)
+    {
         var rows = new List<List<OcrWord>>();
         foreach (var w in words.OrderBy(w => w.Top + w.Height / 2.0))
         {
             var middle = w.Top + w.Height / 2.0;
             var row = rows.LastOrDefault();
-            if (row is not null && Math.Abs(row.Average(x => x.Top + x.Height / 2.0) - middle) <= height * 0.6)
+            if (row is not null && Math.Abs(row.Average(x => x.Top + x.Height / 2.0) - middle) <= typicalHeight * 0.6)
             {
                 row.Add(w);
             }
@@ -126,78 +170,30 @@ public sealed class TesseractOcr(ConfigStore config, ILogger<TesseractOcr> logge
             }
         }
 
-        var sb = new StringBuilder();
-        foreach (var row in rows)
-        {
-            OcrWord? previous = null;
-            foreach (var w in row.OrderBy(x => x.Left))
-            {
-                if (previous is not null)
-                {
-                    sb.Append(w.Left - (previous.Left + previous.Width) > height * 1.5 ? "   " : " ");
-                }
+        return [.. rows.Select(r => r.OrderBy(w => w.Left).ToList())];
+    }
 
-                sb.Append(w.Text);
-                previous = w;
+    private static string Join(List<OcrWord> row, int typicalHeight)
+    {
+        var sb = new StringBuilder();
+        OcrWord? previous = null;
+        foreach (var w in row)
+        {
+            if (previous is not null)
+            {
+                sb.Append(w.Left - (previous.Left + previous.Width) > typicalHeight * 1.5 ? "   " : " ");
             }
 
-            sb.AppendLine();
+            sb.Append(w.Text);
+            previous = w;
         }
 
-        return (sb.ToString(), confidences);
+        return sb.ToString();
     }
 
     private static string Sanitize(string languages)
     {
         var parts = languages.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(p => p.All(ch => char.IsAsciiLetterLower(ch) || ch == '_')).ToList();
         return parts.Count == 0 ? "eng" : string.Join('+', parts);
-    }
-
-    private sealed record ProcessResult(int ExitCode, string Output, string Error);
-
-    private static async Task<ProcessResult> Run(string file, IEnumerable<string> arguments, string? workingDirectory, TimeSpan limit, CancellationToken ct = default)
-    {
-        var start = new ProcessStartInfo(file)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = workingDirectory ?? Path.GetTempPath(),
-        };
-        foreach (var a in arguments)
-        {
-            start.ArgumentList.Add(a);
-        }
-
-        start.Environment["OMP_THREAD_LIMIT"] = "2";
-        Process process;
-        try
-        {
-            process = Process.Start(start) ?? throw new InvalidOperationException($"{file} could not be started.");
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            return new ProcessResult(-1, "", $"{file} ist nicht installiert.");
-        }
-
-        using (process)
-        {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(limit);
-            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var error = process.StandardError.ReadToEndAsync(timeout.Token);
-            try
-            {
-                await process.WaitForExitAsync(timeout.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                process.Kill(entireProcessTree: true);
-                throw;
-            }
-
-            return new ProcessResult(process.ExitCode, await output, await error);
-        }
     }
 }

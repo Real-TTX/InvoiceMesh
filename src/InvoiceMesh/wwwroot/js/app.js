@@ -1,4 +1,4 @@
-/* InvoiceMesh: the behaviour of the app itself. MatUi (wwwroot/ui/matui.js) does menus, dialogs, tabs, validation, pickers and the upload control; this file adds
+/* InvoiceMesh: the behaviour of the app itself. MatUi (lib/MatUi) does menus, dialogs, tabs, validation, pickers and the upload control; this file adds
    what is specific to InvoiceMesh: the bars of the charts, the reload of a page when its documents are processed, the source picker of a mapping rule, the
    installed app (service worker, colour of the status bar) and the behaviour without a connection. Everything is wired by data attributes; no inline styles
    anywhere (a value that is data is set here as a custom property, which the content security policy allows). */
@@ -204,3 +204,132 @@ document.addEventListener('mat:upload-change', function (event) {
   if (window.MatUi && window.MatUi.toast) { window.MatUi.toast(input.files.length === 1 ? 'Der Beleg wird hochgeladen …' : input.files.length + ' Belege werden hochgeladen …', { tone: 'info' }); }
   input.form.requestSubmit ? input.form.requestSubmit() : input.form.submit();
 });
+
+// ================================================================================================ a document at work
+
+// The original beside the values: the places of a value are marked on the pages, the zoom, and on a small screen the switch between the two.
+//   data-paper                      the pane of the original; its pages are figures with data-page
+//   data-marks="1:x,y,w,h;..."      on a row: the page and the box of every line the value was read from, as shares of the page
+//   data-swap                       on a link or a form: only the parts marked data-swap-area are taken from the answer, so the original keeps its place
+(function () {
+  'use strict';
+  var $ = function (sel, scope) { return (scope || document).querySelector(sel); };
+  var $$ = function (sel, scope) { return Array.prototype.slice.call((scope || document).querySelectorAll(sel)); };
+  var paper = $('[data-paper]');
+  var shown = null;
+
+  function clear() { $$('.im-mark', paper).forEach(function (m) { m.remove(); }); shown = null; }
+
+  function mark(row, scroll) {
+    var marks = row && row.getAttribute('data-marks');
+    if (!paper || (shown === marks && !scroll)) { return; }
+    clear();
+    if (!marks) { return; }
+    shown = marks;
+    var first = null;
+    marks.split(';').forEach(function (part) {
+      var halves = part.split(':'), box = (halves[1] || '').split(',').map(parseFloat), page = $('[data-page="' + parseInt(halves[0], 10) + '"]', paper);
+      if (!page || box.length !== 4 || box.some(isNaN)) { return; }
+      var el = document.createElement('span');
+      el.className = 'im-mark';
+      ['x', 'y', 'w', 'h'].forEach(function (name, i) { el.style.setProperty('--im-' + name, box[i]); });
+      page.appendChild(el);
+      first = first || el;
+    });
+    var room = first && first.closest('.im-paper__scroll');
+    if (room && room.clientHeight > 0) {
+      var a = first.getBoundingClientRect(), b = room.getBoundingClientRect();
+      if (a.top < b.top + 24 || a.bottom > b.bottom - 24) {
+        room.scrollTo({ top: room.scrollTop + a.top - b.top - room.clientHeight / 3, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      }
+    }
+  }
+
+  // The open value keeps its mark; another row shows its own while the mouse or the focus is on it.
+  function openRow() { return $('.im-val[aria-current="true"][data-marks]') || $('[data-marks-open][data-marks]'); }
+  function back() { var row = openRow(); if (row) { mark(row); } else { clear(); } }
+  if (paper) {
+    document.addEventListener('mouseover', function (e) { var row = e.target.closest && e.target.closest('[data-marks]'); if (row) { mark(row); } else if (!paper.contains(e.target)) { back(); } });
+    document.addEventListener('focusin', function (e) { var row = e.target.closest && e.target.closest('[data-marks]'); if (row) { mark(row); } });
+    if (openRow()) { mark(openRow(), true); }
+  }
+
+  document.addEventListener('click', function (e) {
+    var zoom = e.target.closest && e.target.closest('[data-paper-zoom]');
+    if (zoom && paper) {
+      var now = parseFloat(getComputedStyle(paper).getPropertyValue('--im-zoom')) || 1;
+      paper.style.setProperty('--im-zoom', Math.max(0.5, Math.min(3, now + 0.25 * parseInt(zoom.getAttribute('data-paper-zoom'), 10))));
+      return;
+    }
+    var show = e.target.closest && e.target.closest('[data-work-show]');
+    if (show) {
+      var work = show.closest('[data-work]'), isPaper = show.getAttribute('data-work-show') === 'paper';
+      work.classList.toggle('shows-paper', isPaper);
+      $$('[data-work-show]', work).forEach(function (b) { b.setAttribute('aria-pressed', String(b === show)); });
+      if (isPaper && openRow()) { mark(openRow(), true); }
+    }
+  });
+
+  // The tab of the page is in view on a small screen, where the row of tabs scrolls.
+  function showTab() { var t = $('.im-linktabs [aria-current="page"]'), row = t && t.parentElement; if (row && row.scrollWidth > row.clientWidth) { row.scrollLeft = t.offsetLeft - (row.clientWidth - t.offsetWidth) / 2; } }
+  showTab();
+
+  // ---- only the values change
+  var before = null; // where the list stood and which value was opened, for the way back
+  function swap(url, options, push) {
+    var areas = $$('[data-swap-area]');
+    areas.forEach(function (a) { a.classList.add('is-loading'); });
+    return fetch(url, Object.assign({ credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }, options || {})).then(function (r) {
+      if (!r.ok) { throw new Error(String(r.status)); }
+      return r.text().then(function (html) { return { html: html, url: r.url }; });
+    }).then(function (answer) {
+      var next = new DOMParser().parseFromString(answer.html, 'text/html');
+      var target = new URL(answer.url), same = target.pathname === location.pathname && target.searchParams.get('id') === new URL(location.href).searchParams.get('id');
+      if (!same || !areas.length || areas.some(function (a) { return !next.getElementById(a.id); })) { location.href = answer.url; return; }
+      areas.forEach(function (a) {
+        var room = $('.im-values__scroll', a), top = room ? room.scrollTop : 0, fresh = document.importNode(next.getElementById(a.id), true);
+        a.replaceWith(fresh);
+        var focus = $('[data-swap-focus]', fresh), newRoom = $('.im-values__scroll', fresh);
+        if (window.MatUi && MatUi.refresh) { MatUi.refresh(fresh); }
+        var opened = $('.im-val[aria-current="true"]', fresh);
+        if (focus && !before) { before = { top: top }; }
+        if (focus && opened) { before.id = opened.id; }
+        if (newRoom) { newRoom.scrollTop = focus ? 0 : before ? before.top : top; }
+        if (!focus && before) {
+          var row = before.id && document.getElementById(before.id);
+          if (row) { row.focus({ preventScroll: true }); }
+          before = null;
+        }
+        if (focus) {
+          var field = $('input:not([type="hidden"]), textarea, button', focus);
+          if (field) { field.focus({ preventScroll: true }); }
+          if (focus.getBoundingClientRect().top < 80) { focus.scrollIntoView({ block: 'start' }); }
+        }
+      });
+      // the state in the head and the counts of the tabs belong to the values
+      ['.mat-page__title', '.im-linktabs'].forEach(function (sel) { var a = $(sel), b = next.querySelector(sel); if (a && b) { a.replaceWith(document.importNode(b, true)); } });
+      showTab();
+      if (push !== false) { history.pushState({ swap: true }, '', answer.url); }
+      $$('[data-toast]', next).forEach(function (t) { if (window.MatUi) { MatUi.toast(t.getAttribute('data-toast'), { tone: t.getAttribute('data-tone') }); } });
+      if (openRow()) { mark(openRow(), true); } else { clear(); }
+    }).catch(function () { if (options) { areas.forEach(function (a) { a.classList.remove('is-loading'); }); if (window.MatUi) { MatUi.toast('Das hat nicht geklappt. Versuche es noch einmal.', { tone: 'danger' }); } } else { location.href = url; } });
+  }
+
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest && e.target.closest('a[data-swap]');
+    if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !$('[data-swap-area]')) { return; }
+    e.preventDefault();
+    swap(link.href);
+  });
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (e.defaultPrevented || !form.hasAttribute || !form.hasAttribute('data-swap') || !$('[data-swap-area]')) { return; }
+    e.preventDefault();
+    var data = new FormData(form), button = e.submitter;
+    if (button && button.name) { data.append(button.name, button.value); }
+    var action = (button && button.hasAttribute('formaction') ? button.formAction : form.action);
+    if ((form.method || 'get').toLowerCase() === 'get') { swap(new URL(action).pathname + '?' + new URLSearchParams(data)); return; }
+    swap(action, { method: 'POST', body: data });
+  });
+  window.addEventListener('popstate', function () { if ($('[data-swap-area]')) { swap(location.href, null, false); } });
+})();

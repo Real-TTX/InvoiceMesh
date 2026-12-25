@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvoiceMesh.Pages.Invoices;
 
 /// <summary>
-/// The pages of one document share this: the id in the address, the loaded context, the head with the breadcrumb and the tabs (each a page of its own:
-/// Übersicht, Original, Daten, Validierung, Dateien, Verlauf).
+/// The pages of one document share this: the id in the address, the loaded context, the head (what it is, from whom, how much) and the tabs, each a page of its own:
+/// Beleg (original and values side by side), Prüfung, Daten, Ausgaben, Verlauf.
 /// </summary>
 public abstract class InvoicePage(InvoiceService invoices) : PageModelBase
 {
@@ -24,6 +24,16 @@ public abstract class InvoicePage(InvoiceService invoices) : PageModelBase
 
     protected abstract string TabKey { get; }
 
+    /// <summary>What the document is called on its pages: "Rechnung RE-2026-0815", or the name of the file while its number is not known.</summary>
+    public string Title => Doc.InvoiceNumber is { } n ? $"{InvoicePdf.TypeLabel(Doc.TypeCode)} {n}" : Doc.FileName;
+
+    public bool IsPending => Doc.ProcessingStatus is ProcessingStatus.Queued or ProcessingStatus.Processing;
+
+    public bool IsFailed => Doc.ProcessingStatus == ProcessingStatus.Failed;
+
+    /// <summary>Whether a person should still look at it (the same condition as the view "Zu prüfen" of the list).</summary>
+    public bool IsOpen => Doc.ProcessingStatus == ProcessingStatus.Processed && Doc.ReviewedDate is null && (Doc.NeedsReview || Doc.ValidationStatus == Core.Validation.ValidationStatus.Invalid);
+
     protected async Task<bool> LoadAsync()
     {
         var ctx = await invoices.LoadAsync(Id, HttpContext.RequestAborted);
@@ -33,24 +43,22 @@ public abstract class InvoicePage(InvoiceService invoices) : PageModelBase
         }
 
         Ctx = ctx;
-        var title = Doc.InvoiceNumber is { } n ? $"{PdfTitle(Doc.TypeCode)} {n}" : Doc.FileName;
-        var sub = string.Join(" · ", new[] { Doc.SellerName, Doc.FormatSummary, Fmt.Moment(Doc.ReceivedDate) }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        Head(title, sub, ("Belege", "/Invoices"), (title, null));
+        var amount = Doc.GrossTotal is { } gross ? Fmt.Money(gross, Doc.Currency ?? "") : null;
+        Head(Title, string.Join(" · ", new[] { Doc.SellerName, amount, Doc.FormatSummary }.Where(s => !string.IsNullOrWhiteSpace(s))), ("Belege", "/Invoices"), (Title, null));
         ViewData["ActiveHref"] = "/Invoices";
-        var findings = Ctx.ValidationReport is { } r ? r.Errors + r.Warnings : (int?)null;
+        ViewData["TitlePill"] = Labels.Pill(Doc);
+        var findings = Ctx.ValidationReport?.Findings.Count(f => f.Severity != Core.Validation.Severity.Info && f.RuleId is not ("PLAUS-UNSURE" or "TEXT-LINES"));
         Tabs = new LinkTabsModel("Bereiche des Belegs",
         [
-            new("overview", "Übersicht", $"/Invoices/Details?id={Id}", "dashboard"),
-            new("original", "Original", $"/Invoices/Original?id={Id}", "file"),
+            new("document", "Beleg", $"/Invoices/Details?id={Id}", "file-text"),
+            new("validation", "Prüfung", $"/Invoices/Validation?id={Id}", "shield", findings is > 0 ? findings : null),
             new("data", "Daten", $"/Invoices/Data?id={Id}", "columns"),
-            new("validation", "Validierung", $"/Invoices/Validation?id={Id}", "shield", findings is > 0 ? findings : null),
-            new("files", "Dateien", $"/Invoices/Files?id={Id}", "download", Ctx.Files.Count > 0 ? Ctx.Files.Count : null),
+            new("files", "Ausgaben", $"/Invoices/Files?id={Id}", "download", Ctx.Files.Count > 0 ? Ctx.Files.Count : null),
             new("history", "Verlauf", $"/Invoices/History?id={Id}", "history"),
         ], TabKey);
+        ViewData["Tabs"] = Tabs;
         return true;
     }
-
-    private static string PdfTitle(string? typeCode) => InvoicePdf.TypeLabel(typeCode);
 
     /// <summary>Loads the document for a handler that changes it; null when it is not there.</summary>
     protected async Task<InvoiceDocument?> TrackedAsync() => (await invoices.LoadAsync(Id, HttpContext.RequestAborted))?.Doc;

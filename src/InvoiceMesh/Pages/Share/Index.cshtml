@@ -35,7 +35,7 @@
     }
     else if (Model.Ctx is { } c)
     {
-        var d = c.Corrected;
+        var d = c.Effective;
         var cur = d.Get("BT-5");
         <h1>@Model.Link.Title</h1>
         @if (!string.IsNullOrWhiteSpace(Model.Link.Message))

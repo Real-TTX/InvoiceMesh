@@ -11,7 +11,10 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvoiceMesh.Pages.Invoices;
 
 /// <summary>What the preview of the files page shows: a PDF in a frame, or a text (XML, JSON).</summary>
-public sealed record FilePreview(string Key, string Title, string? Sub, string? FrameUrl, string? Text);
+public sealed record FilePreview(string Key, string Title, string? FrameUrl, string? Text);
+
+/// <summary>A file of the document in the list of the outputs. "Not current" is one that was made before the data changed.</summary>
+public sealed record FileEntry(string Key, string Icon, string Title, string Detail, string Download, bool IsCurrent = true);
 
 /// <summary>
 /// The outputs of a document, each on its own: the original, the embedded XML, the normalized data, the extracted data, the validation report and the files
@@ -27,6 +30,11 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
 
     public FilePreview? Preview { get; private set; }
 
+    public IReadOnlyList<FileEntry> Entries { get; private set; } = [];
+
+    /// <summary>A file was chosen: on a phone the page shows it in place of the list.</summary>
+    public bool IsChosen => Show is not null && Preview is not null;
+
     public async Task<IActionResult> OnGetAsync()
     {
         if (!await LoadAsync())
@@ -34,31 +42,68 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
             return NotFound();
         }
 
-        // Without a choice the preview shows the XRechnung, else the PDF view: what InvoiceMesh made.
-        var key = Show ?? Ctx.Files.OrderBy(f => f.Kind is GeneratedKind.XRechnungUbl or GeneratedKind.XRechnungCii ? 0 : 1).Select(f => $"g{f.Id}").FirstOrDefault();
-        Preview = key is null ? null : await PreviewAsync(key, HttpContext.RequestAborted);
+        ViewData["Width"] = "wide";
+        ViewData["PageClass"] = "im-workpage";
+        Entries = [.. EntriesOf()];
+
+        // Without a choice the preview shows what InvoiceMesh made: the XRechnung, else the PDF view, else the data.
+        var key = Show ?? Ctx.Files.Where(IsCurrent).OrderBy(f => f.Kind is GeneratedKind.XRechnungUbl or GeneratedKind.XRechnungCii ? 0 : 1).Select(f => $"g{f.Id}").FirstOrDefault() ?? "normalized";
+        Preview = await PreviewAsync(key, HttpContext.RequestAborted);
         return Page();
     }
 
-    public bool IsCurrent(GeneratedFile f) => f.RevisionId is null || f.RevisionId == Doc.CurrentRevisionId;
+    private bool IsCurrent(GeneratedFile f) => f.RevisionId is null || f.RevisionId == Doc.CurrentRevisionId;
+
+    private IEnumerable<FileEntry> EntriesOf()
+    {
+        foreach (var f in Ctx.Files.OrderByDescending(IsCurrent))
+        {
+            var isPdf = f.Kind == GeneratedKind.Pdf;
+            yield return new FileEntry($"g{f.Id}", isPdf ? "file-text" : "file-code", isPdf ? "PDF-Ansicht" : Labels.Of(f.Kind), $"{f.StoredFile?.FileName} · {Fmt.Moment(f.CreateDate)}", $"/files/generated/{f.Id}?download=1", IsCurrent(f));
+        }
+
+        if (Ctx.NormalizedJson() is not null)
+        {
+            yield return new FileEntry("normalized", "columns", "Zieldaten", $"JSON · Schema „{Ctx.Report?.SchemaName}“", $"/files/{Doc.Id}/normalized.json");
+        }
+
+        if (Ctx.Extraction is not null)
+        {
+            yield return new FileEntry("extracted", "code", "Ausgelesene Daten", "JSON", $"/files/{Doc.Id}/extracted.json");
+        }
+
+        if (Ctx.ValidationReport is not null)
+        {
+            yield return new FileEntry("report", "shield", "Prüfbericht", $"PDF · {Labels.Of(Ctx.Validation!.Status)}", $"/files/{Doc.Id}/report.pdf?download=1");
+        }
+
+        if (Doc.EmbeddedXmlFile is { } xml)
+        {
+            yield return new FileEntry("embedded", "file-code", "XML aus dem PDF", $"{xml.FileName} · {Fmt.FileSize(xml.SizeBytes)}", $"/files/{Doc.Id}/embedded");
+        }
+
+        yield return new FileEntry("original", "file", "Original", $"{Doc.FileName} · {Fmt.FileSize(Doc.SizeBytes)}", $"/files/{Doc.Id}/original?download=1");
+    }
 
     /// <summary>The link that shows a file in the preview.</summary>
-    public string PreviewUrl(string key) => $"/Invoices/Files?id={Doc.Id}&show={key}#vorschau";
-
-    public bool IsShown(string key) => Preview?.Key == key;
+    public string PreviewUrl(string key) => $"/Invoices/Files?id={Doc.Id}&show={key}";
 
     private async Task<FilePreview?> PreviewAsync(string key, CancellationToken ct)
     {
         switch (key)
         {
             case "embedded" when Doc.EmbeddedXmlFile is { } xml:
-                return new FilePreview(key, "Eingebettetes XML", xml.FileName, null, PrettyXml(await files.ReadAllAsync(xml, ct)));
+                return new FilePreview(key, "XML aus dem PDF", null, PrettyXml(await files.ReadAllAsync(xml, ct)));
             case "extracted" when Ctx.ExtractedJson() is { } json:
-                return new FilePreview(key, "Ausgelesene Daten", "JSON", null, json);
+                return new FilePreview(key, "Ausgelesene Daten", null, json);
             case "normalized" when Ctx.NormalizedJson() is { } json:
-                return new FilePreview(key, "Normalisierte Daten", $"JSON nach „{Ctx.Report?.SchemaName}“ v{Ctx.Report?.SchemaVersion}", null, json);
+                return new FilePreview(key, "Zieldaten", null, json);
             case "report" when Ctx.ValidationReport is not null:
-                return new FilePreview(key, "Validierungsbericht", "PDF", $"/files/{Doc.Id}/report.pdf", null);
+                return new FilePreview(key, "Prüfbericht", $"/files/{Doc.Id}/report.pdf", null);
+            case "original" when Doc.FileKind == nameof(FileKind.Xml) && Doc.OriginalFile is { } original:
+                return new FilePreview(key, "Original", null, PrettyXml(await files.ReadAllAsync(original, ct)));
+            case "original" when Doc.FileKind == nameof(FileKind.Pdf) || (Doc.FileKind == nameof(FileKind.Image) && Doc.ContentType != "image/tiff"):
+                return new FilePreview(key, "Original", $"/files/{Doc.Id}/original", null);
         }
 
         if (!key.StartsWith('g') || !long.TryParse(key[1..], out var id) || Ctx.Files.FirstOrDefault(f => f.Id == id) is not { StoredFile: { } stored } generated)
@@ -67,8 +112,8 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
         }
 
         return generated.Kind is GeneratedKind.XRechnungUbl or GeneratedKind.XRechnungCii
-            ? new FilePreview(key, Labels.Of(generated.Kind), generated.Check, null, PrettyXml(await files.ReadAllAsync(stored, ct)))
-            : new FilePreview(key, Labels.Of(generated.Kind), generated.Check, $"/files/generated/{generated.Id}", null);
+            ? new FilePreview(key, Labels.Of(generated.Kind), null, PrettyXml(await files.ReadAllAsync(stored, ct)))
+            : new FilePreview(key, "PDF-Ansicht", $"/files/generated/{generated.Id}", null);
     }
 
     private static string PrettyXml(byte[] bytes)
@@ -106,7 +151,7 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
     }
 
     public Task<IActionResult> OnPostXRechnungAsync(string? syntax)
-        => RunAsync(d => Invoices.GenerateXRechnungAsync(d, syntax == "cii" ? InvoiceSyntax.Cii : InvoiceSyntax.Ubl), "Die XRechnung wurde erzeugt und gegengeprüft.");
+        => RunAsync(d => Invoices.GenerateXRechnungAsync(d, syntax == "cii" ? InvoiceSyntax.Cii : InvoiceSyntax.Ubl), "Die XRechnung ist fertig und geprüft.");
 
-    public Task<IActionResult> OnPostPdfAsync() => RunAsync(d => Invoices.GeneratePdfAsync(d), "Die PDF-Ansicht wurde erzeugt.");
+    public Task<IActionResult> OnPostPdfAsync() => RunAsync(d => Invoices.GeneratePdfAsync(d), "Die PDF-Ansicht ist fertig.");
 }

@@ -1,18 +1,26 @@
+using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Core.Validation;
 using InvoiceMesh.Services;
+using InvoiceMesh.Services.Documents;
 using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages.Invoices;
 
-/// <summary>The validation report of a document: the result, the checks that ran (and those that did not, with the reason), the findings, and what an XRechnung still needs.</summary>
+/// <summary>The validation of a document: what was found in plain words, each row leading to the value it is about; what an XRechnung still needs; which checks ran.</summary>
 public sealed class ValidationModel(InvoiceService invoices) : InvoicePage(invoices)
 {
+    /// <param name="Href">Where the value can be changed; null when a finding is about the file as a whole.</param>
+    public sealed record Row(Finding Finding, string Title, string Text, string? Href);
+
     protected override string TabKey => "validation";
 
-    [BindProperty(SupportsGet = true, Name = "stufe")]
-    public string? SeverityFilter { get; set; }
+    public IReadOnlyList<Row> Findings { get; private set; } = [];
 
-    public List<Finding> Findings { get; private set; } = [];
+    /// <summary>What an XRechnung needs beyond the errors that are listed already.</summary>
+    public IReadOnlyList<Row> Missing { get; private set; } = [];
+
+    /// <summary>Values read with doubt: one row for all of them.</summary>
+    public int UnsureCount { get; private set; }
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -22,13 +30,16 @@ public sealed class ValidationModel(InvoiceService invoices) : InvoicePage(invoi
         }
 
         var all = Ctx.ValidationReport?.Findings ?? [];
-        Findings = [.. all.Where(f => SeverityFilter switch
-        {
-            "fehler" => f.Severity == Severity.Error,
-            "warnungen" => f.Severity == Severity.Warning,
-            "hinweise" => f.Severity == Severity.Info,
-            _ => true,
-        }).OrderByDescending(f => f.Severity).ThenBy(f => f.Scope)];
+        Findings = [.. all.Where(f => f.RuleId is not ("PLAUS-UNSURE" or "TEXT-LINES")).OrderBy(f => f.Severity).ThenBy(f => f.Scope).Select(ToRow)];
+        Missing = [.. Ctx.XRechnungMissing.Where(m => !all.Any(f => f.Severity == Severity.Error && f.RuleId == m.RuleId && f.Location == m.Location)).Select(ToRow)];
+        UnsureCount = Doc.ReviewedDate is null ? all.Count(f => f.RuleId == "PLAUS-UNSURE") : 0;
         return Page();
+    }
+
+    private Row ToRow(Finding f)
+    {
+        var title = f.Scope is CheckScope.Schema or CheckScope.Mapping || f.Location?.StartsWith('B') != true ? ValidationReport.ScopeLabel(f.Scope) : SemanticCatalog.LabelOfKey(f.Location).Replace(" (Code)", "", StringComparison.Ordinal);
+        var text = FindingText.Plain(f);
+        return new Row(f, title, text.StartsWith(title + ": ", StringComparison.OrdinalIgnoreCase) ? text[(title.Length + 2)..] : text, DocumentReview.LinkOf(Id, f));
     }
 }

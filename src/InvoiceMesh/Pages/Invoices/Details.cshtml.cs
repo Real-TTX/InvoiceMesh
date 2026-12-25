@@ -1,32 +1,39 @@
 using InvoiceMesh.Core.Formats;
-using InvoiceMesh.Data;
+using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
+using InvoiceMesh.Services.Documents;
 using InvoiceMesh.UiKit;
+using MatUi.Razor;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Pages.Invoices;
 
 /// <summary>
-/// The overview of a document: the main facts, the steps of its processing with their result, the files that belong to it, and what can be done with it.
-/// The processing state and the validation state are shown apart.
+/// A document at work: the original on the left, what was read from it on the right, and above the values what is to do. A value opens for a change with <c>?wert=BT-9</c>;
+/// what a person changes or confirms is laid over the reading, which stays as it was.
 /// </summary>
-public sealed class DetailsModel(InvoiceService invoices, ImDbContext db, ActivityLogger log, NavCounts counts) : InvoicePage(invoices)
+public sealed class DetailsModel(InvoiceService invoices, PreviewService previews, OverviewService overview, ActivityLogger log, NavCounts counts) : InvoicePage(invoices)
 {
-    public sealed record Step(string Title, string Tone, string Icon, string Result, string? Href = null);
+    protected override string TabKey => "document";
 
-    protected override string TabKey => "overview";
+    /// <summary>The key of the value that is open ("BT-9"), or "neu" to add one the reading did not find.</summary>
+    [BindProperty(SupportsGet = true, Name = "wert")]
+    public string? OpenKey { get; set; }
 
-    public List<Step> Steps { get; private set; } = [];
+    public Preview Preview { get; private set; } = Preview.None;
 
-    public bool SchemaOutdated { get; private set; }
+    public DocumentReview Review { get; private set; } = null!;
 
-    public string? SchemaName { get; private set; }
+    public ReviewValue? Open { get; private set; }
 
-    public List<TargetSchema> Schemas { get; private set; } = [];
+    public bool IsAdding { get; private set; }
 
-    public bool IsPending => Doc.ProcessingStatus is ProcessingStatus.Queued or ProcessingStatus.Processing;
+    /// <summary>The next document somebody should look at: confirming this one goes on with it.</summary>
+    public long? NextId { get; private set; }
+
+    /// <summary>The XRechnung of the data as they are now; one that was written before a correction does not count.</summary>
+    public GeneratedFile? XRechnung => Ctx.Files.FirstOrDefault(f => f.RevisionId == Doc.CurrentRevisionId && f.Kind is GeneratedKind.XRechnungUbl or GeneratedKind.XRechnungCii);
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -35,100 +42,112 @@ public sealed class DetailsModel(InvoiceService invoices, ImDbContext db, Activi
             return NotFound();
         }
 
-        Schemas = await db.TargetSchema.AsNoTracking().OrderBy(s => s.Name).ToListAsync();
-        if (Ctx.Revision is { } revision)
+        ViewData["Width"] = "wide";
+        ViewData["PageClass"] = "im-workpage";
+        Preview = IsPending ? Preview.None : await previews.GetAsync(Ctx, HttpContext.RequestAborted);
+        Review = new DocumentReview(Ctx, Preview.Lines);
+        if (Ctx.Extraction is not null && !IsPending)
         {
-            SchemaOutdated = !await db.TargetSchemaVersion.AnyAsync(v => v.Id == revision.SchemaVersionId && v.State == VersionState.Active);
-            SchemaName = Ctx.Report is { } r ? $"{r.SchemaName} v{r.SchemaVersion}" : null;
+            IsAdding = OpenKey == "neu";
+            ModelState.Remove("wert"); // the field of the same name starts empty
+            Open = !IsAdding && OpenKey is not null && IsHeaderTerm(OpenKey) ? Review.Value(SemanticCatalog.Field(OpenKey)!.Id) : null;
         }
 
-        BuildSteps();
+        NextId = IsOpen ? await overview.NextToReviewAsync(Id, HttpContext.RequestAborted) : null;
         return Page();
     }
 
-    private void BuildSteps()
+    private static bool IsHeaderTerm(string key) => SemanticCatalog.Field(key) is { Group: null };
+
+    /// <summary>The options of a value that has a list of codes; the code the document has is always among them.</summary>
+    public static IReadOnlyList<Choice>? ChoicesOf(string id, string? current) => FieldChoices.Of(id, current);
+
+    private async Task<IActionResult> RunAsync(Func<InvoiceDocument, Task<string?>> action, object? route = null)
     {
-        var f = Ctx.Format;
-        var failed = Doc.ProcessingStatus == ProcessingStatus.Failed;
-        if (IsPending)
-        {
-            Steps.Add(new Step("Verarbeitung", "busy", "refresh", Doc.ProcessingStatus == ProcessingStatus.Queued ? "wartet" : "läuft"));
-            return;
-        }
-
-        Steps.Add(f is null
-            ? new Step("Format erkannt", "error", "x-circle", "nicht erkannt")
-            : new Step("Format erkannt", f.Kind == FileKind.Unknown ? "error" : "ok", f.Kind == FileKind.Unknown ? "x-circle" : "check-circle", f.Summary, $"/Invoices/Original?id={Id}"));
-        var unsure = Ctx.Corrected.Uncertain().Count();
-        Steps.Add(Doc.Method is null or "None"
-            ? new Step("Daten ausgelesen", "error", "x-circle", "nicht möglich")
-            : new Step("Daten ausgelesen", unsure > 0 ? "warn" : "ok", unsure > 0 ? "alert" : "check-circle",
-                $"{Labels.Method(Doc.Method)}{(Ctx.Extraction?.OcrConfidence is { } c ? $", Konfidenz {c:0} %" : "")}{(unsure > 0 ? $", {unsure} unsicher" : "")}", $"/Invoices/Data?id={Id}"));
-        if (Ctx.Report is { } report)
-        {
-            var problems = report.Fields.Count(x => x.Status is Core.Mapping.FieldStatus.Invalid or Core.Mapping.FieldStatus.Conflict) + report.Fields.Count(x => x.Required && x.Value is null);
-            Steps.Add(new Step("Normalisiert", SchemaOutdated ? "warn" : problems > 0 ? "warn" : "ok", problems > 0 || SchemaOutdated ? "alert" : "check-circle",
-                $"{report.SchemaName} v{report.SchemaVersion} über „{report.MappingName}“ v{report.MappingVersion}{(SchemaOutdated ? " (ältere Schemaversion)" : "")}", $"/Invoices/Data?id={Id}#normalized"));
-        }
-        else if (!failed)
-        {
-            Steps.Add(new Step("Normalisiert", "plain", "minus", "noch nicht"));
-        }
-
-        if (Ctx.Validation is { } v)
-        {
-            Steps.Add(new Step("Validiert", v.Errors > 0 ? "error" : v.Warnings > 0 ? "warn" : "ok", v.Errors > 0 ? "x-circle" : v.Warnings > 0 ? "alert" : "check-circle",
-                $"{InvoiceService.ValidationLabel(v.Status)}: {v.Errors} Fehler, {v.Warnings} Warnungen", $"/Invoices/Validation?id={Id}"));
-        }
-
-        var xr = Ctx.Files.FirstOrDefault(x => x.Kind is GeneratedKind.XRechnungUbl or GeneratedKind.XRechnungCii);
-        Steps.Add(xr is not null
-            ? new Step("XRechnung", "ok", "check-circle", $"erzeugt ({Labels.Of(xr.Kind)}), {Fmt.Moment(xr.CreateDate)}", $"/Invoices/Files?id={Id}")
-            : Doc.XRechnungReady ? new Step("XRechnung", "info", "info", "möglich, noch nicht erzeugt")
-            : new Step("XRechnung", "plain", "minus", Ctx.XRechnungMissing.Count > 0 ? $"nicht möglich: {Ui.CountNoun(Ctx.XRechnungMissing.Count, "Angaben")} fehlen oder widersprechen sich" : "nicht möglich", $"/Invoices/Validation?id={Id}#xrechnung"));
-        var pdf = Ctx.Files.FirstOrDefault(x => x.Kind == GeneratedKind.Pdf);
-        Steps.Add(Doc.FileKind == nameof(FileKind.Pdf)
-            ? new Step("PDF-Ansicht", "ok", "check-circle", "Original-PDF vorhanden", $"/Invoices/Original?id={Id}")
-            : pdf is not null ? new Step("PDF-Ansicht", "ok", "check-circle", "erzeugt", $"/files/generated/{pdf.Id}") : new Step("PDF-Ansicht", "plain", "minus", "noch nicht erzeugt"));
-    }
-
-    private async Task<IActionResult> RunAsync(Func<InvoiceDocument, Task> action, string done)
-    {
-        var doc = await TrackedAsync();
-        if (doc is null)
+        if (await TrackedAsync() is not { } doc)
         {
             return NotFound();
         }
 
         try
         {
-            await action(doc);
+            if (await action(doc) is { } done)
+            {
+                Flash(done);
+            }
+
             counts.Invalidate();
-            Flash(done);
         }
         catch (Exception ex) when (ex is InvoiceException or DefinitionException)
         {
             FlashError(ex.Message);
         }
 
-        return Back();
+        return route is null ? Back() : RedirectToPage(route);
     }
 
-    public Task<IActionResult> OnPostReprocessAsync() => RunAsync(d => Invoices.ReprocessAsync(d), "Der Beleg wird neu ausgelesen.");
+    /// <summary>Saves the value that is open. A text that does not have the form of its type is refused, and the field stays open.</summary>
+    public async Task<IActionResult> OnPostValueAsync(string? key, string? value, string? reason)
+    {
+        if (key is null || !IsHeaderTerm(key))
+        {
+            return BadRequest();
+        }
 
-    public Task<IActionResult> OnPostRenormalizeAsync(long? schemaId) => RunAsync(d => Invoices.RenormalizeAsync(d, schemaId), "Die Daten wurden neu normalisiert und geprüft.");
+        var parsed = ValueText.Parse(key, value, out var problem);
+        if (problem is not null)
+        {
+            FlashError(problem);
+            return RedirectToPage(new { id = Id, wert = key });
+        }
 
-    public Task<IActionResult> OnPostXRechnungAsync(string? syntax)
-        => RunAsync(d => Invoices.GenerateXRechnungAsync(d, syntax switch { "cii" => InvoiceSyntax.Cii, "ubl" => InvoiceSyntax.Ubl, _ => null }), "Die XRechnung wurde erzeugt und gegengeprüft.");
+        return await RunAsync(async doc =>
+        {
+            await Invoices.CorrectAsync(doc, CorrectionScope.Source, new Dictionary<string, string?> { [key] = parsed }, reason, null);
+            return null; // the page shows the new value
+        });
+    }
 
-    public Task<IActionResult> OnPostPdfAsync() => RunAsync(d => Invoices.GeneratePdfAsync(d), "Die PDF-Ansicht wurde erzeugt.");
+    /// <summary>A person says that the values are right as they were read: one that is open, or all doubtful ones of a section.</summary>
+    public Task<IActionResult> OnPostConfirmAsync(string[] key) => RunAsync(async doc =>
+    {
+        await Invoices.ConfirmAsync(doc, key);
+        return null;
+    });
 
-    public Task<IActionResult> OnPostReviewedAsync() => RunAsync(d => Invoices.MarkReviewedAsync(d), "Als geprüft markiert.");
+    public Task<IActionResult> OnPostRevertAsync(long correctionId) => RunAsync(async doc =>
+    {
+        await Invoices.RevertCorrectionAsync(doc, correctionId);
+        return null;
+    });
+
+    /// <summary>The document is right as it stands: it leaves the queue, and the next one comes up.</summary>
+    public async Task<IActionResult> OnPostReviewedAsync()
+    {
+        var next = await overview.NextToReviewAsync(Id, HttpContext.RequestAborted);
+        var result = await RunAsync(async doc =>
+        {
+            await Invoices.MarkReviewedAsync(doc);
+            return next is null ? $"{doc.DisplayName} ist bestätigt. Es wartet kein weiterer Beleg." : $"{doc.DisplayName} ist bestätigt. Hier ist der nächste.";
+        });
+        return next is { } id && result is RedirectToPageResult ? RedirectToPage(new { id }) : result;
+    }
+
+    public Task<IActionResult> OnPostReprocessAsync() => RunAsync(async doc =>
+    {
+        await Invoices.ReprocessAsync(doc);
+        return null;
+    });
+
+    public Task<IActionResult> OnPostXRechnungAsync() => RunAsync(async doc =>
+    {
+        await Invoices.GenerateXRechnungAsync(doc, null);
+        return "Die XRechnung ist fertig und geprüft.";
+    });
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        var doc = await TrackedAsync();
-        if (doc is null)
+        if (await TrackedAsync() is not { } doc)
         {
             return RedirectToPage("/Invoices/Index");
         }
@@ -136,7 +155,10 @@ public sealed class DetailsModel(InvoiceService invoices, ImDbContext db, Activi
         await Invoices.DeleteAsync(doc);
         await log.LogAsync("Beleg gelöscht", nameof(InvoiceDocument), doc.Id, doc.DisplayName);
         counts.Invalidate();
-        Flash("Der Beleg ist aus den Listen entfernt. Original und Verlauf bleiben gespeichert.");
+        Flash($"{doc.DisplayName} ist gelöscht.");
         return RedirectToPage("/Invoices/Index");
     }
+
+    /// <summary>An image is shown by the browser itself when no pages could be drawn; everything else that is a PDF gets the browser's own view.</summary>
+    public bool ShowsInBrowser => Doc.FileKind == nameof(FileKind.Pdf) || (Doc.FileKind == nameof(FileKind.Image) && Doc.ContentType != "image/tiff");
 }

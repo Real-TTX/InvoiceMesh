@@ -20,10 +20,28 @@ public class OcrTests
             Word(2, 600, 139, "2,000.00", 60),
             "4\t1\t2\t1\t1\t0\t0\t0\t0\t0\t-1\t");
 
-        var (text, confidences) = TesseractOcr.ReadTsv(tsv);
-        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var read = TesseractOcr.ReadTsv(tsv);
+        var lines = read.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         Assert.Equal(["Subtotal   2,000.00", "Total Due   2,000.00"], lines);
-        Assert.Equal(5, confidences.Count);
+        Assert.Equal(5, read.Confidences.Count);
+    }
+
+    [Fact]
+    public void Pages_of_one_file_are_read_one_after_the_other_and_every_line_knows_its_place()
+    {
+        // A TIFF with two pages: line 1 of page 2 is at the same height as line 1 of page 1 and must not end up beside it.
+        var tsv = string.Join('\n',
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+            "1\t1\t0\t0\t0\t0\t0\t0\t1000\t2000\t-1\t",
+            "5\t1\t1\t1\t1\t1\t100\t200\t300\t40\t95\tRechnung",
+            "1\t2\t0\t0\t0\t0\t0\t0\t1000\t2000\t-1\t",
+            "5\t2\t1\t1\t1\t1\t100\t200\t300\t40\t95\tGesamtbetrag");
+
+        var read = TesseractOcr.ReadTsv(tsv);
+
+        Assert.Equal(["Rechnung", "Gesamtbetrag"], read.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        Assert.Equal([1, 2], read.Layout.Select(l => l.Page));
+        Assert.All(read.Layout, l => Assert.Equal((0.1, 0.1, 0.3, 0.02), (l.X, l.Y, l.Width, l.Height)));
     }
 }

@@ -81,7 +81,7 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
             UserRole = user.IsAdmin ? "Administrator" : "Benutzer",
             UserLine = principal?.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? "",
             UserMenu = UserMenu(),
-            Version = $"InvoiceMesh {AppVersion.Current}",
+            Version = AppVersion.Current,
             Theme = theme,
         };
     }
@@ -90,7 +90,7 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
     public static ShellModel Bare(string? theme = null) => new()
     {
         Menus = [new NavSet("none", "InvoiceMesh", "home", [])],
-        Version = $"InvoiceMesh {AppVersion.Current}",
+        Version = AppVersion.Current,
         Theme = theme,
     };
 
@@ -105,14 +105,14 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
             new(null,
             [
                 new("Hochladen", "/Invoices/Upload", "upload", Primary: true),
-                new("Übersicht", "/", "dashboard"),
+                new("Start", "/", "home"),
             ]),
-            new("Belege",
+            new("Rechnungen",
             [
-                new("Alle Belege", "/Invoices", "file-text", documents),
+                new("Belege", "/Invoices", "file-text", documents),
                 new("Exporte", "/Exports", "download"),
             ]),
-            new("Datenmodell",
+            new("Regeln",
             [
                 new("Zielschemas", "/Schemas", "layers", c.SchemaDrafts > 0 ? NavBadge.Dot("info", "Schema-Entwürfe") : null),
                 new("Mappings", "/Mappings", "shuffle", c.MappingDrafts > 0 ? NavBadge.Dot("info", "Mapping-Entwürfe") : null),

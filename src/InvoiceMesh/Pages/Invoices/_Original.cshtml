@@ -1,0 +1,46 @@
+@model (InvoiceMesh.Services.Documents.Preview Preview, InvoiceDocument Doc, bool ShowsInBrowser)
+@*
+    The original beside the values: its pages as images, on which the place of a value is marked (app.js draws the marks of the row under the mouse, of the focused and of the open one).
+    An XML invoice has no pages: the readable view stands here and says so.
+*@
+<section class="im-paper" aria-label="@(Model.Preview.IsRendered ? "Lesbare Ansicht" : "Original")" data-paper>
+    <div class="im-paper__bar">
+        <span class="im-paper__title">@(Model.Preview.IsRendered ? "Lesbare Ansicht" : "Original")</span>
+        <div class="im-paper__tools">
+            @if (Model.Preview.Pages.Count > 0)
+            {
+                <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-paper-zoom="-1" aria-label="Kleiner" data-tip="Kleiner">@Ui.Icon("zoom-out")</button>
+                <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" data-paper-zoom="1" aria-label="Größer" data-tip="Größer">@Ui.Icon("zoom-in")</button>
+            }
+            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/Invoices/Original?id=@Model.Doc.Id" aria-label="Original mit Text und XML" data-tip="Text und XML">@Ui.Icon("code")</a>
+            <a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="/files/@Model.Doc.Id/original?download=1" aria-label="Original laden" data-tip="Original laden">@Ui.Icon("download")</a>
+        </div>
+    </div>
+    <div class="im-paper__scroll" tabindex="0" role="region" aria-label="Seiten">
+        @if (Model.Preview.Pages.Count > 0)
+        {
+            @foreach (var p in Model.Preview.Pages)
+            {
+                <figure class="im-page" data-page="@p.Number">
+                    <img src="/files/@Model.Doc.Id/page/@Model.Preview.Version/@p.Number" width="@p.Width" height="@p.Height" loading="@(p.Number == 1 ? "eager" : "lazy")" alt="Seite @p.Number von @Model.Preview.Pages.Count" />
+                </figure>
+            }
+        }
+        else if (Model.ShowsInBrowser && Model.Doc.FileKind == "Pdf")
+        {
+            <iframe class="im-paper__frame" src="/files/@Model.Doc.Id/original" title="@Model.Doc.FileName"></iframe>
+        }
+        else if (Model.ShowsInBrowser)
+        {
+            <figure class="im-page"><img src="/files/@Model.Doc.Id/original" alt="@Model.Doc.FileName" /></figure>
+        }
+        else
+        {
+            <div class="mat-empty">
+                <span class="mat-empty__icon">@Ui.Icon("file")</span>
+                <div class="mat-empty__title">Keine Vorschau</div>
+                <p>@Model.Doc.FileName</p>
+            </div>
+        }
+    </div>
+</section>

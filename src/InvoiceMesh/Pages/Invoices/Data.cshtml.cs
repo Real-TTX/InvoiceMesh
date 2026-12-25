@@ -1,17 +1,25 @@
+using System.Globalization;
 using InvoiceMesh.Core.Extraction;
+using InvoiceMesh.Core.Mapping;
+using InvoiceMesh.Core.Schemas;
 using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
+using InvoiceMesh.UiKit;
+using MatUi.Razor;
 using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages.Invoices;
 
 /// <summary>
-/// The data of a document side by side: each field of the target schema with the source values it was made from and what became of them; the business terms
-/// as they were read (with their confidence and source) and as they are after the corrections; the raw fields; what no rule used.
+/// The data of a document in the user's schema: every field with its value, and on a click (<c>?feld=invoice.number</c>) the sources it was made from and a field to set it by hand.
+/// Beside that the business terms as they were read and as they are after the corrections, and the raw fields.
 /// </summary>
-public sealed class DataModel(InvoiceService invoices) : InvoicePage(invoices)
+public sealed class DataModel(InvoiceService invoices, DefinitionService definitions, NavCounts counts) : InvoicePage(invoices)
 {
+    /// <summary>One item of a group of the schema (a group that does not repeat has one) with the outcome of its fields.</summary>
+    public sealed record SchemaPart(string Group, string Label, int? Item, IReadOnlyList<FieldOutcome> Fields);
+
     public const int MaxRaw = 400;
 
     public sealed record TermRow(string Key, string Label, SemanticValue? Extracted, SemanticValue? Current, InvoiceCorrection? Correction);
@@ -20,6 +28,27 @@ public sealed class DataModel(InvoiceService invoices) : InvoicePage(invoices)
 
     [BindProperty(SupportsGet = true, Name = "q")]
     public string? RawSearch { get; set; }
+
+    /// <summary>The address of the field that is open ("line[2].quantity").</summary>
+    [BindProperty(SupportsGet = true, Name = "feld")]
+    public string? OpenField { get; set; }
+
+    /// <summary>Fields without a value are shown too.</summary>
+    [BindProperty(SupportsGet = true, Name = "leer")]
+    public bool ShowEmpty { get; set; }
+
+    public FieldOutcome? Open { get; private set; }
+
+    public SchemaField? OpenDefinition { get; private set; }
+
+    /// <summary>The correction of the open field that can be taken back.</summary>
+    public long? OpenCorrection { get; private set; }
+
+    public IReadOnlyList<SchemaPart> Parts { get; private set; } = [];
+
+    public int EmptyCount { get; private set; }
+
+    public IReadOnlyList<Choice> SchemaChoices { get; private set; } = [];
 
     public List<(string Section, List<TermRow> Rows)> Header { get; private set; } = [];
 
@@ -72,6 +101,85 @@ public sealed class DataModel(InvoiceService invoices) : InvoicePage(invoices)
         var all = raw.ToList();
         RawTotal = all.Count;
         Raw = [.. all.Take(MaxRaw)];
+        await LoadPartsAsync();
         return Page();
     }
+
+    private async Task LoadPartsAsync()
+    {
+        SchemaChoices = [.. (await definitions.SchemasAsync(HttpContext.RequestAborted)).Select(s => new Choice(s.Id.ToString(CultureInfo.InvariantCulture), s.Name))];
+        if (Ctx.Report is not { } report)
+        {
+            return;
+        }
+
+        static bool IsShown(FieldOutcome f) => f.Value is not null || f.Required || f.Status is FieldStatus.Invalid or FieldStatus.Conflict;
+        EmptyCount = report.Fields.Count(f => !IsShown(f));
+        Parts = [.. report.Fields.GroupBy(f => (Group: f.Target.Split('.')[0], f.Item)).Select(g => new SchemaPart(g.Key.Group, g.First().GroupLabel, g.Key.Item, [.. g.Where(f => ShowEmpty || IsShown(f))])).Where(p => p.Fields.Count > 0)];
+        Open = OpenField is null ? null : report.Fields.FirstOrDefault(f => string.Equals(f.Address, OpenField, StringComparison.OrdinalIgnoreCase));
+        if (Open is not null)
+        {
+            OpenDefinition = Ctx.Schema?.Find(Open.Target)?.Field;
+            OpenCorrection = Ctx.ActiveCorrections(CorrectionScope.Target, report.TargetSchemaId).FirstOrDefault(c => string.Equals(c.Key, Open.Address, StringComparison.OrdinalIgnoreCase))?.Id;
+        }
+    }
+
+    /// <summary>A value of the schema as a person reads it: the date and the number in the German way.</summary>
+    public string TextOf(FieldOutcome f) => TextOf(Ctx.Schema?.Find(f.Target)?.Field?.Type, f.Value);
+
+    private static string TextOf(FieldType? type, string? value) => value is null ? "" : type switch
+    {
+        FieldType.Date when SemanticDocument.ParseDate(value) is { } d => Fmt.Date(d),
+        FieldType.Money when SemanticDocument.ParseDecimal(value) is { } n => n.ToString("#,##0.00##", Fmt.Culture),
+        FieldType.Decimal or FieldType.Percent when SemanticDocument.ParseDecimal(value) is { } n => n.ToString("#,##0.####", Fmt.Culture),
+        FieldType.Boolean => value is "true" ? "ja" : "nein",
+        _ => value,
+    };
+
+    private async Task<IActionResult> RunAsync(Func<InvoiceDocument, Task> action, object? route = null)
+    {
+        if (await TrackedAsync() is not { } doc)
+        {
+            return NotFound();
+        }
+
+        try
+        {
+            await action(doc);
+            counts.Invalidate();
+        }
+        catch (Exception ex) when (ex is InvoiceException or DefinitionException)
+        {
+            FlashError(ex.Message);
+        }
+
+        return RedirectToPage(route ?? new { id = Id });
+    }
+
+    /// <summary>Sets a field of the schema by hand. The value has to have the form of its type; it counts for this schema only, the invoice stays what it is.</summary>
+    public async Task<IActionResult> OnPostFieldAsync(string? feld, string? value, string? reason)
+    {
+        if (feld is null || !await LoadAsync() || Ctx.Report?.Fields.FirstOrDefault(f => string.Equals(f.Address, feld, StringComparison.OrdinalIgnoreCase)) is not { } outcome || Ctx.Schema?.Find(outcome.Target)?.Field is not { } field)
+        {
+            return NotFound();
+        }
+
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            if (!FieldValues.TryConvert(field, value, out var typed, out var message))
+            {
+                FlashError(message ?? "Der Wert passt nicht zum Feld.");
+                return RedirectToPage(new { id = Id, feld });
+            }
+
+            value = typed?.ToString();
+        }
+
+        return await RunAsync(doc => Invoices.CorrectAsync(doc, CorrectionScope.Target, new Dictionary<string, string?> { [outcome.Address] = value }, reason, Ctx.Report.TargetSchemaId));
+    }
+
+    public Task<IActionResult> OnPostRevertAsync(long correctionId) => RunAsync(doc => Invoices.RevertCorrectionAsync(doc, correctionId));
+
+    /// <summary>Makes the data new in another schema, or in the current versions of schema and mapping.</summary>
+    public Task<IActionResult> OnPostSchemaAsync(long? schema) => RunAsync(doc => Invoices.RenormalizeAsync(doc, schema));
 }

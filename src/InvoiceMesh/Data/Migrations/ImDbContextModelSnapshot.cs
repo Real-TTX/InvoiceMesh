@@ -940,6 +940,10 @@ namespace InvoiceMesh.Data.Migrations
                     b.Property<long>("InvoiceId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("LayoutJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("MessagesJson")
                         .IsRequired()
                         .HasColumnType("jsonb");

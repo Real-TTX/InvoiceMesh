@@ -70,6 +70,9 @@ public sealed class InvoiceContext
 
     public SemanticDocument Corrected { get; init; } = new();
 
+    /// <summary>The corrected document without the lines a person deleted: what the mapping, the outputs and the readable views are made of.</summary>
+    public SemanticDocument Effective => Corrected.WithoutEmptyItems();
+
     public List<ExtractionMessage> Messages { get; init; } = [];
 
     public List<InvoiceCorrection> Corrections { get; init; } = [];

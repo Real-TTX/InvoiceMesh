@@ -166,6 +166,24 @@ public sealed class SemanticDocument
         Groups = Groups.ToDictionary(g => g.Key, g => g.Value.Select(i => i.Clone()).ToList(), StringComparer.OrdinalIgnoreCase),
     };
 
+    /// <summary>
+    /// The document without the items a person emptied: a deleted line keeps its place in the corrected model (the keys of the other lines stay what they are), but it is no line
+    /// any more for the rules, the mapping and the outputs. <paramref name="places"/> says for every group which place each remaining item had.
+    /// </summary>
+    public SemanticDocument WithoutEmptyItems(out IReadOnlyDictionary<string, IReadOnlyList<int>> places)
+    {
+        var kept = Groups.ToDictionary(g => g.Key, g => (IReadOnlyList<int>)[.. Enumerable.Range(0, g.Value.Count).Where(i => g.Value[i].Fields.Count > 0)], StringComparer.OrdinalIgnoreCase);
+        places = kept;
+        return kept.All(k => k.Value.Count == Groups[k.Key].Count) ? this : new SemanticDocument
+        {
+            Fields = Fields,
+            Groups = Groups.ToDictionary(g => g.Key, g => kept[g.Key].Select(i => g.Value[i]).ToList(), StringComparer.OrdinalIgnoreCase),
+        };
+    }
+
+    /// <summary>The same document without its empty items.</summary>
+    public SemanticDocument WithoutEmptyItems() => WithoutEmptyItems(out _);
+
     public static decimal? ParseDecimal(string? text)
         => decimal.TryParse(text, NumberStyles.Number | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out var d) ? d : null;
 

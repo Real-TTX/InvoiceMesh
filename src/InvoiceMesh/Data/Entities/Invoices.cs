@@ -150,6 +150,9 @@ public class InvoiceExtraction : AuditedEntity
 
     public string? Text { get; set; }
 
+    /// <summary>Where the lines of <see cref="Text"/> stand on the pages of the original (a list of <see cref="Core.Extraction.TextLineBox"/>).</summary>
+    public string LayoutJson { get; set; } = "[]";
+
     public double? OcrConfidence { get; set; }
 
     public string? OcrEngine { get; set; }

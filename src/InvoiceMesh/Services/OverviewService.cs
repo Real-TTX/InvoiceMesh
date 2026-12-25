@@ -59,6 +59,10 @@ public sealed class OverviewService(ImDbContext db, TimeProvider clock)
         return [.. failed.Concat(review).Take(take)];
     }
 
+    /// <summary>The next document somebody should look at after this one: the oldest that is left.</summary>
+    public async Task<long?> NextToReviewAsync(long after, CancellationToken ct = default)
+        => await db.Invoice.Where(DocumentViews.Review).Where(i => i.Id != after).OrderBy(i => i.ReceivedDate).ThenBy(i => i.Id).Select(i => (long?)i.Id).FirstOrDefaultAsync(ct);
+
     /// <summary>The documents that came in last, whatever their state.</summary>
     public async Task<IReadOnlyList<InvoiceDocument>> RecentAsync(int take, CancellationToken ct = default)
         => await db.Invoice.AsNoTracking().OrderByDescending(i => i.ReceivedDate).ThenByDescending(i => i.Id).Take(take).ToListAsync(ct);

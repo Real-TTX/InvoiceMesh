@@ -171,6 +171,7 @@ public sealed class InvoiceService(
             SemanticJson = CoreJson.Serialize(result.Semantic),
             MessagesJson = CoreJson.Serialize(result.Messages),
             Text = result.Text,
+            LayoutJson = CoreJson.Serialize(result.Layout),
             OcrConfidence = result.OcrConfidence,
             OcrEngine = result.OcrEngine,
             DurationMs = duration,
@@ -228,7 +229,7 @@ public sealed class InvoiceService(
         var parts = InvoiceContext.Parse(extraction);
         var corrections = await db.InvoiceCorrection.AsNoTracking().Where(c => c.InvoiceId == doc.Id).ToListAsync(ct);
         var context = new InvoiceContext { Doc = doc, Corrections = corrections };
-        var corrected = InvoiceContext.Apply(parts.Semantic, context.ActiveCorrections(CorrectionScope.Source));
+        var corrected = InvoiceContext.Apply(parts.Semantic, context.ActiveCorrections(CorrectionScope.Source)).WithoutEmptyItems();
 
         if (schemaId is null && doc.SchemaVersionId is { } current)
         {
@@ -297,7 +298,7 @@ public sealed class InvoiceService(
     {
         var parts = InvoiceContext.Parse(extraction);
         var corrections = await db.InvoiceCorrection.AsNoTracking().Where(c => c.InvoiceId == doc.Id).ToListAsync(ct);
-        var corrected = InvoiceContext.Apply(parts.Semantic, new InvoiceContext { Doc = doc, Corrections = corrections }.ActiveCorrections(CorrectionScope.Source));
+        var corrected = InvoiceContext.Apply(parts.Semantic, new InvoiceContext { Doc = doc, Corrections = corrections }.ActiveCorrections(CorrectionScope.Source)).WithoutEmptyItems(out var places);
         var report = new ValidationReport();
 
         report.Checks.Add(new CheckRun(CheckScope.Format, "Dateityp, Syntax, Standard, Profil und Version erkennen", 1, true));
@@ -316,7 +317,7 @@ public sealed class InvoiceService(
         {
             report.Checks.Add(new CheckRun(CheckScope.Extraction, structured ? "Strukturierte Daten auslesen" : $"Text auslesen ({MethodLabel(Enum.Parse<ExtractionMethod>(doc.Method!))})", 1, true));
             var (findings, checks) = SemanticValidator.Validate(corrected, new ValidationOptions(parts.Format.Rules, structured, Today, config.Current.Processing.Tolerance));
-            report.Findings.AddRange(findings);
+            report.Findings.AddRange(SemanticValidator.InPlace(findings, places));
             report.Checks.AddRange(checks);
         }
 
@@ -348,7 +349,7 @@ public sealed class InvoiceService(
             report.Checks.Add(new CheckRun(CheckScope.Mapping, $"Mapping „{mapping.MappingName}“ v{mapping.MappingVersion}: Konflikte und Definition", mapping.Fields.Count, true));
         }
 
-        var missing = readable ? SemanticValidator.XRechnungReadiness(corrected, Today, config.Current.Processing.Tolerance) : [];
+        List<Finding> missing = readable ? [.. SemanticValidator.InPlace(SemanticValidator.XRechnungReadiness(corrected, Today, config.Current.Processing.Tolerance), places)] : [];
         var validation = new InvoiceValidation
         {
             InvoiceId = doc.Id,
@@ -405,7 +406,7 @@ public sealed class InvoiceService(
             throw new InvoiceException("Der Beleg wurde noch nicht ausgelesen.");
         }
 
-        var missing = SemanticValidator.XRechnungReadiness(context.Corrected, Today, config.Current.Processing.Tolerance);
+        var missing = SemanticValidator.XRechnungReadiness(context.Effective, Today, config.Current.Processing.Tolerance);
         if (missing.Count > 0)
         {
             throw new InvoiceException($"Für eine XRechnung fehlen Angaben oder sie widersprechen sich ({missing.Count}): {string.Join(" ", missing.Take(3).Select(m => m.Message))}");
@@ -417,7 +418,7 @@ public sealed class InvoiceService(
             XRechnungSyntaxChoice.Cii => InvoiceSyntax.Cii,
             _ => context.Format.Syntax == InvoiceSyntax.Cii ? InvoiceSyntax.Cii : InvoiceSyntax.Ubl,
         };
-        var xml = XRechnungWriter.Write(context.Corrected, chosen);
+        var xml = XRechnungWriter.Write(context.Effective, chosen);
 
         // The check after the writing: the file is read like any incoming invoice (with the check against the XML schema) and validated against EN 16931 and XRechnung.
         var back = await new InvoiceReader(specs.Registry).ReadAsync(xml, "xrechnung.xml", ct);
@@ -528,6 +529,27 @@ public sealed class InvoiceService(
         await RefreshAsync(doc, context.Extraction, "Korrektur", null, ct);
     }
 
+    /// <summary>
+    /// A person says that values read with doubt are right: each is written as a correction with the same value, so it counts as certain, and the history says who said so.
+    /// </summary>
+    public async Task ConfirmAsync(InvoiceDocument doc, IReadOnlyCollection<string> keys, CancellationToken ct = default)
+    {
+        var context = await LoadAsync(doc.Id, ct) ?? throw new InvoiceException("Den Beleg gibt es nicht.");
+        var values = keys.Distinct(StringComparer.OrdinalIgnoreCase).Select(k => (Key: k, Value: context.Corrected.Lookup(k))).Where(v => v.Value is not null && v.Value.Confidence != Confidence.High).ToList();
+        if (context.Extraction is null || values.Count == 0)
+        {
+            return;
+        }
+
+        db.InvoiceCorrection.AddRange(values.Select(v => new InvoiceCorrection
+        {
+            InvoiceId = doc.Id, Scope = CorrectionScope.Source, Key = v.Key, Value = v.Value!.Value, PreviousValue = v.Value.Value, UserName = user.Name,
+        }));
+        await db.SaveChangesAsync(ct);
+        await EventAsync(doc, "Werte bestätigt", string.Join(" · ", values.Select(v => $"{SemanticCatalog.LabelOfKey(v.Key)}: „{v.Value!.Value}“")), ct);
+        await RefreshAsync(doc, context.Extraction, "Werte bestätigt", null, ct);
+    }
+
     /// <summary>Takes a correction back: the value of the extraction counts again.</summary>
     public async Task RevertCorrectionAsync(InvoiceDocument doc, long correctionId, CancellationToken ct = default)
     {
@@ -635,7 +657,7 @@ public sealed class InvoiceService(
     {
         var parts = new ExtractionResultParts(ctx.Format ?? new DetectedFormat(), ctx.Raw, ctx.Extracted, ctx.Messages);
         var overrides = ctx.ActiveCorrections(CorrectionScope.Target, schemaId).ToDictionary(c => c.Key, c => c.Value ?? string.Empty, StringComparer.OrdinalIgnoreCase);
-        return MappingEngine.Run(schema, mapping, BuildInput(ctx.Doc, parts, ctx.Corrected), overrides);
+        return MappingEngine.Run(schema, mapping, BuildInput(ctx.Doc, parts, ctx.Effective), overrides);
     }
 
     /// <summary>The value of a field of the normalized data by its address ("invoice.number", "lines[2].quantity").</summary>

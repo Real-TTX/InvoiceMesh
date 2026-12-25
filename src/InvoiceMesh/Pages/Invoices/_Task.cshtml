@@ -1,0 +1,19 @@
+@model (long Id, InvoiceMesh.Services.Documents.ReviewTask T, InvoiceMesh.Services.Documents.ReviewValue? V)
+@using InvoiceMesh.Core.Semantics
+@using InvoiceMesh.Core.Validation
+@* One thing to look at. The row opens the value it is about; a line has a page of its own. *@
+@{
+    var t = Model.T;
+    var isItem = SemanticDocument.TryParseItemKey(t.Key ?? "", out var group, out var index, out _);
+    var href = isItem ? $"/Invoices/Item?id={Model.Id}&group={group}&n={index + 1}" : t.Key is not null ? $"?id={Model.Id}&wert={Uri.EscapeDataString(t.Key)}" : t.Href;
+    var marks = Model.V is null ? "" : string.Join(";", Model.V.Marks.Select(m => FormattableString.Invariant($"{m.Page}:{m.X},{m.Y},{m.Width},{m.Height}")));
+    var swap = !isItem && t.Key is not null;
+}
+<li class="mat-item im-task im-task--@(t.Severity == Severity.Error ? "error" : "warn")" data-marks="@(marks.Length > 0 ? marks : null)">
+    <div class="mat-item__row">
+        <a class="mat-item__main" href="@href" data-swap="@(swap ? "" : null)">
+            @Ui.Icon(t.Severity == Severity.Error ? "x-circle" : "alert", "im-task__icon")
+            <span class="mat-item__body"><span class="mat-item__title">@t.Title</span><span class="mat-item__text">@t.Text</span></span>
+        </a>
+    </div>
+</li>

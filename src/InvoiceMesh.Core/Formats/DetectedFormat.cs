@@ -70,14 +70,25 @@ public sealed record DetectedFormat
             var parts = new List<string>();
             if (Standard is not null)
             {
-                parts.Add(Profile is null || Standard == Profile ? $"{Standard} {Version}".Trim()
-                    : Profile.Contains(Standard, StringComparison.OrdinalIgnoreCase) ? $"{Profile} {Version}".Trim()
-                    : $"{Standard} {Profile}" + (Version is null ? "" : $" {Version}"));
+                // "XRechnung (CIUS)" is XRechnung, "Peppol BIS Billing" with the profile "Billing (UBL)" says the word once.
+                var profile = Profile;
+                if (profile?.StartsWith(Standard, StringComparison.OrdinalIgnoreCase) == true || (profile?.Split(' ')[0] is { } first && Standard.EndsWith(" " + first, StringComparison.OrdinalIgnoreCase)))
+                {
+                    profile = profile.Replace(Standard, "", StringComparison.OrdinalIgnoreCase).Trim();
+                    profile = profile.StartsWith('(') || Standard.EndsWith(profile.Split(' ')[0], StringComparison.OrdinalIgnoreCase) ? null : profile;
+                }
+
+                parts.Add(string.Join(" ", new[] { Standard, profile, Version?.Contains('/', StringComparison.Ordinal) == true ? null : Version }.Where(p => p is not null)));
             }
 
             if (SyntaxVersion is not null)
             {
                 parts.Add(SyntaxVersion);
+            }
+
+            if (Kind == FileKind.Xml && parts.Count > 0)
+            {
+                return string.Join(" · ", parts.Distinct()); // UBL and CII are XML
             }
 
             parts.Add(Kind switch

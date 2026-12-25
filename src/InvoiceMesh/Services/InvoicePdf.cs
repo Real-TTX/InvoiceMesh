@@ -21,7 +21,7 @@ public sealed class InvoicePdf
 
     public byte[] Invoice(InvoiceContext c)
     {
-        var d = c.Corrected;
+        var d = c.Effective;
         var currency = d.Get("BT-5") ?? "";
         string Money(string id) => Amount(d.Get(id), currency);
         var lines = d.Items(SemanticCatalog.Lines);
@@ -81,7 +81,7 @@ public sealed class InvoicePdf
                 {
                     table.ColumnsDefinition(cols =>
                     {
-                        cols.ConstantColumn(22);
+                        cols.ConstantColumn(30);
                         cols.RelativeColumn(5);
                         cols.RelativeColumn(1.4f);
                         cols.RelativeColumn(2);
@@ -114,7 +114,7 @@ public sealed class InvoicePdf
                                 name.Item().Text(description).FontSize(8).FontColor(Muted);
                             }
                         });
-                        table.Cell().BorderBottom(0.5f).BorderColor(Rule).Padding(4).AlignRight().Text($"{Num(l.Get("BT-129"))} {l.Get("BT-130")}".Trim());
+                        table.Cell().BorderBottom(0.5f).BorderColor(Rule).Padding(4).AlignRight().Text($"{Num(l.Get("BT-129"))} {CodeNames.Unit(l.Get("BT-130"))}".Trim());
                         table.Cell().BorderBottom(0.5f).BorderColor(Rule).Padding(4).AlignRight().Text(Amount(l.Get("BT-146"), currency, 4));
                         table.Cell().BorderBottom(0.5f).BorderColor(Rule).Padding(4).AlignRight().Text(l.Get("BT-152") is { } r ? Num(r) + " %" : "");
                         table.Cell().BorderBottom(0.5f).BorderColor(Rule).Padding(4).AlignRight().Text(Amount(l.Get("BT-131"), currency));
@@ -137,7 +137,7 @@ public sealed class InvoicePdf
                     Total(totals, "Netto", Money("BT-109"));
                     foreach (var v in vat)
                     {
-                        Total(totals, $"USt {Num(v.Get("BT-119"))} % ({v.Get("BT-118")}) auf {Amount(v.Get("BT-116"), currency)}", Amount(v.Get("BT-117"), currency));
+                        Total(totals, $"USt {Num(v.Get("BT-119"))} % auf {Amount(v.Get("BT-116"), currency)}", Amount(v.Get("BT-117"), currency));
                     }
 
                     Total(totals, "Brutto", Money("BT-112"), bold: true);
@@ -321,7 +321,7 @@ public sealed class InvoicePdf
     private static string Address(SemanticDocument d, int street, int line2, int postcode, int city, int country)
     {
         string? V(int bt) => d.Get("BT-" + bt);
-        return string.Join("\n", new[] { V(street), V(line2), string.Join(" ", new[] { V(postcode), V(city) }.Where(s => s is not null)), V(country) }
+        return string.Join("\n", new[] { V(street), V(line2), string.Join(" ", new[] { V(postcode), V(city) }.Where(s => s is not null)), CodeNames.Of("BT-40", V(country)) ?? V(country) }
             .Where(s => !string.IsNullOrWhiteSpace(s)));
     }
 

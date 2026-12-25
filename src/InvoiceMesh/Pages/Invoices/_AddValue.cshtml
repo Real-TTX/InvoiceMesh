@@ -1,0 +1,18 @@
+@model InvoiceMesh.Pages.Invoices.DetailsModel
+@using InvoiceMesh.Services.Documents
+@using InvoiceMesh.Core.Semantics
+@* What the reading did not find: choose the value by its name, then its field opens. *@
+@{
+    var options = Model.Review.MissingFields.Select(f => new MatUi.Razor.Choice(f.Id, SemanticCatalog.LabelOf(f.Id).Replace(" (Code)", ""), null)).ToList();
+}
+<section class="mat-card im-edit" aria-labelledby="add-title" data-swap-focus>
+    <form method="get" class="mat-card__body mat-form" data-swap>
+        <h2 class="im-edit__title" id="add-title">Angabe ergänzen</h2>
+        <input type="hidden" name="id" value="@Model.Id" />
+        <mat-field name="wert" label="Was fehlt" kind="picker" options="@options" required />
+        <div class="mat-btn-row mat-btn-row--plain">
+            <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("arrow-right")<span>Weiter</span></button>
+            <a class="mat-btn mat-btn--secondary" href="?id=@Model.Id" data-swap>@Ui.Icon("back")<span>Zurück</span></a>
+        </div>
+    </form>
+</section>

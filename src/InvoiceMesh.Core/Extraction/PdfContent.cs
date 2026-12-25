@@ -5,7 +5,7 @@ using UglyToad.PdfPig.Content;
 namespace InvoiceMesh.Core.Extraction;
 
 /// <summary>What a PDF holds for InvoiceMesh: its attachments (the XML of a hybrid invoice) and its text in lines, in reading order.</summary>
-public sealed record PdfContent(int PageCount, IReadOnlyList<(string Name, byte[] Bytes)> Attachments, string Text, int Letters)
+public sealed record PdfContent(int PageCount, IReadOnlyList<(string Name, byte[] Bytes)> Attachments, string Text, int Letters, IReadOnlyList<TextLineBox> Layout)
 {
     /// <summary>
     /// Whether the pages carry text. A scan has (almost) none; a page with a stamp or a footer printed onto a scan may have a few letters,
@@ -27,26 +27,33 @@ public sealed record PdfContent(int PageCount, IReadOnlyList<(string Name, byte[
 
         var sb = new StringBuilder();
         var letters = 0;
+        var number = 0;
+        var layout = new List<TextLineBox>();
         foreach (var page in pdf.GetPages().Take(maxPages))
         {
             var words = page.GetWords().ToList();
             letters += words.Sum(w => w.Text.Count(char.IsLetterOrDigit));
-            foreach (var line in Lines(words))
+            foreach (var (line, row) in Lines(words))
             {
                 sb.AppendLine(line);
+                number++;
+                var left = row.Min(w => w.BoundingBox.Left);
+                var top = row.Max(w => w.BoundingBox.Top);
+                layout.Add(TextLineBox.Of(number, page.Number, left, page.Height - top, row.Max(w => w.BoundingBox.Right) - left, top - row.Min(w => w.BoundingBox.Bottom), page.Width, page.Height));
             }
 
             sb.AppendLine();
+            number++;
         }
 
-        return new PdfContent(pdf.NumberOfPages, attachments, sb.ToString(), letters);
+        return new PdfContent(pdf.NumberOfPages, attachments, sb.ToString(), letters, layout);
     }
 
     /// <summary>
     /// Groups the words of a page into lines by their baseline, left to right. A wide gap between two words becomes three spaces, so that the columns of a
     /// table stay apart for the reader of the positions.
     /// </summary>
-    private static IEnumerable<string> Lines(List<Word> words)
+    private static IEnumerable<(string Text, List<Word> Words)> Lines(List<Word> words)
     {
         if (words.Count == 0)
         {
@@ -85,7 +92,7 @@ public sealed record PdfContent(int PageCount, IReadOnlyList<(string Name, byte[
                 previous = word;
             }
 
-            yield return sb.ToString();
+            yield return (sb.ToString(), row);
         }
     }
 }
