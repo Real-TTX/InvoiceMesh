@@ -54,7 +54,7 @@ public sealed class ProcessingConfig
     /// <summary>The largest file that is accepted, in megabytes.</summary>
     public int MaxUploadMb { get; set; } = 25;
 
-    /// <summary>A document that is the same file as one already there (by its SHA-256) is still taken, with a warning.</summary>
+    /// <summary>A document that is the same file as one already there (by its SHA-256) is still taken, with a warning; false refuses it.</summary>
     public bool WarnDuplicates { get; set; } = true;
 }
 
@@ -98,7 +98,8 @@ public sealed class DatabaseConfig
 
     public string Username { get; set; } = "postgres";
 
-    public string Password { get; set; } = "invoicemesh";
+    /// <summary>No default: a password that everybody knows is no password. The compose files set it (<c>INVOICEMESH__Database__Password</c>).</summary>
+    public string Password { get; set; } = "";
 }
 
 public sealed class ServerConfig

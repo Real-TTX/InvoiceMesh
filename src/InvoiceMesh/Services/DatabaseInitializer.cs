@@ -23,6 +23,11 @@ public static class DatabaseInitializer
     private static async Task EnsureDatabaseAsync(ConfigStore config, ILogger logger, CancellationToken ct)
     {
         var target = config.Current.Database.Database;
+        if (config.Current.Database.Password.Length == 0)
+        {
+            logger.LogWarning("No database password is set (INVOICEMESH__Database__Password).");
+        }
+
         var deadline = DateTime.UtcNow.AddSeconds(90);
         Exception? last = null;
 

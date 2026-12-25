@@ -18,34 +18,75 @@ environment variables, which win over the file and are never written back:
 
 | Variable | Meaning |
 |---|---|
-| `INVOICEMESH__Database__Host` / `__Port` / `__Database` / `__Username` / `__Password` | the PostgreSQL (default `db`, 5432, `invoicemesh`, `postgres`, `invoicemesh`) |
-| `INVOICEMESH__Server__PublicUrl` | the address people use (links that are handed on) |
+| `INVOICEMESH_DB_PASSWORD` (compose only) | one password for both services of `docker-compose.yml` (in `.env`); without it the stack does not start. Postgres keeps it in its volume after the first start |
+| `INVOICEMESH__Database__Host` / `__Port` / `__Database` / `__Username` / `__Password` | the PostgreSQL (default `db`, 5432, `invoicemesh`, `postgres`; the password has no default) |
+| `INVOICEMESH_SETUP_CODE` | while there is no administrator, the setup page asks for this code |
+| `MAT_PUBLIC_URL` (or `INVOICEMESH__Server__PublicUrl`) | the address people use: in the links that are handed on, and with `https://` every cookie is `Secure` and HSTS is sent |
+| `INVOICEMESH__Server__TrustedProxies` | addresses or networks of the reverse proxies whose `X-Forwarded-*` headers count, separated by commas; default: the private networks |
+| `INVOICEMESH__Server__ForceSecureCookie` | `true`: cookies are `Secure` whatever the request says (only for an installation that is never opened over http) |
 | `INVOICEMESH__Server__TimeZone` | default `Europe/Berlin` |
-| `INVOICEMESH__Server__ForceSecureCookie` | `true` behind HTTPS |
+| `INVOICEMESH__Security__SignInsPerMinute` / `__SharesPerMinute` / `__ApiRequestsPerMinute` | limits per address (10 / 60 / 120) |
+| `MATIDENTITY_AUTHORITY`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_INTERNAL_URL` | sign-in through MatIdentity; e-mail and password keep working |
+| `MAT_API_KEY`, `MAT_FRAME_ANCESTORS` | the platform contract (`/api`, see below) and the origins that may show InvoiceMesh in a frame |
 | `INVOICEMESH_DATA`, `INVOICEMESH_PORT` | the data folder (`/data`) and the port (2308) |
-| `INVOICEMESH_DB_PASSWORD` (compose only) | one password for both services of `docker-compose.yml` (in `.env`); set it before the first start, Postgres keeps it in its volume |
+
+What a variable sets is shown on its page and cannot be changed there. `.env.example` has the ones of the compose file with a sentence each.
+
+## Behind a reverse proxy
+
+InvoiceMesh speaks plain HTTP. The proxy adds TLS and passes `X-Forwarded-For` and `X-Forwarded-Proto`. These headers decide whose address the limits and
+the log see, so only the proxy may reach the port: publish it as `127.0.0.1:2308:2308`, or not at all when the proxy is in the same Docker network. When others in
+your network can reach the port anyway, name the proxy in `INVOICEMESH__Server__TrustedProxies`. With `MAT_PUBLIC_URL` set, a foreign `X-Forwarded-Host` never
+gets into a redirect.
+
+## Memory
+
+The image sets `MALLOC_ARENA_MAX=2`, `MALLOC_MMAP_THRESHOLD_=131072` and `MALLOC_TRIM_THRESHOLD_=131072`: memory outside .NET (pictures, PDFs) goes back to the
+system after a document. The compose file limits the web container to 1 GB and PostgreSQL to 512 MB (`mem_limit`).
+
+## Health
+
+`GET /api/health` tries the database, the storage (writes a small file), the text recognition, the last backup, and whether an administrator is active. `down` (503) means
+the database does not answer; `degraded` (200) names what does not work. The image checks itself with it. `GET /health` is the short form: 200 or 503 for the database.
+*Einstellungen › System* shows the same to a person.
 
 ## Sign-in, sessions, second factor
 
-- Accounts are local (the e-mail address is the sign-in name). The first administrator is made on the first visit.
+- Accounts are local (the e-mail address is the sign-in name); with MatIdentity connected, *Mit MatIdentity anmelden* stands beside it.
+- The first visitor becomes the administrator. Set `INVOICEMESH_SETUP_CODE` when the address can be reached by others before that: then the page asks for the code.
 - A session is a row in the database; the cookie only names it. The keys that protect the cookie are in `/data/keys`, so a restart of the container keeps everybody signed in.
   **Lose `/data/keys` and everybody has to sign in again; saved passwords (NAS) have to be entered again.**
-- TOTP (RFC 6238): *Mein Konto › Sicherheit › Einrichten*, QR code, ten recovery codes. An administrator can reset it. *Einstellungen › Sicherheit* can require it for administrators.
-- Five wrong passwords lock an account for 15 minutes.
+- TOTP (RFC 6238): *Mein Konto › Zweiter Faktor*, QR code, ten recovery codes. A code works once. An administrator can remove it. *Einstellungen › Sicherheit* can require it for
+  administrators: who has none is led to it and gets nowhere else.
+- Five wrong passwords from one address lock the account for that address for 15 minutes; the owner can still sign in from elsewhere. Whether the address exists, the password is
+  wrong or the account is locked: the answer is the same text.
+- A forgotten password: an administrator makes a link on the page of the user (*Einstellungen › Benutzer*); it works once and for an hour. When nobody can sign in:
+
+  ```bash
+  docker exec invoicemesh dotnet InvoiceMesh.dll --reset-password name@example.com
+  # with a lost authenticator app as well:
+  docker exec invoicemesh dotnet InvoiceMesh.dll --reset-password name@example.com --remove-second-factor
+  ```
+
+  It prints the link. Whoever can run it owns the server; nothing about it is reachable over the network.
 
 ## Backup
 
-*Einstellungen › Backup*: a **target** (a folder, or a share of a NAS over SMB on port 445), a **plan** (what, where, when) and the retention.
+*Einstellungen › Sicherung*: a **target** (a folder, or a share of a NAS over SMB on port 445), a **plan** (what, where, when) and the retention.
 
-- *What*: *Nur das System* (the database and the settings) or *System und Dateien* (plus every original and every generated file in the volume). The file is a ZIP; with a passphrase it is encrypted (AES-GCM, PBKDF2).
+- *What*: *Alles* (the default: the database, the settings, every original and every generated file, wherever they are stored) or *Ohne Belegdateien*. The file is a ZIP; with a
+  password it is encrypted (AES-GCM, PBKDF2). The drawn pages in `/data/cache` are never part of it: they are made again.
+- A file that is missing in the storage, or is not the one that was stored, does not stop the backup: the run ends *Mit Fehlern*, names the file, and removes no older backups.
 - *When*: hourly (every N hours), daily, weekly (weekday), monthly (day of the month), at a time of day in the time zone of the installation.
   A plan that was missed (the container was off) runs at the next start. A failed run is shown on the overview and tried again (three times, at growing intervals).
 - *Retention*: keep the last N, plus one per day, week and month for a number of them. What is neither is deleted from the target after a successful run.
-- *Restore*: *Wiederherstellung*: upload or pick a file, the software checks it (a newer version or a damaged file is refused, nothing is touched),
-  makes a safety copy of the present state and replaces the database (and, if asked, the files and the settings). The sequences of the ids are set again.
+- *Restore* (*Wiederherstellen*): pick a backup or upload a file. First everything is checked: the version, every table, the checksum of every file. A newer version or damaged data is
+  refused and nothing is touched; when single files are damaged, the page names them and they can be left out. Then a safety copy of the present state is made, the files are
+  stored beside the ones that are there, and only then the database is replaced, in one transaction. The sequences of the ids are set again. The safety copies (the last
+  three) are in the same list, so there is a way back.
 - The database password is **not** part of a backup.
 - The NAS: the account needs write access to the share; SMB 2.0.2 to 3.0.2 over TCP 445 (SMBLibrary, there is no port setting).
-  *Einstellungen › Speicher (NAS)* can also keep the files (originals, generated files) on a NAS and move them over and back.
+  *Einstellungen › Speicher* can also keep the files (originals, generated files) on a NAS and move them over and back.
 
 ## Intake: folders, NAS shares, mailboxes
 
@@ -106,6 +147,13 @@ curl -H "Authorization: Bearer im_…" -F "file=@rechnung.pdf" https://invoices.
 curl -H "Authorization: Bearer im_…" https://invoices.example.com/api/v1/invoices/42/normalized
 ```
 
+## The Mat platform
+
+InvoiceMesh is an app of the platform contract 2 (package MatPlatform, `src/InvoiceMesh/Platform/InvoiceMeshPlatform.cs`): `GET /api` describes it, `/api/state` has its
+figures, `/api/configure` the settings of processing and security, `/api/actions/{runIntake|runBackup|maintain}` its buttons, `/api/widgets/review` the documents to review. The
+key is `MAT_API_KEY` (`X-Api-Key` or a token of MatIdentity). The keys of *Einstellungen › API* (`im_…`) are only for `/api/v1`, and the other way round.
+*Einstellungen › Verbindungen* shows what is connected.
+
 ## Updating
 
 `docker compose pull && docker compose up -d`. The migrations run at start-up; a backup from a newer version than the running one is refused.
@@ -116,7 +164,8 @@ Versions: releases `<major>.<minor>.<build>-<date>` (from `main`), `nightly-<bui
 - An upload stores the original unchanged (SHA-256 in the database) and queues the document; the worker processes one after the other. After a restart it takes
   up what was waiting or half done.
 - Text recognition: Tesseract 5 with `deu eng fra spa ita nld` and Poppler (`pdftoppm`, 300 dpi) are part of the image. *Einstellungen › Verarbeitung* chooses the
-  languages, whether an XRechnung (and in which syntax) and a readable PDF are made by themselves, the tolerance of the sum checks and the largest file.
+  languages, whether an XRechnung (and in which syntax) and a readable PDF are made by themselves, the tolerance of the sum checks, the largest file, and whether a file that
+  is already there is taken once more or refused.
 - New standards, CIUS and versions: *Einstellungen › Formate* (stored in `app.json`, no change of the program). They are recognised by the specification identifier (BT-24).
 
 ## Checking an XRechnung with the KoSIT validator
@@ -138,4 +187,4 @@ docker run --rm -v "$PWD:/k" -w /k eclipse-temurin:21-jre java -jar validator-1.
   tests as containers in the network of the dev stack (see CLAUDE.md).
 - The mailbox test needs a mail server that takes any sign-in (`INVOICEMESH_TEST_IMAP=localhost;imap=3143;smtp=3025`), for example
   `docker run -d -p 3025:3025 -p 3143:3143 -e GREENMAIL_OPTS="-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled" greenmail/standalone:2.1.3`.
-- `cd tests/e2e && npm install && node flow.js http://localhost:2308`: the way through the app in Edge (`SHOTS=<folder>`, `MOBILE=1`).
+- `cd tests/e2e && npm install && node flow.js http://localhost:2308`: the way through the app in Playwright's headless shell (`SHOTS=<folder>`, `MOBILE=1`).
