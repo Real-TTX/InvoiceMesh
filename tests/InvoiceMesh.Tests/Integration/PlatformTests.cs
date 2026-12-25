@@ -126,7 +126,21 @@ public sealed class PlatformTests : IClassFixture<AppFixture>
             await db.SaveChangesAsync();
         });
         Assert.Equal(HttpStatusCode.OK, (await api.PostAsync("/api/actions/runBackup", null)).StatusCode);
-        Assert.True(await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().BackupPlan.AllAsync(b => b.NextRunDate <= DateTime.UtcNow)));
+
+        // Either the plan is due now, or the worker took it up already: then there is a run, or it is just being made.
+        var due = false;
+        for (var i = 0; i < 50 && !due; i++)
+        {
+            var soon = DateTime.UtcNow.AddMinutes(1);
+            due = await _app.WithScopeAsync(async sp =>
+            {
+                var db = sp.GetRequiredService<ImDbContext>();
+                return await db.BackupPlan.AllAsync(b => b.NextRunDate <= soon) || await db.BackupRun.AnyAsync();
+            });
+            await Task.Delay(100);
+        }
+
+        Assert.True(due);
         Assert.Equal(HttpStatusCode.OK, (await api.PostAsync("/api/actions/maintain", null)).StatusCode);
     }
 

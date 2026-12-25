@@ -166,7 +166,7 @@ Versions: releases `<major>.<minor>.<build>-<date>` (from `main`), `nightly-<bui
 - Text recognition: Tesseract 5 with `deu eng fra spa ita nld` and Poppler (`pdftoppm`, 300 dpi) are part of the image. *Einstellungen › Verarbeitung* chooses the
   languages, whether an XRechnung (and in which syntax) and a readable PDF are made by themselves, the tolerance of the sum checks, the largest file, and whether a file that
   is already there is taken once more or refused.
-- New standards, CIUS and versions: *Einstellungen › Formate* (stored in `app.json`, no change of the program). They are recognised by the specification identifier (BT-24).
+- New standards, CIUS and versions: *Formate* (stored in `app.json`, no change of the program). They are recognised by the specification identifier (BT-24).
 
 ## Checking an XRechnung with the KoSIT validator
 

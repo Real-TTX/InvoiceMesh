@@ -40,7 +40,7 @@ That correction is stored next to the original, which is never touched.
 - **Scans, PNG, JPEG, TIFF** go through **OCR** (Tesseract: German, English, French, Spanish, Italian, Dutch).
 - **Multilingual text heuristics** find the number, dates, parties, VAT IDs, the IBAN (check digits verified),
   totals, taxes and line items. Every value carries its **source and confidence**.
-- **New formats without new code:** register your own specification identifiers under *Einstellungen › Formate*.
+- **New formats without new code:** register your own specification identifiers under *Formate*.
 
 **Getting invoices in and out**
 - **Upload** in the browser: many files at once, drag and drop, **ZIP files** unpacked.
@@ -403,7 +403,6 @@ The **settings menu** (*Einstellungen*, bottom left) holds the administration:
 | **Benutzer** | Users and roles |
 | **Freigaben** | All share links, with the option to revoke them |
 | **Verarbeitung** | OCR languages, automatic XRechnung and PDF, which XRechnung syntax, the tolerance for totals, the maximum upload size, whether a file is taken twice |
-| **Formate** | The standards InvoiceMesh knows, and your own for those it does not know yet |
 | **Eingänge** | Folders, NAS shares and mailboxes invoices come from by themselves |
 | **Geplante Exporte** | Exports on a schedule, delivered into a folder, onto the NAS or to a webhook |
 | **API** | Keys for other systems, and how to call the API |

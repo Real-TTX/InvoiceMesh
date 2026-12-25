@@ -1,25 +1,27 @@
-using InvoiceMesh.Services;
+using InvoiceMesh.Configuration;
 using InvoiceMesh.UiKit;
 
 namespace InvoiceMesh.Pages.Admin.Formats;
 
-/// <summary>The standards InvoiceMesh recognises, one line each; an administrator can add more (a national format, a new version).</summary>
-public sealed class IndexModel(FormatService formats) : PageModelBase
+/// <summary>
+/// The specification identifiers the administrator added: national formats, CIUS and new versions, recognised without a change of the program. They are
+/// configuration (app.json) and come before the built-in ones.
+/// </summary>
+public sealed class IndexModel(ConfigStore config) : PageModelBase
 {
     public TableModel Table { get; private set; } = null!;
 
-    public async Task OnGetAsync()
+    public void OnGet()
     {
-        Head("Formate", null, ("Einstellungen", null), ("Formate", null));
-        Table = TableModel.Of("format-table", "Formate", await formats.ListAsync(HttpContext.RequestAborted),
+        Head("Formate", "Eigene Spezifikationskennungen: weitere nationale Standards, Profile und Versionen.", ("Einstellungen", null), ("Formate", null));
+        var custom = config.Current.Formats.Custom.Select((c, i) => (c, i)).ToList();
+        Table = TableModel.Of("format-table", "Eigene Formate", custom,
         [
-            (new TableColumn("Standard", Primary: true), f => Ui.NameWithSub(f.Name, UrlOf(f), string.Join(", ", f.Profiles))),
-            (new TableColumn("Versionen", HideOnPhone: true), f => Ui.Text(string.Join(", ", f.Versions))),
-            (new TableColumn("Geprüft nach", HideOnPhone: true), f => Ui.Text(FormatService.RulesText(f.Rules))),
-            (new TableColumn("Belege", Numeric: true, HideOnPhone: true), f => Ui.Text(Fmt.Integer(f.Documents))),
-            (new TableColumn("Herkunft", HideOnPhone: true), f => f.CustomIndex is null ? Ui.Pill("Eingebaut", "plain") : Ui.Pill("Eigenes", "accent")),
-        ]);
+            (new TableColumn("Standard und Profil"), x => Ui.NameWithSub($"{x.c.Standard} · {x.c.Profile}", $"/Admin/Formats/Edit?index={x.i}", x.c.Identifier + (x.c.IsPrefix ? " …" : ""))),
+            (new TableColumn("Version"), x => Ui.Text(x.c.Version)),
+            (new TableColumn("Regeln", HideOnPhone: true), x => Ui.Text(InvoiceMesh.Pages.Formats.IndexModel.Rules(x.c.ToSpecification().Rules))),
+        ],
+        x => [new RowAction("edit", "Bearbeiten", $"/Admin/Formats/Edit?index={x.i}")])
+        with { EmptyTitle = "Noch keine eigenen Formate", EmptyText = "Die eingebauten Standards siehst du unter „Formate“. Hier ergänzt du weitere.", EmptyIcon = "file-code" };
     }
-
-    private static string? UrlOf(KnownStandard f) => f.CustomIndex is { } index ? $"/Admin/Formats/Edit?index={index}" : null;
 }

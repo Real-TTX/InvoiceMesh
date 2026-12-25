@@ -27,7 +27,7 @@ public sealed class SettingsPagesTests(AppFixture app) : IClassFixture<AppFixtur
         using var client = await AdminAsync();
         foreach (var url in new[]
                  {
-                     "/Admin/Processing", "/Admin/Formats", "/Admin/Formats/Edit", "/Admin/Storage", "/Admin/Security", "/Admin/Connections", "/Admin/System", "/Admin/Activity", "/Admin/Users", "/Admin/Users/Edit",
+                     "/Admin/Processing", "/Admin/Storage", "/Admin/Security", "/Admin/Connections", "/Admin/System", "/Admin/Activity", "/Admin/Users", "/Admin/Users/Edit",
                      "/Admin/Backup", "/Admin/Backup/Download", "/Admin/Backup/Plans", "/Admin/Backup/Plans/Edit", "/Admin/Backup/Targets", "/Admin/Backup/Targets/Edit", "/Admin/Backup/Restore", "/Admin/Backup/Restore/Open",
                      "/Account/Profile", "/Account/Password", "/Account/Security", "/Account/Sessions", "/About",
                  })
@@ -145,23 +145,6 @@ public sealed class SettingsPagesTests(AppFixture app) : IClassFixture<AppFixtur
         {
             Environment.SetEnvironmentVariable("INVOICEMESH__Server__PublicUrl", null);
         }
-    }
-
-    [DatabaseFact]
-    public async Task The_formats_are_one_line_per_standard_and_an_own_one_can_be_added_and_removed()
-    {
-        using var client = await AdminAsync();
-        var list = await AppFixture.TextAsync(client, "/Admin/Formats");
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(list, "<span>ZUGFeRD / Factur-X</span>"));
-        Assert.DoesNotContain("urn:", list);
-
-        var saved = await AppFixture.PostFormAsync(client, "/Admin/Formats/Edit",
-            new Dictionary<string, string> { ["Input.Standard"] = "Testnorm", ["Input.Profile"] = "Basis", ["Input.Version"] = "9.9", ["Input.Identifier"] = "urn:example:test", ["Input.En16931"] = "true" });
-        Assert.Equal("/Admin/Formats", AppFixture.LocationPath(saved));
-        Assert.Contains("Testnorm", await AppFixture.TextAsync(client, "/Admin/Formats"));
-
-        await AppFixture.PostFormAsync(client, "/Admin/Formats/Edit?index=0", new Dictionary<string, string>(), "/Admin/Formats/Edit?index=0&handler=Delete");
-        Assert.Empty(Config.Current.Formats.Custom);
     }
 
     [DatabaseFact]

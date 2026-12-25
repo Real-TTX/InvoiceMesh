@@ -5,8 +5,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages.Admin.Formats;
 
-/// <summary>One format of the administrator: the identifier in the invoice it is recognised by, what it is called, which rules apply.</summary>
-public sealed class EditModel(FormatService formats, ActivityLogger log) : PageModelBase
+/// <summary>One specification identifier of the administrator: what it is, which version, which rules apply.</summary>
+public sealed class EditModel(ConfigStore config, ActivityLogger log) : PageModelBase
 {
     public sealed class InputModel
     {
@@ -15,13 +15,13 @@ public sealed class EditModel(FormatService formats, ActivityLogger log) : PageM
 
         public bool IsPrefix { get; set; }
 
-        [Required(ErrorMessage = "Bitte gib den Standard ein."), StringLength(100)]
+        [Required(ErrorMessage = "Bitte gib den Standard an."), StringLength(100)]
         public string Standard { get; set; } = "";
 
-        [Required(ErrorMessage = "Bitte gib das Profil ein."), StringLength(100)]
+        [Required(ErrorMessage = "Bitte gib das Profil an."), StringLength(100)]
         public string Profile { get; set; } = "";
 
-        [Required(ErrorMessage = "Bitte gib die Version ein."), StringLength(50)]
+        [Required(ErrorMessage = "Bitte gib die Version an."), StringLength(50)]
         public string Version { get; set; } = "";
 
         public bool En16931 { get; set; } = true;
@@ -40,15 +40,24 @@ public sealed class EditModel(FormatService formats, ActivityLogger log) : PageM
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
+    private void Prepare()
+    {
+        var title = Index is null ? "Neues Format" : Input.Standard.Length > 0 ? $"{Input.Standard} · {Input.Profile}" : "Format";
+        Head(title, "Erkannt wird an der Spezifikationskennung (BT-24): cbc:CustomizationID in UBL, GuidelineSpecifiedDocumentContextParameter in CII.", ("Einstellungen", null), ("Formate", "/Admin/Formats"), (title, null));
+        ViewData["ActiveHref"] = "/Admin/Formats";
+    }
+
     public IActionResult OnGet()
     {
-        if (Index is { } index)
+        if (Index is { } i)
         {
-            if (formats.Get(index) is not { } c)
+            var list = config.Current.Formats.Custom;
+            if (i < 0 || i >= list.Count)
             {
                 return NotFound();
             }
 
+            var c = list[i];
             Input = new InputModel { Identifier = c.Identifier, IsPrefix = c.IsPrefix, Standard = c.Standard, Profile = c.Profile, Version = c.Version, En16931 = c.En16931, XRechnung = c.XRechnung, Peppol = c.Peppol, Note = c.Note };
         }
 
@@ -69,29 +78,37 @@ public sealed class EditModel(FormatService formats, ActivityLogger log) : PageM
             Identifier = Input.Identifier.Trim(), IsPrefix = Input.IsPrefix, Standard = Input.Standard.Trim(), Profile = Input.Profile.Trim(), Version = Input.Version.Trim(),
             En16931 = Input.En16931, XRechnung = Input.XRechnung, Peppol = Input.Peppol, Note = string.IsNullOrWhiteSpace(Input.Note) ? null : Input.Note.Trim(),
         };
-        formats.Save(Index, entry);
+        config.Update(c =>
+        {
+            if (Index is { } i && i >= 0 && i < c.Formats.Custom.Count)
+            {
+                c.Formats.Custom[i] = entry;
+            }
+            else
+            {
+                c.Formats.Custom.Add(entry);
+            }
+        });
         await log.LogAsync("Format gespeichert", "Settings", null, entry.Identifier);
-        Flash($"„{entry.Standard}“ ist gespeichert. Es gilt für die nächsten Belege.");
+        Flash("Gespeichert. Neue Belege werden damit erkannt; vorhandene nach „Neu verarbeiten“.");
         return RedirectToPage("/Admin/Formats/Index");
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        if (Index is { } index && formats.Get(index) is { } entry)
+        if (Index is { } i)
         {
-            formats.Delete(index);
-            await log.LogAsync("Format gelöscht", "Settings", null, entry.Identifier);
-            Flash($"„{entry.Standard}“ ist gelöscht.");
+            config.Update(c =>
+            {
+                if (i >= 0 && i < c.Formats.Custom.Count)
+                {
+                    c.Formats.Custom.RemoveAt(i);
+                }
+            });
+            await log.LogAsync("Format gelöscht", "Settings");
+            Flash("Das Format ist entfernt.");
         }
 
         return RedirectToPage("/Admin/Formats/Index");
-    }
-
-    private void Prepare()
-    {
-        var title = Index is null ? "Neues Format" : formats.Get(Index.Value)?.Standard ?? "Format";
-        Head(title, null, ("Einstellungen", null), ("Formate", "/Admin/Formats"), (title, null));
-        ViewData["ActiveHref"] = "/Admin/Formats";
-        ViewData["Width"] = "narrow";
     }
 }
