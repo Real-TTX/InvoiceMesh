@@ -75,16 +75,20 @@ That correction is stored next to the original, which is never touched.
 - **Validation:**
   - **Structure** of UBL and CII against the official **XML schemas** (UBL 2.1, CII D16B): element names, order,
     cardinalities, data types.
-  - **EN 16931**: mandatory fields, totals BR-CO-10…16, taxes, code lists.
-  - **XRechnung** (BR-DE) and **Peppol BIS**.
+  - **EN 16931** and **XRechnung**: the **official Schematron rules**, applied unchanged. The verdict is the one of the
+    KoSIT validator.
+  - **Peppol BIS**: the general rules. Country rules and the check digits of party identifiers are not checked.
   - Plausibility checks and your own schema's rules.
 - **Processing and validation are kept apart.** An invoice can be processed without a hitch and still be invalid.
 - **XRechnung 3.0 (UBL or CII):**
   - Written from complete data and independent of your schema.
-  - Read back after writing and checked against the XML schema and the rules.
+  - Checked with the XML schema and the official rules before it is kept. One that is not valid is not written.
+  - What it cannot carry is **named before it is made**. A valid XRechnung is handed on byte for byte.
   - Checked in CI with the **official KoSIT validator**.
 - **Other output:**
-  - A **readable PDF** when there is no original PDF.
+  - A **readable PDF** when there is no original PDF, with everything the invoice says, also in Chinese, Japanese,
+    Korean, Arabic and Hebrew.
+  - The **files attached** to an electronic invoice, each as a download.
   - The **validation report** as PDF and JSON.
   - Every output can be **previewed** next to the list of files: PDFs in the page, XML and JSON as text.
 - **Exports** as **JSON, CSV or XML**, configurable: groups, fields, one row per invoice or per line, separators,
@@ -440,7 +444,8 @@ File ──► Detect ──────► Read ──────────�
                                                            └──► XRechnung (UBL/CII), PDF view, report
 ```
 
-At the centre is the **semantic model of EN 16931**, the business terms BT-1 … BT-159:
+At the centre is the **semantic model of EN 16931**, the business terms BT-1 … BT-165 and those of the XRechnung
+extension:
 
 - every reader writes it;
 - the rules check it;
@@ -482,6 +487,8 @@ cd tests/e2e; npm install; node flow.js http://localhost:2308    # browser run w
 - **Libraries:**
   - its own readers and writers for UBL and CII, checked against the official XML schemas (embedded, from the KoSIT
     configuration);
+  - the official rules of **EN 16931** (CEN, EUPL 1.2) and **XRechnung** (KoSIT, Apache 2.0), embedded unchanged, and a
+    small engine of its own for them (sources and versions: `src/InvoiceMesh.Core/Validation/Official/README.md`);
   - **PdfPig** for reading PDFs;
   - **Tesseract** and **Poppler** for scans;
   - **QuestPDF** for writing PDFs (community licence: free below USD 1 M annual revenue);

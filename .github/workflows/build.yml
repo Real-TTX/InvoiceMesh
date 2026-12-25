@@ -95,8 +95,8 @@ jobs:
         # The GitHubActions logger shows every failed test as an annotation of the run (and in the summary of a pull request).
         run: dotnet test InvoiceMesh.slnx -c Release --no-build --verbosity normal --logger GitHubActions
 
-      # The XRechnungen the tests wrote go through the validator of the KoSIT with the official XRechnung configuration: our own rules are a subset,
-      # this is the check that counts. A rejected file fails the build.
+      # The XRechnungen the tests wrote go through the validator of the KoSIT with the official XRechnung configuration: we apply the same rules with an
+      # engine of our own, this is the check that counts. A rejected file fails the build.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
