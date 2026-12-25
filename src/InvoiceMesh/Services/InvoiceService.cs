@@ -471,7 +471,7 @@ public sealed class InvoiceService(
         }
 
         var xrechnung = readable ? MakeXRechnung(electronic, corrected, places, DefaultSyntax(parts.Format)) : null;
-        List<Finding> missing = xrechnung is null ? [] : [.. xrechnung.Problems, .. LossesOf(electronic, corrected, places, xrechnung)];
+        List<Finding> missing = xrechnung is null ? [] : [.. xrechnung.Problems, .. LossesOf(electronic, corrected, xrechnung)];
         var validation = new InvoiceValidation
         {
             InvoiceId = doc.Id,
@@ -512,17 +512,18 @@ public sealed class InvoiceService(
     }
 
     /// <summary>What an XRechnung of this invoice could not carry, one note per syntax that is not complete, so that it is said before a file is made.</summary>
-    private IEnumerable<Finding> LossesOf(ElectronicInvoice? electronic, SemanticDocument corrected, IReadOnlyDictionary<string, IReadOnlyList<int>> places, XRechnungResult made)
+    private static IEnumerable<Finding> LossesOf(ElectronicInvoice? electronic, SemanticDocument corrected, XRechnungResult made)
     {
         if (made.Xml is null)
         {
             yield break; // No file, no loss.
         }
 
-        var other = MakeXRechnung(electronic, corrected, places, made.Syntax == InvoiceSyntax.Ubl ? InvoiceSyntax.Cii : InvoiceSyntax.Ubl);
-        foreach (var result in new[] { made, other }.Where(r => r.Lost.Count > 0))
+        var other = made.Syntax == InvoiceSyntax.Ubl ? InvoiceSyntax.Cii : InvoiceSyntax.Ubl;
+        var lostInOther = electronic?.LostIn(other) ?? XRechnungMaker.LostIn(new XRechnungSource(corrected), other);
+        foreach (var (syntax, lost) in new[] { (made.Syntax, made.Lost), (other, lostInOther) }.Where(r => r.Item2.Count > 0))
         {
-            yield return new Finding(LostRule(result.Syntax), Severity.Info, CheckScope.XRechnung, $"In die XRechnung ({SyntaxLabel(result.Syntax)}) passt nicht: {string.Join(", ", XRechnungLosses.Names(result.Lost))}.");
+            yield return new Finding(LostRule(syntax), Severity.Info, CheckScope.XRechnung, $"In die XRechnung ({SyntaxLabel(syntax)}) passt nicht: {string.Join(", ", XRechnungLosses.Names(lost))}.");
         }
     }
 
