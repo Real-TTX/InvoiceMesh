@@ -14,7 +14,7 @@
                 <button type="button" class="mat-btn mat-btn--secondary" data-copy="#share-url">@Ui.Icon("copy")<span>Kopieren</span></button>
             </div>
         }
-        <dl class="mat-kv">
+        <dl class="mat-kv im-keyfacts">
             <dt>Beleg</dt><dd><a href="/Invoices/Details?id=@l.InvoiceId">@(l.Invoice?.DisplayName ?? "Beleg")</a></dd>
             <dt>Gilt</dt><dd>@(Model.Active ? $"bis {Fmt.Date(l.ExpiresDate)}" : l.RevokedDate is { } revoked ? $"widerrufen am {Fmt.Date(revoked)}" : $"abgelaufen am {Fmt.Date(l.ExpiresDate)}")</dd>
             @if (l.RecipientName is { Length: > 0 } name)

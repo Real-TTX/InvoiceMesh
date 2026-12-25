@@ -291,10 +291,13 @@ public sealed class IntakeService(
 
         item.DocumentCount = outcome.Added.Count;
         item.InvoiceId = outcome.Added.FirstOrDefault()?.Document.Id;
-        item.Message = outcome.Problems.Count == 0 ? null : Short(string.Join(" ", outcome.Problems), 1000);
+        item.Message = outcome.Problems.Count == 0 ? null : Short(string.Join(" ", outcome.Problems.Select(p => Beside(p, name))), 1000);
         await itemDb.SaveChangesAsync(ct);
         return new ItemResult(item.Id, item.State, outcome);
     }
+
+    /// <summary>A problem as it stands beside the name of its item: the name in front is left out.</summary>
+    private static string Beside(string problem, string name) => name.Length > 0 && problem.StartsWith(name + ": ", StringComparison.Ordinal) ? problem[(name.Length + 2)..] : problem;
 
     /// <summary>The item was moved away: when the same file is put there again, it is a new one.</summary>
     internal Task ReleaseAsync(ItemResult result, CancellationToken ct)

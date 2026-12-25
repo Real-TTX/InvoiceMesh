@@ -7,8 +7,8 @@
 
 @if (Model.Kind is not { } kind)
 {
-    <div class="mat-card">
-        <ul class="mat-itemlist" aria-label="Woher kommen die Belege?">
+    <div>
+        <ul class="mat-itemlist mat-itemlist--inset" aria-label="Woher kommen die Belege?">
             @foreach (var (k, icon, title, note) in new[]
             {
                 (IntakeKind.Mailbox, "mail", "E-Mail", "Anhänge aus einem Postfach"),
@@ -31,7 +31,7 @@
 }
 
 <div class="@(source is null ? "" : "im-split")">
-    <form class="mat-form im-stack" method="post" asp-page-handler="" asp-route-id="@Model.Id" asp-route-kind="@(source is null ? kind.ToString() : null)"
+    <form id="intake-form" class="mat-form im-stack" method="post" asp-page-handler="" asp-route-id="@Model.Id" asp-route-kind="@(source is null ? kind.ToString() : null)"
           data-mail-settings="@Url.Page("/Admin/Intake/Edit", "MailSettings", new { kind })" novalidate>
         <partial name="_MatFormSummary" model="ViewData.ModelState" />
         @if (Model.Check is { } check)
@@ -97,7 +97,6 @@
         {
             <mat-buttons save="Speichern" back="/Admin/Intake" delete-handler="Delete" delete-label="Trennen" delete-confirm="@($"„{source.Name}“ trennen? Die Belege bleiben.")">
                 <button type="submit" asp-page-handler="Test" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>Prüfen</span></button>
-                <button type="submit" formnovalidate asp-page-handler="Run" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary">@Ui.Icon("download")<span>Jetzt abholen</span></button>
             </mat-buttons>
         }
         else
@@ -111,7 +110,13 @@
     @if (source is not null)
     {
         <aside class="im-stack">
-            <im-card title="Zuletzt gekommen" icon="history">
+            <section class="mat-card" aria-labelledby="intake-items">
+                <div class="mat-card__head">
+                    @Ui.Icon("history")
+                    <h2 class="mat-card__title" id="intake-items">Eingegangen</h2>
+                    <button type="submit" form="intake-form" asp-page-handler="Run" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary mat-btn--sm im-card-end">@Ui.Icon("download")<span>Jetzt abholen</span></button>
+                </div>
+                <div class="mat-card__body">
                 @if (source.IsEnabled && source.NextRunDate is { } next)
                 {
                     <p class="im-next">@Ui.Icon("clock")<span>Schaut @Fmt.Time(next) Uhr wieder nach</span></p>
@@ -147,7 +152,8 @@
                         }
                     </ul>
                 }
-            </im-card>
+                </div>
+            </section>
         </aside>
     }
 </div>

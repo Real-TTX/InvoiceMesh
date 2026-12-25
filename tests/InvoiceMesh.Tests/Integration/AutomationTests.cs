@@ -161,7 +161,19 @@ public sealed class AutomationTests : IClassFixture<AppFixture>
         var saved = await AppFixture.PostFormAsync(admin, "/Admin/Intake/Edit?kind=Folder", fields, System.Net.WebUtility.HtmlDecode(action));
         Assert.Equal("/Admin/Intake", AppFixture.LocationPath(saved));
         Assert.True(await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().IntakeSource.AnyAsync(s => s.Name == "Ablage")));
+        // "Jetzt abholen" runs what the form shows, also what was not saved before
+        var id = await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().IntakeSource.Where(s => s.Name == "Ablage").Select(s => s.Id).FirstAsync());
+        var other = fields["Input.Path"] + "-neu";
+        Directory.CreateDirectory(other);
+        await File.WriteAllBytesAsync(Path.Combine(other, "jetzt.xml"), Sample("RE-JETZT-1"));
+        File.SetLastWriteTimeUtc(Path.Combine(other, "jetzt.xml"), DateTime.UtcNow.AddMinutes(-1));
         Directory.Delete(fields["Input.Path"], recursive: true);
+        fields["Input.Path"] = other;
+        await AppFixture.PostFormAsync(admin, $"/Admin/Intake/Edit?id={id}", fields, $"/Admin/Intake/Edit?id={id}&handler=Run");
+        var after = await AppFixture.TextAsync(admin, $"/Admin/Intake/Edit?id={id}");
+        Assert.Contains("jetzt.xml", after, StringComparison.Ordinal);
+        Assert.Contains("aufgenommen", after, StringComparison.Ordinal);
+        Directory.Delete(other, recursive: true);
     }
 
     [DatabaseFact]
@@ -345,6 +357,15 @@ public sealed class AutomationTests : IClassFixture<AppFixture>
         Assert.Empty((await RunAsync()).Added);
         Assert.Empty(Directory.GetFiles(folder));
         Assert.Single(Directory.GetFiles(Path.Combine(folder, IntakeService.FailedFolder)));
+
+        // a damaged ZIP is named once, not twice
+        var zip = Path.Combine(folder, "kaputt.zip");
+        File.WriteAllBytes(zip, [0x50, 0x4B, 0x03, 0x04, 1, 2, 3]);
+        File.SetLastWriteTimeUtc(zip, DateTime.UtcNow.AddMinutes(-1));
+        await RunAsync();
+        var damaged = (await _app.WithScopeAsync(sp => sp.GetRequiredService<IntakeService>().ItemsAsync(id, 10))).Single(i => i.Name == "kaputt.zip");
+        Assert.Equal(IntakeState.SetAside, damaged.State);
+        Assert.Equal("Das ZIP ist beschädigt und lässt sich nicht öffnen.", damaged.Message);
     }
 
     private Task<long> ProfileAsync(string name) => _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().ExportProfile.Where(e => e.Name == name).Select(e => e.Id).FirstAsync());

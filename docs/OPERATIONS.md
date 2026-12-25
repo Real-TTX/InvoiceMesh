@@ -65,7 +65,7 @@ Windows leftovers skipped), and every document keeps where it came from (`Source
   (made when missing). A mail without a usable attachment is reported in the result of the run and handled the same way. At most 100 mails per run.
   Many providers want an app password for IMAP. The server is filled in from the address: the usual providers are known (`MailProviders`), for an own domain
   `imap.`, `mail.` and the domain itself are asked on port 993. Microsoft 365 and Outlook.com take no password over IMAP: the page says so.
-- **Every file and every mail stands alone** (table `IntakeItem`, shown as *Zuletzt gekommen*, the last 300 per source): one that fails is tried in three runs
+- **Every file and every mail stands alone** (table `IntakeItem`, shown as *Eingegangen*, the last 300 per source): one that fails is tried in three runs
   and then set aside (files to `fehler`, mails read and flagged in the mailbox); the ones after it are taken in all the same.
 - Each run writes its result to the list (*Ergebnis*); runs that took something in or failed go to the activity log.
 

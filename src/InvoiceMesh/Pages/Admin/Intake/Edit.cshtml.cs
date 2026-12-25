@@ -184,13 +184,23 @@ public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, Sec
         return Page();
     }
 
-    /// <summary>Takes in what is there now, with the saved settings.</summary>
+    /// <summary>Saves and takes in what is there now: what a person sees in the form is what runs.</summary>
     public async Task<IActionResult> OnPostRunAsync()
     {
-        if (Id is not { } id || await intake.FindAsync(id, HttpContext.RequestAborted) is not { } source)
+        if (!await PrepareAsync() || Source is not { } source)
         {
             return NotFound();
         }
+
+        await ValidateAsync();
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
+        // The run itself finds out whether the other side can be reached.
+        Apply(source);
+        await intake.SaveAsync(source, HttpContext.RequestAborted);
 
         var outcome = await intake.RunAsync(source, manual: true, HttpContext.RequestAborted);
         counts.Invalidate();
@@ -203,7 +213,7 @@ public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, Sec
             FlashError(source.LastRunOk ? IntakeService.Summary(outcome) : source.LastStatus ?? "");
         }
 
-        return RedirectToPage(new { id });
+        return RedirectToPage(new { id = source.Id });
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()

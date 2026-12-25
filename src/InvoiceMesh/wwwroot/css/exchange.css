@@ -28,12 +28,21 @@
 .im-columns { max-height: 34rem; overflow: auto; }
 
 /* ---- Planned exports, intake, keys ---- */
-.im-next { display: flex; align-items: center; gap: var(--mat-space-2); margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
+.im-next { padding-block-end: var(--mat-space-2); display: flex; align-items: center; gap: var(--mat-space-2); margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
 .im-next > svg { flex: none; }
 .im-mailnote { margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
 .im-newkey, .im-linkrow { margin-block-start: var(--mat-space-2); }
 .im-linkrow > .mat-input { min-width: 0; }
 .im-keyfacts { margin-block-start: var(--mat-space-4); }
+/* Save, back, "Prüfen", delete: with one button of its own the row is too long for a phone, the toolkit folds the first one only from two on. */
+@media (max-width: 480px) {
+  :is(#plan-form, #intake-form) > .mat-btn-row--form:has(> :nth-child(5)) > .mat-btn--primary { padding-inline: var(--mat-space-3); }
+  :is(#plan-form, #intake-form) > .mat-btn-row--form:has(> :nth-child(5)) > .mat-btn--primary > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+@media (max-width: 600px) {
+  .im-check { flex-wrap: wrap; }
+  .im-check > .mat-alert__body { flex-basis: calc(100% - 3rem); }
+}
 
 /* ---- The page behind a link: the invoice, what matters of it, its files ----
    On a phone the sum and the files come first, the pages below; from 1000 px the pages stand on the left. */
@@ -44,8 +53,8 @@
 .im-shared__from { margin: 0; font-size: var(--mat-fs-lg); color: var(--mat-text-muted); overflow-wrap: anywhere; }
 .im-shared__message { margin: var(--mat-space-3) 0 0; max-width: 44rem; padding-inline-start: var(--mat-space-4); border-inline-start: 3px solid var(--mat-accent); overflow-wrap: anywhere; }
 .im-shared__side, .im-shared__main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mat-space-4); min-width: 0; }
-/* The words are short: beside each other on a phone too. */
-.im-shared__side .mat-kv { grid-template-columns: max-content minmax(0, 1fr); gap: var(--mat-space-2) var(--mat-space-4); }
+/* The words are short: beside each other on a phone too (also on the pages of a key and of a link). */
+.im-shared__side .mat-kv, .im-keyfacts.mat-kv { grid-template-columns: max-content minmax(0, 1fr); gap: var(--mat-space-2) var(--mat-space-4); }
 .im-shared__sum { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--mat-space-2); padding-block-end: var(--mat-space-3); margin-block-end: var(--mat-space-3); border-bottom: 1px solid var(--mat-border); }
 .im-shared__sum > span { color: var(--mat-text-muted); }
 .im-shared__sum > strong { font-size: var(--mat-fs-xl); font-variant-numeric: tabular-nums; }
