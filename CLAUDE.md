@@ -38,10 +38,12 @@ The NAS tests need Samba on 445 (`INVOICEMESH_TEST_SMB`, the CI starts one). On 
   - `Extraction/` `InvoiceReader` (order: XML, XML inside a PDF, PDF text, OCR through `IOcrEngine`), `XmlInvoiceReader` (raw fields with indexes + semantic),
     `PdfContent` (attachments, text lines by position), `TextInvoiceExtractor` (multilingual labels, `TextValues` for amounts/dates/IBAN/VAT ids).
   - `Schemas/` the user's schema (`SchemaDefinition`, `FieldValues` typing); `Mapping/` rules, `Transforms`, `MappingEngine` (outcome per field: source, status,
-    candidates), `Defaults` (standard schema + mapping); `Validation/` `SemanticValidator` (rule ids as in the standards), `CodeLists`; `Output/` `XRechnungWriter`
+    candidates; lists inside lists through `SchemaGroup.Parent`), `KnownFields` (what can be added with a tick), `RuleText` / `DefinitionDiff` / `DataComparison` (rules and
+    changes in words), `Defaults` (standard schema + mapping); `Validation/` `SemanticValidator` (rule ids as in the standards), `CodeLists`; `Output/` `XRechnungWriter`
     (UBL Invoice/CreditNote, CII, element order of the schemas), `Exporter` (JSON/CSV/XML).
 - `src/InvoiceMesh`: `Services/InvoiceService` (the pipeline: add → process → normalize → validate → outputs, corrections, renormalize), `DefinitionService`
-  (versioned schemas and mappings: draft → active → retired, mapping selection by specificity and priority, diffs), `Processing/` (queue + worker, Tesseract),
+  (reads versioned schemas and mappings, mapping selection by specificity and priority), `DefinitionEditor` (the only one that writes them: one draft, one activation and one history for a
+  schema with all its mappings), `DefinitionPreview` (tries a draft on real documents), `DefinitionUpdates` (documents follow an activation in the background), `Processing/` (queue + worker, Tesseract),
   `InvoicePdf`, `ExportService`, `DemoData` (`Demo/*` embedded samples), `Backup/`, `Auth/`; `Pages/` (Invoices with tabs, Schemas, Mappings, Exports, Formats, Admin,
   Account, Share); `Data/` (ImDbContext, entities, migrations); `Controls/` + `UiKit/` (shell, lists, `im-*` tag helpers).
   `Services/Automation/`: `IntakeService` (every way in goes through `AddAsync`: ZIPs unpacked by `Core/Extraction/Archives`, source + detail kept; intake sources
@@ -57,8 +59,12 @@ The NAS tests need Samba on 445 (`INVOICEMESH_TEST_SMB`, the CI starts one). On 
 - **Processing ≠ validation**: `ProcessingStatus` and `ValidationStatus` are separate columns and separate pills.
 - **Corrections are laid over the extraction** (`InvoiceCorrection`, newest per key counts, `Reverted` takes back). Source corrections (`BT-n`, `BG-25[2]/BT-129`)
   feed everything; target corrections (`group.field`, `group[2].field`) only that schema's data.
-- **Versions**: only a draft changes; activating retires the old version. A revision stores schema version + mapping version + extraction; documents on an
-  older schema version are shown as such and renormalized on request. Renaming a schema key carries the rename into the mapping drafts.
+- **Versions**: only a draft changes; activating retires the old version. A revision stores schema version + mapping version + extraction. After an activation the
+  documents are brought up to date by themselves (`DefinitionUpdateWorker`, also at the start); earlier revisions stay and can be opened. An earlier state of the
+  definitions comes back as a new draft.
+- **Technical names** are changed through `SchemaEdit.RenameField` / `RenameGroup` / `MoveField` only: sources follow at once, corrections and exports with the activation.
+- **A schema and its mapping are one thing on the pages** ("Meine Felder"): a field page asks where the value comes from. Mappings for some formats ("Eigene Quellen je
+  Format") are the exception; the one for every format always exists. Source references never stand on a page as they are: `SourceName` says them in words.
 - A document is claimed for processing by one `UPDATE ... WHERE Status = Queued`; the worker resets `Processing` to `Queued` at start.
 - Intake and exports never throw at the scheduler: a run writes `LastRunOk` / `LastStatus` on its source or plan. Folder files are taken after 5 s unchanged and
   moved (`verarbeitet`, `fehler`) or deleted; mails are marked read (+ moved). "New since the last run" exports use `ProcessedDate` with a 30 s settle margin.

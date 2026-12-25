@@ -53,13 +53,15 @@ That correction is stored next to the original, which is never touched.
 - Every document keeps **where it came from**: uploaded by whom, which mail, which folder, which API key, which ZIP.
 
 **Normalising**
-- **Your own target schema:**
+- **Your own fields:**
+  - Tick what you need from a list of everything an invoice can hold, with the value of a real invoice beside it.
   - Groups and fields with types, required flags, defaults and allowed values.
-  - **Nested, repeating groups** for line items, taxes and allowances.
-- **Mappings without code:**
-  - One mapping per format, standard, profile or version.
-  - Several sources per field, ordered by **priority**. Values can be **merged** and **split**.
-  - **Transforms** (date, number, replace, translate …), **conditions** and **defaults**.
+  - **Lists and lists inside lists**: line items, taxes, the allowances of a line.
+- **Sources without code:**
+  - A field says where its value comes from; the result for a real invoice stands beside it while you choose.
+  - Several sources per field, in an order ("if empty, then …"). Values can be **merged** and **split**.
+  - **Changes** (date, number, replace, translate …), **exceptions** and **fixed values**.
+  - Sources of their own for one format, standard, profile or version, when a sender needs it.
 - **Sources you can map from:**
   - EN 16931 business terms (`bt:BT-1`).
   - **XML paths** (`xml:/Invoice/cbc:ID`).
@@ -67,8 +69,9 @@ That correction is stored next to the original, which is never touched.
   - Metadata.
 - **Conflicts, missing values and unmapped source fields** are shown, never hidden.
 - **Draft → preview → test run → active:**
-  - Schema and mapping changes start as drafts and can be tried on sample invoices.
-  - Only then are they activated.
+  - Changes start as a draft and can be tried on real invoices.
+  - Before activating you see what changes and which invoices get other values.
+  - The invoices you already have follow by themselves; earlier data and earlier versions stay and can be brought back.
   - Every result records which schema and mapping version produced it.
 
 **Checking and output**
@@ -142,9 +145,9 @@ evidence behind each.
 A correction only stores what you changed. Next to each field you see where the extracted value came from and how
 sure the reader was. Every change produces a new revision, and older ones stay readable.
 
-### Data model and mappings
+### Fields and sources
 
-| Target schema | A mapping rule | Preview before activating |
+| Fields | A field and its source | Preview before activating |
 |---|---|---|
 | ![Groups and fields of the schema](docs/images/schema.png) | ![Sources, transforms, condition and the source catalogue](docs/images/mapping-regel.png) | ![The result on a sample invoice and a test run](docs/images/mapping-vorschau.png) |
 
@@ -404,9 +407,9 @@ The **settings menu** (*Einstellungen*, bottom left) holds the administration:
 
 Every user can turn on **TOTP** under their account (*Sicherheit*). For production, enforce it for administrators.
 
-The **data model** (*Zielschemas*, *Mappings*) comes with a default schema and a mapping for every EN 16931 format, so
-invoices are normalised from the first upload. Change them as drafts and activate them when the preview looks right.
-Invoices already processed keep their versions until you normalise them again.
+**Meine Felder** comes with the usual values of an invoice, so invoices are normalised from the first upload. Change them
+as a draft and activate it when the preview looks right. Invoices already processed get the new fields by themselves; their
+earlier data stay readable.
 
 ### The `/data` volume
 

@@ -70,7 +70,8 @@ function fail(message) {
 
   const pages = [
     ['dashboard', '/'], ['invoices', '/Invoices'], ['upload', '/Invoices/Upload'], ['schemas', '/Schemas'], ['schema', '/Schemas/Edit?id=1'],
-    ['mappings', '/Mappings'], ['mapping', '/Mappings/Edit?id=1'], ['rule', '/Mappings/Rule?id=1&target=seller.name'], ['preview', '/Mappings/Test?id=1'],
+    ['schema-add', '/Schemas/Add?id=1'], ['field', '/Schemas/Field?id=1&group=seller&field=name'], ['preview', '/Schemas/Test?id=1'], ['schema-versions', '/Schemas/Versions?id=1'],
+    ['schema-settings', '/Schemas/Settings?id=1'], ['mappings', '/Mappings'],
     ['exports', '/Exports'], ['export', '/Exports/Edit?id=3'], ['formats', '/Formats'], ['processing', '/Admin/Processing'], ['backup', '/Admin/Backup'],
     ['intake', '/Admin/Intake'], ['intake-new', '/Admin/Intake/Edit'], ['exportplans', '/Admin/ExportPlans'], ['exportplan-new', '/Admin/ExportPlans/Edit'],
     ['apikeys', '/Admin/ApiKeys'], ['apikey-new', '/Admin/ApiKeys/Edit'],
