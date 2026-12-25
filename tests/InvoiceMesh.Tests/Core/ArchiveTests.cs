@@ -21,6 +21,12 @@ public class ArchiveTests
         return buffer.ToArray();
     }
 
+    private static (List<ArchiveEntry> Files, List<string> Skipped) Expand(byte[] zip, long maxFileBytes, long maxTotalBytes)
+    {
+        var skipped = new List<string>();
+        return ([.. Archives.Unpack(new MemoryStream(zip), maxFileBytes, maxTotalBytes, skipped)], skipped);
+    }
+
     [Fact]
     public void Only_a_file_called_zip_that_is_a_zip_is_an_archive()
     {
@@ -44,7 +50,7 @@ public class ArchiveTests
             ("Oktober/", []),
             ("mehr.zip", inner));
 
-        var content = Archives.Expand(zip, 1024 * 1024, 10 * 1024 * 1024);
+        var content = Expand(zip, 1024 * 1024, 10 * 1024 * 1024);
 
         Assert.Equal(["a.xml", "Oktober/b.pdf", "mehr.zip/c.xml"], content.Files.Select(f => f.Name));
         Assert.Equal("<c/>", Encoding.UTF8.GetString(content.Files[2].Bytes));
@@ -56,7 +62,7 @@ public class ArchiveTests
     {
         var zip = Zip(("klein.xml", "<a/>"u8.ToArray()), ("gross.pdf", new byte[5000]));
 
-        var content = Archives.Expand(zip, maxFileBytes: 1000, maxTotalBytes: 1_000_000);
+        var content = Expand(zip, maxFileBytes: 1000, maxTotalBytes: 1_000_000);
 
         Assert.Equal(["klein.xml"], content.Files.Select(f => f.Name));
         Assert.Contains(content.Skipped, s => s.Contains("gross.pdf", StringComparison.Ordinal));
@@ -67,7 +73,7 @@ public class ArchiveTests
     {
         var zip = Zip(("1.pdf", new byte[600]), ("2.pdf", new byte[600]), ("3.pdf", new byte[600]));
 
-        var content = Archives.Expand(zip, maxFileBytes: 1000, maxTotalBytes: 1300);
+        var content = Expand(zip, maxFileBytes: 1000, maxTotalBytes: 1300);
 
         Assert.Equal(2, content.Files.Count);
         Assert.Contains(content.Skipped, s => s.Contains("größer", StringComparison.Ordinal));
@@ -76,22 +82,53 @@ public class ArchiveTests
     [Fact]
     public void A_broken_zip_is_reported()
     {
-        var content = Archives.Expand([0x50, 0x4B, 0x03, 0x04, 1, 2, 3], 1000, 1000);
+        var content = Expand([0x50, 0x4B, 0x03, 0x04, 1, 2, 3], 1000, 1000);
 
         Assert.Empty(content.Files);
         Assert.Single(content.Skipped);
     }
 
     [Fact]
-    public void A_damaged_file_in_a_zip_is_named_and_the_others_are_taken()
+    public void A_damaged_or_encrypted_file_is_named_and_the_others_are_taken()
     {
-        var zip = Zip(("kaputt.xml", Encoding.UTF8.GetBytes(new string('a', 500))), ("gut.xml", "<a/>"u8.ToArray()));
+        var zip = Zip(("gut.xml", "<a/>"u8.ToArray()), ("kaputt.xml", Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 2000).Select(i => $"<b>{i}</b>")))), ("geheim.xml", "<c/>"u8.ToArray()));
+        // The packed bytes of the second file are overwritten, the flag "encrypted" is set in both heads of the third.
+        var at = zip.AsSpan().IndexOf("kaputt.xml"u8) + "kaputt.xml".Length;
+        zip.AsSpan(at + 20, 400).Fill(0xFF);
+        foreach (var (signature, flag) in new[] { (new byte[] { 0x50, 0x4B, 3, 4 }, 6), (new byte[] { 0x50, 0x4B, 1, 2 }, 8) })
+        {
+            zip[zip.AsSpan().LastIndexOf(signature) + flag] |= 1;
+        }
 
-        // the data of the first file begin behind its header (30 bytes and the name): a block type that does not exist
-        zip[30 + "kaputt.xml".Length] = 0xFF;
-        var content = Archives.Expand(zip, 1024 * 1024, 10 * 1024 * 1024);
+        var (files, skipped) = Expand(zip, 1024 * 1024, 10 * 1024 * 1024);
 
-        Assert.Equal(["gut.xml"], content.Files.Select(x => x.Name));
-        Assert.Contains("kaputt.xml", Assert.Single(content.Skipped), StringComparison.Ordinal);
+        Assert.Equal(["gut.xml"], files.Select(f => f.Name));
+        Assert.Contains(skipped, s => s == "„kaputt.xml“ ist im ZIP beschädigt.");
+        Assert.Contains(skipped, s => s == "„geheim.xml“ ist mit einem Passwort geschützt.");
+    }
+
+    [Fact]
+    public void Files_that_are_too_large_count_as_unpacked_so_a_bomb_of_many_ends()
+    {
+        var zip = Zip([.. Enumerable.Range(1, 50).Select(i => ($"{i}.pdf", new byte[5000]))]);
+
+        var (files, skipped) = Expand(zip, maxFileBytes: 1000, maxTotalBytes: 20_000);
+
+        Assert.Empty(files);
+        Assert.InRange(skipped.Count, 2, 10);
+        Assert.Contains("ausgepackt größer", skipped[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void One_file_after_the_other_is_unpacked_not_all_at_once()
+    {
+        var skipped = new List<string>();
+        using var stream = new MemoryStream(Zip(("1.xml", new byte[100]), ("2.xml", new byte[5000])));
+
+        // Nothing of the second file is looked at before it is asked for: its size is not reported yet.
+        var first = Archives.Unpack(stream, 1000, 100_000, skipped).First();
+
+        Assert.Equal("1.xml", first.Name);
+        Assert.Empty(skipped);
     }
 }

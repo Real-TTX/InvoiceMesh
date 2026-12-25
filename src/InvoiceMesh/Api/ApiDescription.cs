@@ -70,6 +70,7 @@ public static class ApiDescription
                 ["/api/v1/invoices/{id}/extracted"] = One("Die gelesenen Daten mit Fundstelle und Lesesicherheit", Ok("Die gelesenen Daten", Type("object")), 409),
                 ["/api/v1/invoices/{id}/report"] = One("Der Prüfbericht", Ok("Der Prüfbericht", Type("object")), 409),
                 ["/api/v1/invoices/{id}/original"] = One("Die Originaldatei", File("Die Datei, wie sie eingeliefert wurde")),
+                ["/api/v1/invoices/{id}/embedded"] = One("Das XML aus einem PDF mit eingebetteter Rechnung", File("Das XML, wie es im PDF steckte"), 409),
                 ["/api/v1/invoices/{id}/xrechnung"] = One("Die XRechnung aus den aktuellen Daten", File("Die XRechnung", "application/xml"), 409),
                 ["/api/v1/invoices/{id}/files/{fileId}"] = One("Eine erzeugte Datei", File("Die Datei")),
             },

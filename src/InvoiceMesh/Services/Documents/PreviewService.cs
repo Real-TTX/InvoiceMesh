@@ -1,6 +1,8 @@
-using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
-using InvoiceMesh.Configuration;
 using InvoiceMesh.Core;
 using InvoiceMesh.Core.Extraction;
 using InvoiceMesh.Core.Formats;
@@ -15,7 +17,8 @@ public sealed record PreviewPage(int Number, int Width, int Height);
 
 /// <summary>The pages a person sees beside the values, and where the lines of the text stand on them.</summary>
 /// <param name="IsRendered">The document is XML: the pages show the readable view that InvoiceMesh made of it, not the original itself.</param>
-public sealed record Preview(string Version, IReadOnlyList<PreviewPage> Pages, IReadOnlyList<PreviewLine> Lines, bool IsRendered)
+/// <param name="PageCount">How many pages the document has. Of a very long one only the first and the last are drawn, so there can be fewer <paramref name="Pages"/>.</param>
+public sealed record Preview(string Version, IReadOnlyList<PreviewPage> Pages, IReadOnlyList<PreviewLine> Lines, bool IsRendered, int PageCount = 0)
 {
     public static readonly Preview None = new("", [], [], false);
 }
@@ -25,24 +28,35 @@ public sealed record PreviewLine(TextLineBox Box, string Text);
 
 /// <summary>
 /// Shows every document as images of its pages: a PDF and a scan as they are, an XML invoice as the readable view. Browsers on phones cannot show a PDF inside a page, and only on an
-/// image can the place of a value be marked. The images are a cache in the data volume (<c>{data}/cache/preview</c>): they can be deleted at any time and are made again.
+/// image can the place of a value be marked. A scan that was straightened for the text recognition is shown the same way, so that the marks lie on its lines. The images are made when somebody
+/// opens the document, by the reader process, and kept in the <see cref="PreviewCache"/>.
 /// </summary>
-public sealed partial class PreviewService(ConfigStore config, FileStoreService files, InvoicePdf pdf, ILogger<PreviewService> logger)
+public sealed partial class PreviewService(FileStoreService files, InvoicePdf pdf, DocumentReader reader, PreviewCache cache, ILogger<PreviewService> logger)
 {
-    public const int MaxPages = 20;
+    /// <summary>Of a long document only the first and the last pages are drawn, as many as a person would leaf through.</summary>
+    public const int FirstPages = 20;
 
-    private const int Dpi = 130;
+    public const int LastPages = 10;
 
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
+    /// <summary>The longer side of a page: A4 with 130 dpi.</summary>
+    private const int LongSide = 1520;
 
-    private static readonly SemaphoreSlim OneAtATime = new(2);
+    /// <summary>Goes up when the pages are drawn in another way, so that the old ones are not used any more.</summary>
+    private const string Drawing = "2";
 
-    [GeneratedRegex(@"^page-0*(\d+)\.(png|jpg)$")]
+    /// <summary>Drawing costs memory: one document at a time, whoever asks.</summary>
+    private static readonly SemaphoreSlim OneAtATime = new(1);
+
+    /// <summary>One lock for each document: who opens it while its pages are being drawn waits for them and does not draw them again.</summary>
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
+
+    [GeneratedRegex(@"^page-(\d+)\.(png|jpg)$")]
     private static partial Regex PageFile();
 
-    private sealed record Manifest(List<PreviewPage> Pages, List<PreviewLine> Lines);
+    /// <summary>Documents whose pages could not be drawn, and when to try again: a damaged file would otherwise cost a minute every time somebody opens it.</summary>
+    private static readonly ConcurrentDictionary<string, DateTime> Failed = new();
 
-    private string FolderOf(long id) => Path.Combine(config.DataDir, "cache", "preview", id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    private sealed record Manifest(List<PreviewPage> Pages, List<PreviewLine> Lines, int PageCount = 0);
 
     /// <summary>The pages of a document; made now when they are not there yet. Without the program that draws them (Poppler) there are none, and the page falls back to the browser.</summary>
     public async Task<Preview> GetAsync(InvoiceContext ctx, CancellationToken ct = default)
@@ -54,41 +68,62 @@ public sealed partial class PreviewService(ConfigStore config, FileStoreService 
             return Preview.None;
         }
 
-        // The readable view of an XML invoice changes with every correction; an original never changes.
-        var version = isXml ? $"x{ctx.Extraction!.Id}-{(ctx.Corrections.Count == 0 ? 0 : ctx.Corrections[^1].Id)}" : $"o{doc.OriginalFile.Sha256[..12]}";
-        var folder = Path.Combine(FolderOf(doc.Id), version);
-        if (await ReadAsync(folder, ct) is not { } manifest)
+        var straightened = ctx.Format?.Straightened ?? [];
+        // The hash of the original is in it because the numbers may be used again after a backup was restored.
+        var version = $"{(isXml ? 'x' : 'o')}{Drawing}-{doc.OriginalFile.Sha256[..12]}" + (isXml ? $"-{ctx.Extraction!.Id}-{(ctx.Corrections.Count == 0 ? 0 : ctx.Corrections[^1].Id)}" : Mark(straightened));
+        var folder = cache.FolderOf(doc.Id, version);
+        var manifest = await ReadAsync(folder, ct);
+        if (manifest is null && (!Failed.TryGetValue(folder, out var until) || until < DateTime.UtcNow))
         {
-            await OneAtATime.WaitAsync(ct);
+            var gate = Locks.GetOrAdd(folder, _ => new SemaphoreSlim(1));
+            await gate.WaitAsync(ct);
             try
             {
-                manifest = await ReadAsync(folder, ct) ?? await MakeAsync(ctx, isXml, folder, ct);
+                manifest = await ReadAsync(folder, ct) ?? await MakeAsync(ctx, isXml, straightened, version);
             }
-            catch (Exception ex) when (ex is IOException or StorageException or OperationCanceledException && !ct.IsCancellationRequested)
+            catch (Exception ex) when (ex is IOException or StorageException or UnauthorizedAccessException)
             {
                 logger.LogWarning(ex, "The pages of document {Id} could not be drawn.", doc.Id);
-                return Preview.None;
             }
             finally
             {
-                OneAtATime.Release();
+                gate.Release();
+                Locks.TryRemove(folder, out _);
+            }
+
+            if (manifest is null)
+            {
+                Failed[folder] = DateTime.UtcNow.AddHours(1);
+            }
+            else
+            {
+                Failed.TryRemove(folder, out _);
             }
         }
 
-        return new Preview(version, manifest.Pages, isXml ? manifest.Lines : LinesOf(ctx.Extraction), isXml);
+        if (manifest is null)
+        {
+            return Preview.None;
+        }
+
+        PreviewCache.Touch(folder);
+        return new Preview(version, manifest.Pages, isXml ? manifest.Lines : LinesOf(ctx.Extraction), isXml, Math.Max(manifest.PageCount, manifest.Pages.Count));
     }
+
+    /// <summary>How the pages were straightened is part of the version: read again, a scan may be turned another way.</summary>
+    private static string Mark(IReadOnlyList<PageCorrection> straightened)
+        => straightened.Count == 0 ? "" : "-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(CoreJson.Serialize(straightened))))[..8].ToLowerInvariant();
 
     /// <summary>The image of a page and its type, or null when there is none.</summary>
     public (string Path, string ContentType)? PageFileOf(long id, string version, int number)
     {
-        if (version.Length is 0 or > 40 || !version.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+        if (version.Length is 0 or > 60 || !version.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
         {
             return null;
         }
 
-        var folder = Path.Combine(FolderOf(id), version);
-        var path = Directory.Exists(folder) ? Directory.EnumerateFiles(folder).FirstOrDefault(f => PageFile().Match(Path.GetFileName(f)) is { Success: true } m && m.Groups[1].Value == number.ToString(System.Globalization.CultureInfo.InvariantCulture)) : null;
-        return path is null ? null : (path, path.EndsWith(".jpg", StringComparison.Ordinal) ? "image/jpeg" : "image/png");
+        var stem = Path.Combine(cache.FolderOf(id, version), $"page-{number.ToString(CultureInfo.InvariantCulture)}");
+        return File.Exists(stem + ".png") ? (stem + ".png", "image/png") : File.Exists(stem + ".jpg") ? (stem + ".jpg", "image/jpeg") : null;
     }
 
     private static List<PreviewLine> LinesOf(InvoiceExtraction? extraction)
@@ -102,101 +137,49 @@ public sealed partial class PreviewService(ConfigStore config, FileStoreService 
         return [.. CoreJson.Deserialize<List<TextLineBox>>(extraction.LayoutJson).Where(b => b.Line >= 1 && b.Line <= lines.Length).Select(b => new PreviewLine(b, lines[b.Line - 1]))];
     }
 
+    private const string ManifestFile = "pages.json";
+
     private static async Task<Manifest?> ReadAsync(string folder, CancellationToken ct)
     {
-        var path = Path.Combine(folder, "pages.json");
+        var path = Path.Combine(folder, ManifestFile);
         return File.Exists(path) ? CoreJson.Deserialize<Manifest>(await File.ReadAllTextAsync(path, ct)) : null;
     }
 
-    private async Task<Manifest> MakeAsync(InvoiceContext ctx, bool isXml, string folder, CancellationToken ct)
+    /// <summary>Draws the pages into a folder of their own and puts them into the cache when all are there. It is not broken off when the person leaves: the next one is glad of the pages.</summary>
+    private async Task<Manifest?> MakeAsync(InvoiceContext ctx, bool isXml, IReadOnlyList<PageCorrection> straightened, string version)
     {
-        var parent = Path.GetDirectoryName(folder)!;
-        if (Directory.Exists(parent))
+        await OneAtATime.WaitAsync();
+        try
         {
-            // The views of earlier states of the document are not needed any more.
-            Directory.Delete(parent, recursive: true);
-        }
-
-        Directory.CreateDirectory(folder);
-        var bytes = isXml ? pdf.Invoice(ctx) : await files.ReadAllAsync(ctx.Doc.OriginalFile!, ct);
-        var lines = new List<PreviewLine>();
-        if (ctx.Doc.FileKind == nameof(FileKind.Image) && ctx.Doc.ContentType is "image/png" or "image/jpeg")
-        {
-            await File.WriteAllBytesAsync(Path.Combine(folder, ctx.Doc.ContentType == "image/png" ? "page-1.png" : "page-1.jpg"), bytes, ct);
-        }
-        else
-        {
-            var source = Path.Combine(folder, "in");
-            await File.WriteAllBytesAsync(source, bytes, ct);
-            var input = source;
-            if (ctx.Doc.FileKind == nameof(FileKind.Image))
+            var bytes = isXml ? pdf.Invoice(ctx) : await files.ReadAllAsync(ctx.Doc.OriginalFile!);
+            using var folder = new TempFolder("im-draw-");
+            if (await reader.DrawAsync(folder, bytes, new DrawJob(FirstPages, LastPages, LongSide, straightened)) is not { } drawn)
             {
-                // No browser shows a TIFF: Tesseract writes its pages into a PDF, Poppler draws them.
-                var made = await ExternalProgram.RunAsync("tesseract", [source, source, "--psm", "6", "pdf"], folder, Limit, ct);
-                input = made.ExitCode == 0 ? source + ".pdf" : source;
+                return null;
             }
 
-            await ExternalProgram.RunAsync("pdftoppm", ["-r", Dpi.ToString(System.Globalization.CultureInfo.InvariantCulture), "-png", "-l", MaxPages.ToString(System.Globalization.CultureInfo.InvariantCulture), input, Path.Combine(folder, "page")], folder, Limit, ct);
-            File.Delete(source);
-            File.Delete(source + ".pdf");
+            var lines = new List<PreviewLine>();
             if (isXml)
             {
-                var content = PdfContent.Read(bytes, MaxPages);
-                var text = content.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+                var content = PdfContent.Read(bytes);
+                var text = content.Text.Split('\n');
                 lines.AddRange(content.Layout.Select(b => new PreviewLine(b, text[b.Line - 1])));
             }
-        }
 
-        var pages = Directory.EnumerateFiles(folder)
-            .Select(f => (File: f, Match: PageFile().Match(Path.GetFileName(f)))).Where(f => f.Match.Success)
-            .Select(f => (Number: int.Parse(f.Match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), Size: SizeOf(f.File)))
-            .Where(f => f.Size.Width > 0).OrderBy(f => f.Number).Select(f => new PreviewPage(f.Number, f.Size.Width, f.Size.Height)).ToList();
-        var manifest = new Manifest(pages, lines);
-        if (pages.Count > 0)
-        {
-            await File.WriteAllTextAsync(Path.Combine(folder, "pages.json"), CoreJson.Serialize(manifest), ct);
-        }
-
-        return manifest;
-    }
-
-    /// <summary>The size of a PNG or JPEG from its header, without decoding the image.</summary>
-    internal static (int Width, int Height) SizeOf(string path)
-    {
-        using var stream = File.OpenRead(path);
-        Span<byte> head = stackalloc byte[24];
-        if (stream.ReadAtLeast(head, 24, throwOnEndOfStream: false) < 24)
-        {
-            return (0, 0);
-        }
-
-        if (head[0] == 0x89 && head[1] == (byte)'P')
-        {
-            return (BinaryPrimitives.ReadInt32BigEndian(head[16..]), BinaryPrimitives.ReadInt32BigEndian(head[20..]));
-        }
-
-        if (head[0] != 0xFF || head[1] != 0xD8)
-        {
-            return (0, 0);
-        }
-
-        // JPEG: the segments one after the other until a start of frame (C0 to CF, without the tables C4, C8, CC).
-        stream.Position = 2;
-        Span<byte> segment = stackalloc byte[4];
-        Span<byte> frame = stackalloc byte[5];
-        while (stream.ReadAtLeast(segment, 4, throwOnEndOfStream: false) == 4 && segment[0] == 0xFF)
-        {
-            var length = BinaryPrimitives.ReadUInt16BigEndian(segment[2..]);
-            if (segment[1] is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC))
+            var manifest = new Manifest([.. drawn.Pages.Select(p => new PreviewPage(p.Number, p.Width, p.Height))], lines, drawn.PageCount);
+            using var finished = new TempFolder("im-draw-");
+            foreach (var page in drawn.Pages.Where(p => PageFile().IsMatch(p.File)))
             {
-                return stream.ReadAtLeast(frame, 5, throwOnEndOfStream: false) == 5
-                    ? (BinaryPrimitives.ReadUInt16BigEndian(frame[3..]), BinaryPrimitives.ReadUInt16BigEndian(frame[1..]))
-                    : (0, 0);
+                File.Move(Path.Combine(folder.Path, page.File), Path.Combine(finished.Path, page.File));
             }
 
-            stream.Position += length - 2;
+            await File.WriteAllTextAsync(Path.Combine(finished.Path, ManifestFile), CoreJson.Serialize(manifest));
+            cache.Put(ctx.Doc.Id, version, finished.Path);
+            return manifest;
         }
-
-        return (0, 0);
+        finally
+        {
+            OneAtATime.Release();
+        }
     }
 }

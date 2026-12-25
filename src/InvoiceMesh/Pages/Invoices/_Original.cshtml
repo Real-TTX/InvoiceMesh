@@ -9,7 +9,7 @@
 }
 <section class="im-paper" aria-label="@(Model.Preview.IsRendered ? "Lesbare Ansicht" : "Original")" data-paper>
     <div class="im-paper__bar">
-        <span class="im-paper__title">@(Model.Preview.IsRendered ? "Lesbare Ansicht" : "Original")</span>
+        <span class="im-paper__title">@(Model.Preview.IsRendered ? "Lesbare Ansicht" : "Original")@(Model.Preview.Pages.Count < Model.Preview.PageCount ? $" ({Model.Preview.Pages.Count} von {Model.Preview.PageCount} Seiten)" : "")</span>
         <div class="im-paper__tools">
             @if (Model.Preview.Pages.Count > 0)
             {
@@ -29,7 +29,7 @@
             @foreach (var p in Model.Preview.Pages)
             {
                 <figure class="im-page" data-page="@p.Number">
-                    <img src="@(shared ?? $"/files/{Model.Doc.Id}")/page/@Model.Preview.Version/@p.Number" width="@p.Width" height="@p.Height" loading="@(p.Number == 1 ? "eager" : "lazy")" alt="Seite @p.Number von @Model.Preview.Pages.Count" />
+                    <img src="@(shared ?? $"/files/{Model.Doc.Id}")/page/@Model.Preview.Version/@p.Number" width="@p.Width" height="@p.Height" loading="@(p.Number == 1 ? "eager" : "lazy")" alt="Seite @p.Number von @Model.Preview.PageCount" />
                 </figure>
             }
         }

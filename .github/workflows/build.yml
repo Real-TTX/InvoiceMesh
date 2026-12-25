@@ -86,6 +86,10 @@ jobs:
           -p:BuildNumber=${{ steps.ver.outputs.build }}
           -p:BuildDate=${{ steps.ver.outputs.date }}
 
+      # The text recognition is tested with the programs of the image (the same versions: both are Ubuntu 24.04).
+      - name: Install the text recognition
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng poppler-utils
+
       - name: Test
         env:
           INVOICEMESH_TEST_DB: Host=localhost;Port=5432;Database=invoicemesh_test;Username=postgres;Password=invoicemesh

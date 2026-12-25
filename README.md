@@ -483,7 +483,7 @@ cd tests/e2e; npm install; node flow.js http://localhost:2308    # browser run w
   - its own readers and writers for UBL and CII, checked against the official XML schemas (embedded, from the KoSIT
     configuration);
   - **PdfPig** for reading PDFs;
-  - **Tesseract** and **Poppler** for scans;
+  - **Tesseract** and **Poppler** for scans, **SkiaSharp** and **LibTiff.NET** for pictures;
   - **QuestPDF** for writing PDFs (community licence: free below USD 1 M annual revenue);
   - **SMBLibrary** for the NAS, **MailKit** for mailboxes.
 - Checked with the **KoSIT validator** (XRechnung 3.0.2) in CI.

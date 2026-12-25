@@ -103,6 +103,7 @@ Every call sends the key as `Authorization: Bearer im_…` or `X-Api-Key: im_…
 | `GET /api/v1/invoices/{id}/report` | read | The validation report: status, findings, checks that ran, whether an XRechnung can be made and what is missing. |
 | `GET /api/v1/invoices/{id}/xrechnung` | read | The newest XRechnung of the current data (409 when none was made or none can be). |
 | `GET /api/v1/invoices/{id}/original` | read | The original file, unchanged. |
+| `GET /api/v1/invoices/{id}/embedded` | read | The XML that was inside a hybrid PDF, unchanged (409 when the document has none). |
 | `GET /api/v1/invoices/{id}/files/{fileId}` | read | A generated file (PDF view, XRechnung). |
 
 **Every** failure is JSON: `{"code": "not_found", "message": "…", "error": "…"}`. Decide by `code` (it never changes); `message` is German and for people;
@@ -133,9 +134,29 @@ Versions: releases `<major>.<minor>.<build>-<date>` (from `main`), `nightly-<bui
 
 ## Processing
 
-- An upload stores the original unchanged (SHA-256 in the database) and queues the document; the worker processes one after the other. After a restart it takes
-  up what was waiting or half done.
-- Text recognition: Tesseract 5 with `deu eng fra spa ita nld` and Poppler (`pdftoppm`, 300 dpi) are part of the image. *Einstellungen › Verarbeitung* chooses the
+- An upload stores the original unchanged (SHA-256 in the database) and queues the document. Two lanes work side by side, one document at a time each: XML and PDFs with text in one,
+  what needs the text recognition in the other, so that an XML invoice never waits for a scan. After a restart, and every five minutes, it takes up what was waiting or half done. A
+  document whose processing was cut off twice (the application ended over it) is not tried a third time: it is marked as failed, and *Neu auslesen* starts again.
+- PDFs and pictures are taken apart by a process of their own (`dotnet InvoiceMesh.dll --reader`), which gets no settings and no secrets, may use 384 MB for its objects, is the first to
+  go when memory runs short, and ends after 30 seconds without work. A file that ends it, whatever is in it, costs that process and gives the document a reason; nothing else.
+- What the limits are:
+
+  | | Limit | Beyond it |
+  |---|---|---|
+  | One document | *Einstellungen › Verarbeitung* (25 MB) | refused at the upload |
+  | One request | 210 MB for the upload and the API, 8 MB for every other form | refused |
+  | ZIP | 500 files, 500 MB unpacked | the rest is named and left out |
+  | XML | 100 levels, 600 000 elements | failed, with the reason |
+  | Entries of a list (invoice lines) | 3000 | the first 3000 are taken over, and that is an error |
+  | Text of a PDF | the first 200 and the last 50 pages | a warning names the others |
+  | Text recognition | the first 30 and the last 10 scanned pages, 2 minutes for a page, 10 for a document | a warning names the others |
+  | Pictures | 250 megapixels (JPEG), 70 (TIFF, some PNG) | failed, with the reason |
+
+- Memory: a scan of ten A4 pages at 300 dpi or a photo of 35 megapixels needs about 270 MB for everything together (application, reader, Tesseract). A container with 1 GB is enough.
+- The pages that are shown beside the values are drawn when somebody opens a document (of a long one the first 20 and the last 10) and kept in `/data/cache/preview`: 500 MB at most, each
+  for 30 days after it was last looked at. The folder is in no backup and may be deleted at any time.
+- Text recognition: Tesseract 5 with `deu eng fra spa ita nld` and Poppler (`pdftoppm`, 300 dpi) are part of the image. A page that lies on its side, upside down or askew (up to 12
+  degrees) is straightened before it is read, and shown the same way; the original stays as it is. *Einstellungen › Verarbeitung* chooses the
   languages, whether an XRechnung (and in which syntax) and a readable PDF are made by themselves, the tolerance of the sum checks and the largest file.
 - New standards, CIUS and versions: *Einstellungen › Formate* (stored in `app.json`, no change of the program). They are recognised by the specification identifier (BT-24).
 

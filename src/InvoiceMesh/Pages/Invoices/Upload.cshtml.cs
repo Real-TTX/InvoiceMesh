@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvoiceMesh.Pages.Invoices;
 
 /// <summary>Takes documents in: any number of files at once, ZIPs unpacked. Each is stored as it came and queued; the processing runs in the background.</summary>
+[RequestSizeLimit(UploadLimits.Upload)]
+[RequestFormLimits(MultipartBodyLengthLimit = UploadLimits.Upload)]
 public sealed class UploadModel(IntakeService intake, ActivityLogger log, NavCounts counts, ICurrentUser user) : PageModelBase
 {
     public const int MaxFiles = 50;
@@ -30,9 +32,8 @@ public sealed class UploadModel(IntakeService intake, ActivityLogger log, NavCou
         var outcome = new IntakeOutcome();
         foreach (var file in Files.Take(MaxFiles))
         {
-            using var buffer = new MemoryStream();
-            await file.CopyToAsync(buffer, HttpContext.RequestAborted);
-            outcome.Add(await intake.AddAsync(file.FileName, buffer.ToArray(), InvoiceSource.Upload, user.Name is { } name ? $"hochgeladen von {name}" : null, HttpContext.RequestAborted));
+            await using var content = file.OpenReadStream();
+            outcome.Add(await intake.AddAsync(file.FileName, content, InvoiceSource.Upload, user.Name is { } name ? $"hochgeladen von {name}" : null, HttpContext.RequestAborted));
         }
 
         var added = outcome.Added.Select(a => a.Document.Id).ToList();

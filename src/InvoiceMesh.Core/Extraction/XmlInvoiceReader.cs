@@ -108,7 +108,12 @@ public static class XmlInvoiceReader
         };
     }
 
-    /// <summary>Every leaf element and attribute of the document as a raw field, with indexes for repeated elements.</summary>
+    /// <summary>How many raw fields of a document are kept: an invoice with some thousand lines. The business terms are read from the whole document whatever its size.</summary>
+    public const int MaxRawFields = 40_000;
+
+    private const int MaxRawValue = 20_000;
+
+    /// <summary>Every leaf element and attribute of the document as a raw field, with indexes for repeated elements, at most <see cref="MaxRawFields"/>.</summary>
     public static List<SourceField> Flatten(XElement root)
     {
         var fields = new List<SourceField>();
@@ -116,11 +121,17 @@ public static class XmlInvoiceReader
         return fields;
     }
 
+    // The recursion is safe: XmlNames.Load lets no document through that is deeper than MaxDepth.
     private static void Walk(XElement element, string path, List<SourceField> fields)
     {
+        if (fields.Count >= MaxRawFields)
+        {
+            return;
+        }
+
         foreach (var attribute in element.Attributes().Where(a => !a.IsNamespaceDeclaration && a.Value.Trim().Length > 0))
         {
-            fields.Add(new SourceField($"{path}/@{attribute.Name.LocalName}", attribute.Value.Trim()));
+            fields.Add(new SourceField($"{path}/@{attribute.Name.LocalName}", Shorten(attribute.Value.Trim())));
         }
 
         if (!element.HasElements)
@@ -128,7 +139,7 @@ public static class XmlInvoiceReader
             var text = element.Value.Trim();
             if (text.Length > 0)
             {
-                fields.Add(new SourceField(path, text));
+                fields.Add(new SourceField(path, Shorten(text)));
             }
 
             return;
@@ -145,6 +156,9 @@ public static class XmlInvoiceReader
         }
     }
 
+    /// <summary>A document attached inside the XML is a value of several megabytes: its start and its length are kept, the file itself has the rest.</summary>
+    private static string Shorten(string value) => value.Length <= MaxRawValue ? value : $"{value[..100]}… (gekürzt, {value.Length} Zeichen)";
+
     /// <summary>The business terms of a UBL or CII document. The raw path of each value is kept as its source.</summary>
     public static SemanticDocument ReadSemantic(XElement root, InvoiceSyntax syntax, List<ExtractionMessage> messages)
     {
@@ -155,6 +169,7 @@ public static class XmlInvoiceReader
         }
 
         var ubl = syntax == InvoiceSyntax.Ubl;
+        var paths = new Paths();
         foreach (var field in SemanticCatalog.FieldsOf(null))
         {
             var path = ubl ? field.Ubl : field.Cii;
@@ -171,7 +186,7 @@ public static class XmlInvoiceReader
 
             // A note may be given several times; anything else takes the first value.
             var value = field.Id == "BT-22" ? string.Join("\n", values) : values[0];
-            doc.Set(field.Id, Normalize(field, value, messages), Confidence.High, SourceOf(root, path));
+            doc.Set(field.Id, Normalize(field, value, messages), Confidence.High, SourceOf(root, path, paths));
         }
 
         foreach (var group in SemanticCatalog.Groups)
@@ -188,7 +203,7 @@ public static class XmlInvoiceReader
             foreach (var element in elements)
             {
                 position++;
-                var origin = PathOf(element);
+                var origin = paths.Of(element);
                 var item = new SemanticItem { Origin = origin };
                 foreach (var field in SemanticCatalog.FieldsOf(group.Id))
                 {
@@ -251,32 +266,58 @@ public static class XmlInvoiceReader
     }
 
     /// <summary>The raw path of the first element a binding found, as the source of a value.</summary>
-    private static string SourceOf(XElement root, string path)
+    private static string SourceOf(XElement root, string path, Paths paths)
     {
         var first = path.Split('|')[0];
         var attribute = first.LastIndexOf("/@", StringComparison.Ordinal);
         var elementPath = attribute > 0 ? first[..attribute] : first;
         var element = XPathLite.Elements(root, elementPath).FirstOrDefault();
-        return element is null ? first : PathOf(element) + (attribute > 0 ? first[attribute..] : "");
+        return element is null ? first : paths.Of(element) + (attribute > 0 ? first[attribute..] : "");
     }
 
     /// <summary>The raw path of an element, in the form of <see cref="Flatten"/>.</summary>
-    public static string PathOf(XElement element)
+    public static string PathOf(XElement element) => new Paths().Of(element);
+
+    /// <summary>
+    /// The raw paths of the elements of one document. The steps below a parent are counted once: looking for the place among the siblings for every single line took minutes for an invoice
+    /// with ten thousand of them.
+    /// </summary>
+    private sealed class Paths
     {
-        var steps = new Stack<string>();
-        for (var e = element; e is not null; e = e.Parent)
+        private readonly Dictionary<XElement, Dictionary<XElement, string>> _steps = [];
+
+        public string Of(XElement element)
         {
-            if (e.Parent is null)
+            var steps = new Stack<string>();
+            var e = element;
+            for (; e.Parent is { } parent; e = parent)
             {
-                steps.Push(e.Name.LocalName);
-                break;
+                if (!_steps.TryGetValue(parent, out var children))
+                {
+                    _steps[parent] = children = StepsBelow(parent);
+                }
+
+                steps.Push(children[e]);
             }
 
-            var siblings = e.Parent.Elements(e.Name).ToList();
-            var name = XmlNames.QualifiedName(e);
-            steps.Push(siblings.Count > 1 ? $"{name}[{siblings.IndexOf(e) + 1}]" : name);
+            steps.Push(e.Name.LocalName);
+            return "/" + string.Join("/", steps);
         }
 
-        return "/" + string.Join("/", steps);
+        private static Dictionary<XElement, string> StepsBelow(XElement parent)
+        {
+            var result = new Dictionary<XElement, string>();
+            foreach (var same in parent.Elements().GroupBy(c => c.Name))
+            {
+                var name = XmlNames.QualifiedName(same.First());
+                var elements = same.ToList();
+                for (var i = 0; i < elements.Count; i++)
+                {
+                    result[elements[i]] = elements.Count > 1 ? $"{name}[{i + 1}]" : name;
+                }
+            }
+
+            return result;
+        }
     }
 }

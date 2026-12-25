@@ -56,6 +56,9 @@ public class InvoiceDocument : AuditedEntity, ISoftDeletable
 
     public string? ProcessingError { get; set; }
 
+    /// <summary>How often the processing was begun and not finished. It counts up when the document is taken and is set back at the end, so it only stays above zero when the program was cut off.</summary>
+    public int ProcessingAttempts { get; set; }
+
     public DateTime? ProcessedDate { get; set; }
 
     public ValidationStatus ValidationStatus { get; set; } = ValidationStatus.NotValidated;
