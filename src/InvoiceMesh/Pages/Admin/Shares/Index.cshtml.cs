@@ -35,7 +35,7 @@ public sealed class IndexModel(ShareService shares, TimeProvider clock) : PageMo
             },
             Filters =
             [
-                new FilterSpec<ShareLink>("status", "Status", [new("aktiv", "Gültig"), new("abgelaufen", "Abgelaufen oder widerrufen")], (q, v) => v == "aktiv" ? q.Where(l => l.RevokedDate == null && l.ExpiresDate > now) : q.Where(l => l.RevokedDate != null || l.ExpiresDate <= now)),
+                new FilterSpec<ShareLink>("status", "Status", [new("aktiv", "Aktiv"), new("abgelaufen", "Abgelaufen oder widerrufen")], (q, v) => v == "aktiv" ? q.Where(l => l.RevokedDate == null && l.ExpiresDate > now) : q.Where(l => l.RevokedDate != null || l.ExpiresDate <= now)),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<ShareLink>, bool, IOrderedQueryable<ShareLink>>)>
             {
@@ -51,13 +51,12 @@ public sealed class IndexModel(ShareService shares, TimeProvider clock) : PageMo
         Pager = result.Pager;
         Table = TableModel.Of("share-table", "Freigaben", result.Items,
         [
-            (new TableColumn("Link"), l => Ui.NameWithSub(l.Title, $"/Admin/Shares/Edit?id={l.Id}", l.RecipientName is { Length: > 0 } ? "für " + l.RecipientName : null)),
+            (new TableColumn("Link", Primary: true), l => Ui.NameWithSub(l.Title, $"/Admin/Shares/Edit?id={l.Id}", l.RecipientName is { Length: > 0 } ? "für " + l.RecipientName : null)),
             (new TableColumn("Beleg", HideOnPhone: true), l => l.Invoice is null ? Ui.None() : Ui.Link(l.Invoice.DisplayName, $"/Invoices/Details?id={l.InvoiceId}")),
             (new TableColumn("Gültig bis"), l => Ui.Text(Fmt.Date(l.ExpiresDate))),
             (new TableColumn("Aufrufe", Numeric: true, HideOnPhone: true), l => Ui.Text(l.ViewCount.ToString())),
-            (new TableColumn("Status"), l => l.RevokedDate is not null ? Ui.Pill("widerrufen", "plain") : l.ExpiresDate <= now ? Ui.Pill("abgelaufen", "plain") : Ui.Pill("gültig", "ok")),
-        ],
-        l => [new RowAction("edit", "Öffnen", $"/Admin/Shares/Edit?id={l.Id}")])
+            (new TableColumn("Status"), l => l.RevokedDate is not null ? Ui.Pill("Widerrufen", "plain", "x-circle") : Labels.Pill(l.ExpiresDate <= now ? EntryState.Expired : EntryState.Active)),
+        ])
         with { EmptyTitle = Toolbar.Total == 0 ? "Noch keine Freigabe" : "Nichts gefunden", EmptyText = Toolbar.Total == 0 ? "Öffne einen Beleg und wähle „Freigeben“." : "Ändere die Suche oder den Filter.", EmptyIcon = "share" };
     }
 }

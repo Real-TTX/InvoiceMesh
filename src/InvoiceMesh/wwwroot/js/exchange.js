@@ -3,7 +3,6 @@
 //   [data-live-part="names"]       replaced only when one of these fields changed (without names: always)
 //   [data-live-after]              on the button that downloads the file: the parts are asked for again afterwards (the choice "new" is a different one then)
 //   [data-check-all|none="#list"]  ticks all or none of a list
-//   [data-open-rows]               a click on a row of the table opens it, like its first link
 //   form[data-in-place]            is sent without leaving the page: the answer brings the result of a check ([data-check-result]) and what is wrong with the fields, and everything that
 //                                  was typed stays, the passwords too. Only when the form is stored the next page opens.
 //   [data-mail-settings="url"]     on a form: the server of a mailbox is found by the address that is entered in the field Input.Address
@@ -66,14 +65,6 @@
     if (!list) { return; }
     $$('input[type="checkbox"]', list).forEach(function (c) { c.checked = on; });
     list.dispatchEvent(new CustomEvent('mat:reorder', { bubbles: true, detail: {} }));
-  });
-
-  // ---- a click on a row opens it
-  document.addEventListener('click', function (e) {
-    var row = e.target.closest && e.target.closest('[data-open-rows] tbody tr');
-    if (!row || e.defaultPrevented || e.button !== 0 || e.target.closest('a, button, input, label, .mat-table__actions') || String(window.getSelection()).length) { return; }
-    var link = $('a[href]', row);
-    if (link) { if (e.ctrlKey || e.metaKey) { window.open(link.href, '_blank'); } else { link.click(); } }
   });
 
   // ---- a form that stays until it is stored
