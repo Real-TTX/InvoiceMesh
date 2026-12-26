@@ -89,6 +89,12 @@ That correction is stored next to the original, which is never touched.
   - Checked with the XML schema and the official rules before it is kept. One that is not valid is not written.
   - What it cannot carry is **named before it is made**. A valid XRechnung is handed on byte for byte.
   - Checked in CI with the **official KoSIT validator**.
+- **What an invoice on paper leaves out is entered once per supplier.** A PDF rarely says everything an XRechnung needs: a contact, an electronic
+  address, the reference of the buyer.
+  - InvoiceMesh asks for what is missing, with proposals, and **remembers it for the supplier**: the next invoice is complete by itself, and so are
+    those that were already waiting.
+  - Every value that was filled in is marked, and can be taken back as a whole. *Lieferanten* shows what is remembered, to change or to forget it.
+  - Amounts, dates and accounts are never filled in. An invoice with an **account that is new for its supplier** waits for you.
 - **Other output:**
   - A **readable PDF** when there is no original PDF, with everything the invoice says, also in Chinese, Japanese,
     Korean, Arabic and Hebrew.
@@ -153,6 +159,12 @@ earlier states of the data stay readable.
 | My fields | A field and its source | Trying them on real invoices |
 |---|---|---|
 | ![Groups and fields, each with the value of a real invoice](docs/images/schema.png) | ![Where the value of a field comes from, and the result](docs/images/mapping-regel.png) | ![A real invoice in the fields, and what is not in any field yet](docs/images/mapping-vorschau.png) |
+
+### What a supplier leaves out
+
+| Entered once, beside the original | Remembered for the next invoice |
+|---|---|
+| ![What a scan does not say and an XRechnung needs](docs/images/xrechnung.png) | ![What is remembered of a supplier, to change or to forget](docs/images/supplier.png) |
 
 ### Generated files, exports and share links
 
@@ -340,6 +352,7 @@ Under *Einstellungen › Eingänge* you add the places invoices come from. Each 
   - Many providers want an app password for this.
   - Switch on *Ins Postfach legen*, and every finished XRechnung comes back as a new mail in a folder such as `Processed`:
     the XRechnung to book, the PDF to look at, and what to check. A document that needs a person first waits, and the start page says so.
+    What a supplier leaves out you enter once; its next invoices go there by themselves.
 - **Another system** delivers over the API. Make a key under *Einstellungen › API*; it is shown once:
 
   ```bash

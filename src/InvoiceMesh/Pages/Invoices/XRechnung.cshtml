@@ -21,6 +21,17 @@
             {
                 <div class="mat-alert mat-alert--info">@Ui.Icon("info")<div class="mat-alert__body"><strong>Das fehlt noch für eine XRechnung.</strong> @if (Model.HasProposals) { <text>Vorschläge sind schon eingetragen, vergleiche sie mit dem Original.</text> }</div></div>
             }
+            @if (Model.NewAccounts.Count > 0)
+            {
+                <div class="mat-alert mat-alert--warning" role="@(Model.IsHeldByAccount ? "alert" : null)">
+                    @Ui.Icon("alert")
+                    <div class="mat-alert__body"><strong>Neues Konto: @string.Join(", ", Model.NewAccounts.Select(a => ValueText.Of("BT-84", a, null))).</strong> Frag beim Lieferanten nach, @(Model.IsHeldByAccount ? "dann speichere noch einmal." : "bevor du zahlst.")</div>
+                </div>
+                @foreach (var a in Model.NewAccounts)
+                {
+                    <input type="hidden" name="accounts" value="@a" />
+                }
+            }
             @foreach (var p in Model.Parts)
             {
                 <section class="im-sec" aria-label="@p.Title">

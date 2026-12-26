@@ -31,6 +31,10 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
 
     public DbSet<InvoiceEvent> InvoiceEvent => Set<InvoiceEvent>();
 
+    public DbSet<Supplier> Supplier => Set<Supplier>();
+
+    public DbSet<SupplierValue> SupplierValue => Set<SupplierValue>();
+
     public DbSet<TargetSchema> TargetSchema => Set<TargetSchema>();
 
     public DbSet<TargetSchemaVersion> TargetSchemaVersion => Set<TargetSchemaVersion>();
@@ -151,6 +155,7 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
         b.Entity<InvoiceCorrection>(e =>
         {
             e.HasIndex(x => new { x.InvoiceId, x.Scope, x.Key });
+            e.HasIndex(x => x.FilledFromId);
             e.HasOne(x => x.Invoice).WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade);
         });
         b.Entity<InvoiceRevision>(e =>
@@ -173,6 +178,20 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
             e.HasIndex(x => new { x.InvoiceId, x.OccurredDate });
             e.HasIndex(x => x.OccurredDate);
             e.HasOne(x => x.Invoice).WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Supplier>(e =>
+        {
+            e.HasIndex(x => x.VatId);
+            e.HasIndex(x => x.TaxNumber);
+            e.HasIndex(x => x.NameKey);
+        });
+        b.Entity<SupplierValue>(e =>
+        {
+            e.Property(x => x.Term).HasMaxLength(20);
+            e.HasIndex(x => new { x.SupplierId, x.Term, x.BuyerKey }).IsUnique().AreNullsDistinct(false);
+            e.HasOne(x => x.Supplier).WithMany(x => x.Values).HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Invoice).WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<TargetSchemaVersion>(e =>

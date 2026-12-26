@@ -217,6 +217,15 @@ public class InvoiceCorrection : AuditedEntity
     /// </summary>
     public bool Ended { get; set; }
 
+    /// <summary>
+    /// Set when no person entered the value but InvoiceMesh filled it in for an XRechnung: the supplier and the buyer it was remembered for (<see cref="Services.Suppliers.InvoiceParties.Pair"/>).
+    /// Such values are only there as long as they complete the invoice. On one that was taken back it says that no person decided it; without it the value stays empty.
+    /// </summary>
+    public string? FilledFor { get; set; }
+
+    /// <summary>The document a person entered the remembered value at. When it is put right there, this one follows.</summary>
+    public long? FilledFromId { get; set; }
+
     public string? UserName { get; set; }
 
     /// <summary>What it is about: of the corrections of a document with the same subject the newest counts.</summary>

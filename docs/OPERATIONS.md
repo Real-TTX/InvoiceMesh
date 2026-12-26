@@ -119,7 +119,7 @@ Windows leftovers skipped), and every document keeps where it came from (`Source
   - The mail has the XRechnung (byte for byte as under *Ausgaben*) and the original PDF or picture, or the PDF view when the original was an XML file. Its text names the invoice and what to look at:
     confirmed by nobody yet, read from a PDF, number or total of PDF and XML differ, an invoice with the same number came before.
   - Finished means: nothing to do any more, no open double, and an XRechnung that lacks nothing. A PDF usually does not say everything an XRechnung needs: the start page and the page of the mailbox
-    name the documents that wait, and *XRechnung vorbereiten* asks for the rest. Three minutes after the last change of a person the mail goes out by itself.
+    name the documents that wait, and *XRechnung vorbereiten* asks for the rest, once per supplier (see *What a supplier leaves out*). Three minutes after the last change of a person the mail goes out by itself.
   - The XML and the PDF of one mail are one invoice when number and total say so: one mail comes back, and the page of the other document names the one that goes there. When a
     person enters another invoice number at one of them, it is an invoice of its own; when the one that lies there is deleted and the other one was corrected, that one follows as a changed one. The
     same file from another mail is not put there twice, also after a backup was restored. When document and mail were both deleted (a trial), it comes again.
@@ -138,6 +138,23 @@ Windows leftovers skipped), and every document keeps where it came from (`Source
   taken from a ZIP or a mail does not come twice.
 - A stored password that cannot be read any more (the keys in `/data/keys` are gone) stops the run and is named on its page: enter it again.
 - Each run writes its result to the list (*Ergebnis*); runs that took something in or failed go to the activity log.
+
+## What a supplier leaves out
+
+A PDF rarely says everything an XRechnung needs. What a person enters at one invoice (*XRechnung vorbereiten*, or a value of the document) is remembered for the supplier (tables `Supplier` and
+`SupplierValue`, page *Lieferanten*) and filled in at the next one, and at those that were already waiting.
+
+- **Which supplier** it is says the VAT id or the tax number, together with the name or the postcode; without a number both have to be the same. What concerns the buyer (reference, electronic address) counts for exactly the
+  buyer the invoice names: another company, another department or another spelling is another one. An invoice with the same number and quite another name (two companies of one group) gets proposals only.
+- **What is remembered**: only what the invoice did not say, and only name, address, contact, identifiers, electronic address, the reference of the buyer, the unit, the kind of payment and the tax category. Never amounts, dates,
+  numbers of invoices or accounts. A reference of the buyer that is a number of this invoice (its order, for example) is not remembered, a unit only when all lines have the same one. Leitweg-IDs, payment terms, units other than pieces and everything about the tax are proposals in the form, not filled in.
+- **When it is filled in**: when the XRechnung is complete with it, otherwise nothing is. A document with values that were read with doubt waits until a person confirms it. So does one that would need another answer than a person gave last
+  time (a transfer follows from the account on the invoice, but the last one was paid by card).
+- **A new account**: an invoice with an account anywhere on its pages that no invoice of the supplier had before is not completed: a forged invoice looks exactly like this. The form names the account, and saves nothing before it did.
+  Saving makes it known. The page of the supplier lists the known ones; one that is switched off there is new again.
+- **What a person decides counts**: *Zurücknehmen* at a document empties what was filled in, and it stays empty there. Another value at another invoice is a proposal from then on, until it was entered twice. A slip that is put right
+  at the invoice where it was entered is put right in those that took it over. A change on the page of the supplier counts for the next ones; finished invoices keep what they say.
+- *Fehlende Angaben von selbst eintragen* switches it off for one supplier: the values are proposals in the form then.
 
 ## Automatic exports
 

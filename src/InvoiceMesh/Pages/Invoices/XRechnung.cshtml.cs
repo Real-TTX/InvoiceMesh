@@ -4,6 +4,7 @@ using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Documents;
+using InvoiceMesh.Services.Suppliers;
 using InvoiceMesh.UiKit;
 using Microsoft.AspNetCore.Mvc;
 
@@ -30,6 +31,12 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
     public IReadOnlyList<ReviewTask> Others { get; private set; } = [];
 
     public bool HasProposals { get; private set; }
+
+    /// <summary>The supplier is known, but nobody has seen these accounts on an earlier invoice yet. Whoever saves the form was told.</summary>
+    public IReadOnlyList<string> NewAccounts { get; private set; } = [];
+
+    /// <summary>The page came back only because of a new account: saving once more takes everything as it is.</summary>
+    public bool IsHeldByAccount { get; private set; }
 
     public bool IsRefused { get; private set; }
 
@@ -59,7 +66,8 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
         ViewData["Width"] = "wide";
         ViewData["PageClass"] = "im-workpage";
         Preview = await previews.GetAsync(Ctx, HttpContext.RequestAborted);
-        var gaps = await Invoices.XRechnungGapsAsync(Ctx, HttpContext.RequestAborted);
+        var (gaps, accounts) = await Invoices.XRechnungFormAsync(Ctx, HttpContext.RequestAborted);
+        NewAccounts = [.. NewAccounts.Union(accounts)];
         Parts = [.. gaps.Values.GroupBy(TitleOf).Select(g => new Part(g.Key, [.. g.Select(gap => EntryOf(gap, typed))]))];
         Others = [.. DocumentFindings.ToDo(Ctx, gaps.Others).Select(f => new ReviewTask(f.Severity, DocumentFindings.TitleOf(f), DocumentFindings.TextOf(f), null, DocumentFindings.LinkOf(Id, f, Ctx.Corrected), f.RuleId))];
         HasProposals = typed is null && gaps.Values.Any(g => g.Proposal is not null);
@@ -87,9 +95,12 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
 
     private static string NameOf(string key) => "v:" + key;
 
+    private static bool IsAccount(string text) => InvoiceParties.AccountOf(text) == text;
+
     /// <summary>Saves what is filled in; what is still empty stays on the page.</summary>
     /// <param name="keys">For each field the values it stands for.</param>
-    public async Task<IActionResult> OnPostAsync(string[] keys, string? opened)
+    /// <param name="accounts">The new accounts the form named.</param>
+    public async Task<IActionResult> OnPostAsync(string[] keys, string? opened, string[] accounts)
     {
         if (!await LoadAsync())
         {
@@ -127,9 +138,11 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
             return await RefuseAsync();
         }
 
+        string? remembered;
         try
         {
-            var result = await Invoices.EditAsync(Doc, new DocumentEdit(CorrectionScope.Source, changes) { Reason = "Für die XRechnung", Shown = shown }, ct);
+            var result = await Invoices.EditAsync(Doc, new DocumentEdit(CorrectionScope.Source, changes) { Reason = "Für die XRechnung", Shown = shown, SeenAccounts = accounts }, ct);
+            remembered = result.Remembered;
             if (result.Conflicts.Count > 0)
             {
                 await LoadAsync();
@@ -138,6 +151,12 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
                     ModelState.AddModelError(names.GetValueOrDefault(c.Key, NameOf(c.Key)), ConflictText(c, ValueText.Of(c.Key[(c.Key.LastIndexOf('/') + 1)..], c.Now, Ctx.Corrected.Get("BT-5"))));
                 }
 
+                return await RefuseAsync();
+            }
+
+            if (result.NewAccounts.Count > 0)
+            {
+                (NewAccounts, IsHeldByAccount) = ([.. accounts.Where(IsAccount).Union(result.NewAccounts)], true);
                 return await RefuseAsync();
             }
 
@@ -150,7 +169,7 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
         }
 
         await LoadAsync();
-        Flash(Doc.XRechnungReady ? "Alle Angaben sind da. Du kannst die XRechnung jetzt erstellen." : changes.Count == 0 ? "Es fehlen noch Angaben." : "Gespeichert. Es fehlen noch Angaben.");
+        Flash((Doc.XRechnungReady ? "Alle Angaben sind da. Du kannst die XRechnung jetzt erstellen." : changes.Count == 0 ? "Es fehlen noch Angaben." : "Gespeichert. Es fehlen noch Angaben.") + RememberedText(remembered));
         return Doc.XRechnungReady ? Back("/Invoices/Files") : RedirectToPage(new { id = Id });
     }
 

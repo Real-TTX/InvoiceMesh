@@ -3,6 +3,7 @@ using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Automation;
 using InvoiceMesh.Services.Documents;
+using InvoiceMesh.UiKit;
 using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages.Invoices;
@@ -18,7 +19,8 @@ public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService
     /// <param name="Correction">Set for a single value that can be taken back.</param>
     /// <param name="Action">Set for a deleted line that can be brought back as a whole.</param>
     /// <param name="Past">What is said of a change that does not count any more.</param>
-    public sealed record Change(string Title, string? Detail, string Meta, long? Correction = null, Guid? Action = null, string? Past = null);
+    /// <param name="IsFilledIn">Set for what InvoiceMesh filled in: it is taken back as a whole.</param>
+    public sealed record Change(string Title, string? Detail, string Meta, long? Correction = null, Guid? Action = null, string? Past = null, bool IsFilledIn = false);
 
     /// <summary>What people changed, the newest first. A confirmed value is no change: it stands in the history.</summary>
     public IReadOnlyList<Change> Changes { get; private set; } = [];
@@ -44,8 +46,15 @@ public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService
         }
 
         HashSet<long> active = [.. Ctx.ActiveCorrections().Select(c => c.Id)];
-        Changes = [.. Ctx.Corrections.Where(c => c.PreviousValue != c.Value || c.Reverted).GroupBy(c => c.ActionId ?? Guid.NewGuid()).OrderByDescending(g => g.Max(c => c.Id)).SelectMany(g => ChangesOf([.. g.OrderByDescending(c => c.Id)], active))];
+        Changes = [.. FilledIn(), .. Ctx.Corrections.Where(c => (c.PreviousValue != c.Value || c.Reverted) && !(c.FilledFor is not null && c.UserName == InvoiceService.ByItself) && c.Reason != InvoiceService.CompletionTakenBack).GroupBy(c => c.ActionId ?? Guid.NewGuid()).OrderByDescending(g => g.Max(c => c.Id)).SelectMany(g => ChangesOf([.. g.OrderByDescending(c => c.Id)], active))];
         return Page();
+    }
+
+    /// <summary>What was filled in and still counts is one entry: value by value it would hide what people did.</summary>
+    private IEnumerable<Change> FilledIn()
+    {
+        var filled = Ctx.ActiveCorrections(CorrectionScope.Source).Where(c => c.FilledFor is not null).ToList();
+        return filled.Count == 0 ? [] : [new Change($"{Ui.CountNoun(filled.Count, "Angaben")} ergänzt", string.Join(", ", filled.Select(NameOf).Distinct()), $"{InvoiceService.ByItself} · {Fmt.Moment(filled.Max(c => c.CreateDate))}", IsFilledIn: true)];
     }
 
     private IEnumerable<Change> ChangesOf(IReadOnlyList<InvoiceCorrection> done, HashSet<long> active)
@@ -96,7 +105,8 @@ public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService
         "XRechnung erzeugt" => "file-code",
         "PDF erzeugt" => "file-text",
         "Korrektur" => "edit",
-        "Korrektur zurückgenommen" or "Bestätigung zurückgenommen" or "Wiederhergestellt" => "undo",
+        InvoiceService.Completed => "sparkles",
+        "Korrektur zurückgenommen" or InvoiceService.CompletionTakenBack or "Bestätigung zurückgenommen" or "Wiederhergestellt" => "undo",
         "Freigegeben" => "share",
         MailFilingService.Filed => "mail",
         _ => "refresh",
@@ -113,6 +123,12 @@ public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService
     {
         await Invoices.RevertCorrectionAsync(doc, correctionId);
         return "Die Änderung ist zurückgenommen.";
+    });
+
+    public Task<IActionResult> OnPostTakeBackCompletionAsync() => RunAsync(async doc =>
+    {
+        await Invoices.TakeBackCompletionAsync(doc);
+        return "Die ergänzten Angaben sind wieder leer.";
     });
 
     /// <summary>A deleted line is there again with all its values.</summary>

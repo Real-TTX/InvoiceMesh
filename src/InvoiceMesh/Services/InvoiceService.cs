@@ -16,6 +16,7 @@ using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services.Documents;
 using InvoiceMesh.Services.Processing;
+using InvoiceMesh.Services.Suppliers;
 using InvoiceMesh.Storage;
 using Microsoft.EntityFrameworkCore;
 
@@ -39,6 +40,8 @@ public sealed partial class InvoiceService(
     PreviewCache previews,
     ConfigStore config,
     InvoicePdf pdf,
+    SupplierService suppliers,
+    Completions completions,
     ICurrentUser user,
     TimeProvider clock,
     ILogger<InvoiceService> logger)
@@ -223,6 +226,7 @@ public sealed partial class InvoiceService(
                 return true;
             }
 
+            var filled = await FillInAsync(doc, extraction, isConfirmed: false, ct);
             var revision = await NormalizeAsync(doc, extraction, "Verarbeitung", null, ct);
             await ValidateAsync(doc, extraction, revision, ct);
             await MakeOutputsAsync(doc, ct);
@@ -235,6 +239,11 @@ public sealed partial class InvoiceService(
             doc.ReviewedUserId = null;
             await db.SaveChangesAsync(ct);
             await EventAsync(doc, "Verarbeitet", $"{result.Format.Summary}, gelesen über {MethodLabel(result.Method)}. Ergebnis der Prüfung: {ValidationLabel(doc.ValidationStatus)}.", ct);
+            if (filled is { } said)
+            {
+                await EventAsync(doc, said.Kind, said.Message, ct);
+            }
+
             foreach (var remark in result.Messages.Where(m => m.Detail is not null).Take(3))
             {
                 logger.LogInformation("Document {Id} was read with a remark: {Code} {Detail}", id, remark.Code, remark.Detail);
@@ -795,6 +804,11 @@ public sealed partial class InvoiceService(
             return new EditResult(0, null, conflicts, item);
         }
 
+        if (edit.SeenAccounts is { } seen && await UnseenAccountsAsync(context, changes.Select(c => (c.Key, c.Value)), seen, ct) is { Count: > 0 } accounts)
+        {
+            return new EditResult(0, null, [], item) { NewAccounts = accounts };
+        }
+
         var action = Guid.NewGuid();
         var reason = string.IsNullOrWhiteSpace(edit.Reason) ? null : edit.Reason.Trim();
         InvoiceCorrection Row(string key, string? place, string? value, string? before) => new()
@@ -815,8 +829,15 @@ public sealed partial class InvoiceService(
             await EventAsync(doc, "Werte bestätigt", string.Join(" · ", looked.Select(v => $"{SemanticCatalog.LabelOfKey(v.Key)}: „{v.Value}“")), ct);
         }
 
-        await RefreshAsync(doc, context.Extraction, "Korrektur", null, ct);
-        return new EditResult(changes.Count, action, [], item);
+        if (edit.Scope == CorrectionScope.Target)
+        {
+            await RefreshAsync(doc, context.Extraction, "Korrektur", null, ct);
+            return new EditResult(changes.Count, action, [], item);
+        }
+
+        var remembered = await LearnAsync(doc, context.Extraction, [.. changes.Select(c => c.Key)], ct, sawAccount: edit.SeenAccounts is not null);
+        await RefreshValuesAsync(doc, context.Extraction, "Korrektur", ct);
+        return new EditResult(changes.Count, action, [], item) { Remembered = remembered };
     }
 
     /// <summary>
@@ -839,7 +860,7 @@ public sealed partial class InvoiceService(
         }));
         await db.SaveChangesAsync(ct);
         await EventAsync(doc, "Werte bestätigt", string.Join(" · ", values.Select(v => $"{SemanticCatalog.LabelOfKey(v.Key)}: „{v.Value!.Value}“")), ct);
-        await RefreshAsync(doc, context.Extraction, "Werte bestätigt", null, ct);
+        await RefreshValuesAsync(doc, context.Extraction, "Werte bestätigt", ct);
     }
 
     /// <summary>Takes a correction back: the value of the extraction counts again.</summary>
@@ -853,16 +874,25 @@ public sealed partial class InvoiceService(
             await FollowDocumentAsync(context, [correction.Key], action, ct);
         }
 
+        // A person takes a value of their own back: what was filled in there before may come again, unless a person had taken that away as well. One that was filled in stays away.
+        var filledBefore = correction is { Scope: CorrectionScope.Source, FilledFor: null }
+            ? await db.InvoiceCorrection.Where(c => c.InvoiceId == doc.Id && c.Scope == CorrectionScope.Source && c.Key == correction.Key && c.Id < correction.Id && (c.FilledFor != null || c.Reverted || c.Value == null))
+                .OrderByDescending(c => c.Id).Select(c => c.FilledFor).FirstOrDefaultAsync(ct) : null;
         db.InvoiceCorrection.Add(new InvoiceCorrection
         {
             InvoiceId = doc.Id, Scope = correction.Scope, TargetSchemaId = correction.TargetSchemaId, Key = correction.Key, Place = correction.Place, Value = null,
-            PreviousValue = correction.Value, Reverted = true, Reason = "Korrektur zurückgenommen", UserName = user.Name, ActionId = action,
+            PreviousValue = correction.Value, Reverted = true, Reason = "Korrektur zurückgenommen", UserName = user.Name, ActionId = action, FilledFor = filledBefore,
         });
         await db.SaveChangesAsync(ct);
         var name = correction.Scope == CorrectionScope.Source ? SemanticCatalog.LabelOfKey(correction.Key) : (await definitions.NamesAsync(correction.TargetSchemaId ?? 0, [correction.Key], ct))[0];
         await EventAsync(doc, "Korrektur zurückgenommen", $"{name}: „{correction.Value}“ gilt nicht mehr.", ct);
         var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == doc.CurrentExtractionId, ct);
-        await RefreshAsync(doc, extraction, "Korrektur zurückgenommen", null, ct);
+        if (correction is { Scope: CorrectionScope.Source, FilledFor: null })
+        {
+            await LearnAsync(doc, extraction, [correction.Key], ct);
+        }
+
+        await RefreshValuesAsync(doc, extraction, "Korrektur zurückgenommen", ct);
     }
 
     /// <summary>Makes the data of the document again with the fields and sources in force (or in those of another schema).</summary>
@@ -983,6 +1013,10 @@ public sealed partial class InvoiceService(
         doc.NeedsReview = doc.ErrorCount > 0;
         await db.SaveChangesAsync(ct);
         await EventAsync(doc, Confirmed, doc.ErrorCount > 0 ? $"Mit {(doc.ErrorCount == 1 ? "1 offenen Fehler" : $"{doc.ErrorCount} offenen Fehlern")}." : "Die Werte stimmen mit dem Original überein.", ct);
+        if (!doc.XRechnungReady)
+        {
+            completions.Add(doc); // doubtful values kept it from being completed; the person goes on with the next one meanwhile
+        }
     }
 
     /// <summary>

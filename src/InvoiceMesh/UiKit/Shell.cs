@@ -115,6 +115,7 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
             [
                 new("Meine Felder", "/Schemas", "columns", c.SchemaDrafts + c.MappingDrafts > 0 ? NavBadge.Dot("info", "Entwurf noch nicht aktiv") : null),
                 new("Formate", "/Formats", "file-code"),
+                new("Lieferanten", "/Suppliers", "store"),
             ]),
         ]);
     }

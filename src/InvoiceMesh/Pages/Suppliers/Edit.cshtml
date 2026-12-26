@@ -1,0 +1,38 @@
+@page
+@model InvoiceMesh.Pages.Suppliers.EditModel
+@using InvoiceMesh.Pages.Invoices
+@using InvoiceMesh.Services.Documents
+
+<form class="mat-form im-stack" method="post" asp-route-id="@Model.Id" data-guard="@(ViewData.ModelState.IsValid ? "" : "changed")" data-validate novalidate>
+    <im-summary />
+    <im-card title="Neue Belege" icon="sparkles">
+        <input type="hidden" name="@(EditModel.Was)FillsIn" value="@Model.FilledInBefore.ToString()" />
+        <mat-field name="FillsIn" label="Fehlende Angaben von selbst eintragen" kind="switch" value="@Model.FillsIn" hint="Ausgeschaltet stehen sie nur als Vorschlag im Formular." />
+    </im-card>
+    @foreach (var part in Model.Parts)
+    {
+        <im-card title="@part.Title" icon="@part.Icon">
+            <div class="mat-form__grid im-item-fields">
+                @foreach (var f in part.Fields)
+                {
+                    <input type="hidden" name="@(EditModel.Was + f.Name)" value="@f.Shown" />
+                    <partial name="/Pages/Invoices/_ValueField.cshtml" model="new ValueField(f.Term, f.Name, f.Value, Label: f.Label, Hint: f.Hint)" />
+                }
+            </div>
+        </im-card>
+    }
+    @if (Model.Accounts.Count > 0)
+    {
+        <im-card title="Bekannte Konten" icon="shield">
+            <p class="mat-hint">Schaltest du ein Konto aus, wartet die nächste Rechnung damit auf dich.</p>
+            <div class="mat-form__grid im-item-fields">
+                @foreach (var (account, isKept) in Model.Accounts)
+                {
+                    <input type="hidden" name="accounts" value="@account" />
+                    <mat-field name="@EditModel.SwitchOf(account)" label="@ValueText.Of("BT-84", account, null)" kind="switch" value="@isKept" full />
+                }
+            </div>
+        </im-card>
+    }
+    <mat-buttons save="Speichern" back="/Suppliers" delete-handler="Delete" delete-confirm="@($"„{Model.Name}“ löschen? Fertige Belege behalten ihre Angaben.")" />
+</form>

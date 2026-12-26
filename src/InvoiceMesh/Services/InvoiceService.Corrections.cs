@@ -123,21 +123,6 @@ public sealed partial class InvoiceService
         return names;
     }
 
-    /// <summary>
-    /// Everything an XRechnung of the invoice still needs, with what follows from the rest of the invoice as proposals (<see cref="XRechnungGaps"/>). Nothing is saved: the check is asked again
-    /// with the proposals laid over the corrections.
-    /// </summary>
-    public async Task<XRechnungGaps> XRechnungGapsAsync(InvoiceContext ctx, CancellationToken ct = default)
-    {
-        var active = ctx.ActiveCorrections(CorrectionScope.Source).ToList();
-        return await XRechnungGaps.OfAsync(ctx.Corrected, [.. ctx.XRechnungProblems], async more =>
-        {
-            List<InvoiceCorrection> corrections = [.. active, .. more.Select(m => new InvoiceCorrection { Scope = CorrectionScope.Source, Key = m.Key, Value = m.Value })];
-            var corrected = InvoiceContext.Apply(ctx.Extracted, corrections).WithoutEmptyItems(out var places);
-            return MakeXRechnung(await ElectronicAsync(ctx.Doc, ctx.Format!, corrections, ct), corrected, places, DefaultSyntax(ctx.Format)).Problems;
-        });
-    }
-
     /// <summary>Which values of the document the fields of its data show; null while it has no data.</summary>
     public async Task<FieldSources?> SourcesAsync(InvoiceContext context, CancellationToken ct = default)
         => context.Schema is { } schema && context.Revision is { } revision && await db.MappingSetVersion.AsNoTracking().FirstOrDefaultAsync(v => v.Id == revision.MappingVersionId, ct) is { } mapping
@@ -166,13 +151,15 @@ public sealed partial class InvoiceService
             var (last, before) = (g[^1], g.Count > 1 ? g[^2] : null);
             return new InvoiceCorrection
             {
-                InvoiceId = doc.Id, Scope = last.Scope, TargetSchemaId = last.TargetSchemaId, Key = last.Key, Place = last.Place, PreviousValue = last.Value, Reason = reason, ActionId = again, UserName = user.Name,
-                Value = before is { Reverted: false } ? before.Value : null, Reverted = before is null or { Reverted: true },
+                InvoiceId = doc.Id, Scope = last.Scope, TargetSchemaId = last.TargetSchemaId, Key = last.Key, Place = last.Place, PreviousValue = last.Value, Reason = before is { Reverted: false, FilledFor: not null } ? before.Reason : reason, ActionId = again, UserName = user.Name,
+                Value = before is { Reverted: false } ? before.Value : null, Reverted = before is null or { Reverted: true }, FilledFor = before?.FilledFor, FilledFromId = before?.FilledFromId,
             };
         }));
         await db.SaveChangesAsync(ct);
         await EventAsync(doc, "Korrektur zurückgenommen", reason == "Zurückgenommen" ? $"{(mine.Count == 1 ? "1 Wert" : $"{mine.Count} Werte")} wie vorher." : $"{reason}.", ct);
-        await RefreshAsync(doc, await db.InvoiceExtraction.FirstAsync(e => e.Id == doc.CurrentExtractionId, ct), "Korrektur zurückgenommen", null, ct);
+        var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == doc.CurrentExtractionId, ct);
+        await LearnAsync(doc, extraction, [.. mine.Select(g => g[^1]).Where(c => c is { Scope: CorrectionScope.Source, FilledFor: null }).Select(c => c.Key)], ct);
+        await RefreshValuesAsync(doc, extraction, "Korrektur zurückgenommen", ct);
         return item is null ? null : DocumentEdit.NameOf(item);
     }
 

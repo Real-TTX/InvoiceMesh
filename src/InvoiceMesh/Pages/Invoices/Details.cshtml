@@ -106,6 +106,14 @@
                     <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="@(doc.XRechnungReady ? $"/Invoices/Files?id={Model.Id}" : Model.CanPrepareXRechnung ? $"/Invoices/XRechnung?id={Model.Id}" : $"/Invoices/Details?id={Model.Id}&wert=neu")">@Ui.Icon(doc.XRechnungReady ? "download" : "edit")<span>@(doc.XRechnungReady ? "Ausgaben" : "Ergänzen")</span></a></div>
                 </div>
             }
+            @if (review.FilledCount > 0 && Model.Open is null && !Model.IsAdding)
+            {
+                <div class="mat-alert mat-alert--info">
+                    @Ui.Icon("sparkles")
+                    <div class="mat-alert__body"><strong>@Ui.CountNoun(review.FilledCount, "Angaben") ergänzt,</strong> wie zuletzt bei diesem Lieferanten.</div>
+                    <form method="post" class="mat-alert__actions"><button type="submit" asp-page-handler="TakeBackCompletion" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary mat-btn--sm">@Ui.Icon("undo")<span>Zurücknehmen</span></button></form>
+                </div>
+            }
             @if (review.UnsureCount > 0 && Model.Open is null && !Model.IsAdding)
             {
                 <div class="mat-alert mat-alert--warning">

@@ -23,3 +23,9 @@
 
 /* A notice whose button stands beside the text, not below it. */
 .mat-alert > .mat-alert__actions { margin-top: 0; }
+/* On a phone the text needs the whole row: the button goes below it. */
+@media (max-width: 480px) {
+  .mat-alert:has(> .mat-alert__actions) { flex-wrap: wrap; }
+  .mat-alert:has(> .mat-alert__actions) > .mat-alert__body { flex-basis: calc(100% - 3rem); }
+  .mat-alert > .mat-alert__actions { margin-inline-start: auto; }
+}

@@ -117,6 +117,9 @@ public abstract class InvoicePage(InvoiceService invoices) : PageModelBase
     /// <summary>The way back from an action on the values of this document.</summary>
     protected void OfferUndo(string text, Guid action) => Offer(new UndoNotice(text, "Rückgängig", $"/Invoices/Details?id={Id}&handler=Undo&done={action}"));
 
+    /// <summary>Added to "Gespeichert." when a value will be there by itself next time.</summary>
+    protected static string RememberedText(string? supplier) => supplier is null ? "" : $" Gemerkt für die nächste Rechnung von {supplier}.";
+
     /// <summary>What a field says when somebody else changed its value after the form was opened. The form comes back with both values; saving it again is a decision.</summary>
     protected static string ConflictText(EditConflict conflict, string now)
         => $"{conflict.By ?? "Jemand"} hat inzwischen {(now.Length == 0 ? "den Wert entfernt" : $"„{now}“ eingetragen")}. „Speichern“ nimmt deinen Wert.";

@@ -24,10 +24,14 @@ public enum ValueState
     /// <summary>A person looked at it and it was right.</summary>
     Confirmed,
 
+    /// <summary>The invoice does not say it: InvoiceMesh filled it in from earlier ones.</summary>
+    FilledIn,
+
     Missing,
 }
 
 /// <summary>One value on the page of a document.</summary>
+/// <param name="Source">Where it was read; for a value that was filled in, where it comes from, as a part of a sentence.</param>
 /// <param name="Marks">Where it stands in the original (empty: not known).</param>
 /// <param name="Before">What was read before a person corrected it.</param>
 public sealed record ReviewValue(string Key, string Id, string Label, string? Value, string Text, ValueState State, string? Source, string? Before, long? CorrectionId, IReadOnlyList<TextLineBox> Marks);
@@ -81,6 +85,7 @@ public sealed class DocumentReview
         Sections = [.. Order.Select(o => new ReviewSection(o.Title, o.Icon, [.. SemanticCatalog.FieldsOf(null).Where(f => SectionOf(f) == o.Title && IsShown(f.Id)).Select(f => Value(f.Id))])).Where(s => s.Values.Count > 0)];
         Technical = [.. SemanticCatalog.FieldsOf(null).Where(f => SectionOf(f).Length == 0 && Doc.Has(f.Id)).Select(f => Value(f.Id))];
         Groups = [.. GroupTexts.Select(g => new ReviewItems(g.Id, g.Title, g.Icon, g.Add, g.IsCommon, ItemsOf(g.Id), UnsureOf(g.Id)))];
+        FilledCount = _corrections.Values.Count(c => c.FilledFor is not null);
         UnsureCount = Sections.Sum(s => s.Unsure.Count) + Groups.Sum(g => g.Unsure.Count);
         ReadCount = Doc.Uncertain().Count(v => v.Value.Confidence == Confidence.Medium);
         Tasks = BuildTasks();
@@ -123,6 +128,9 @@ public sealed class DocumentReview
     /// <summary>How many values were guessed from their place or shape and nobody has looked at yet.</summary>
     public int UnsureCount { get; }
 
+    /// <summary>How many values were filled in from earlier invoices of the supplier.</summary>
+    public int FilledCount { get; }
+
     /// <summary>How many values were read from text with their label: probably right, worth a comparison with the original.</summary>
     public int ReadCount { get; }
 
@@ -149,13 +157,13 @@ public sealed class DocumentReview
         var read = _ctx.Extracted.Lookup(key);
         var state = StateOf(key, current);
         var before = state == ValueState.Corrected || (correction is not null && current is null) ? ValueText.Of(id, read?.Value, Currency) : null;
-        return new ReviewValue(key, id, ValueText.ShortLabel(id), current?.Value, ValueText.Of(id, current?.Value, Currency), state, read?.Source, before, correction?.Id, _places.Of(key, read, current));
+        return new ReviewValue(key, id, ValueText.ShortLabel(id), current?.Value, ValueText.Of(id, current?.Value, Currency), state, state == ValueState.FilledIn ? correction!.Reason?.TrimEnd('.') : read?.Source, before, correction?.Id, _places.Of(key, read, current));
     }
 
     private ValueState StateOf(string key, SemanticValue? current)
         => current is null ? ValueState.Missing
             : _corrections.TryGetValue(key, out var correction)
-                ? string.Equals(correction.Value, _ctx.Extracted.Lookup(key)?.Value, StringComparison.Ordinal) ? ValueState.Confirmed : ValueState.Corrected
+                ? correction.FilledFor is not null ? ValueState.FilledIn : string.Equals(correction.Value, _ctx.Extracted.Lookup(key)?.Value, StringComparison.Ordinal) ? ValueState.Confirmed : ValueState.Corrected
             : current.Confidence switch { Confidence.High => ValueState.Sure, Confidence.Medium => ValueState.Read, _ => _ctx.Doc.ReviewedDate is null ? ValueState.Unsure : ValueState.Read };
 
     private string? Currency => Doc.Get("BT-5");

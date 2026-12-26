@@ -152,7 +152,7 @@ public sealed class InvoiceContext
         method = Extraction.Method,
         extracted = Extracted,
         corrected = Corrected,
-        corrections = Corrections.Select(c => new { c.Scope, c.Key, c.Place, c.Value, c.PreviousValue, c.Reason, c.Reverted, c.UserName, c.CreateDate }),
+        corrections = Corrections.Select(c => new { c.Scope, c.Key, c.Place, c.Value, c.PreviousValue, c.Reason, c.Reverted, filledIn = c.FilledFor is not null, c.UserName, c.CreateDate }),
         messages = Messages,
         rawFields = Raw,
     }, indented: true);
@@ -182,7 +182,7 @@ public sealed class InvoiceContext
         var doc = extracted.Clone();
         foreach (var c in sourceCorrections)
         {
-            doc.Put(c.Key, c.Value, Confidence.High, $"Korrektur von {c.UserName ?? "unbekannt"}" + (string.IsNullOrWhiteSpace(c.Reason) ? "" : $": {c.Reason}"));
+            doc.Put(c.Key, c.Value, Confidence.High, (c.FilledFor is null ? $"Korrektur von {c.UserName ?? "unbekannt"}" : "Ergänzt") + (string.IsNullOrWhiteSpace(c.Reason) ? "" : $": {c.Reason}"));
         }
 
         return doc;

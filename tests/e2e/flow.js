@@ -99,6 +99,17 @@ function fail(message) {
   const at = await bar.boundingBox();
   if (!at || at.y < 0 || at.y + at.height > page.viewportSize().height + 1) fail('the bar for what is ticked is out of sight: ' + JSON.stringify(at));
 
+  // what is entered for an XRechnung is remembered with the supplier, who has a page to change it
+  await open(`/Invoices/XRechnung?id=${paper}`);
+  if (await page.$('[name="v:BT-41"]')) { // not any more when the flow was here before
+    await page.fill('[name="v:BT-41"]', 'Anna Probe');
+    await submit('.im-values__foot button[type=submit]');
+  }
+  await open('/Suppliers');
+  if ((await page.$$('#supplier-table a')).length !== 1) fail('the supplier of an XRechnung is not remembered');
+  await submit('#supplier-table a');
+  if (await page.inputValue('[name="v:BT-41"]') !== 'Anna Probe') fail('the page of the supplier lacks what was entered');
+
   // a line has a page of its own
   await open(`/Invoices/Item?id=${paper}&group=BG-25&n=1`);
   if (!(await page.content()).includes('Kopierpapier')) fail('the page of the first line lacks its name');
@@ -172,7 +183,7 @@ function fail(message) {
 
   // every page that can be reached by a link, one of each kind; the documents one by one
   const seen = new Map();
-  const queue = ['/', '/Invoices', '/Invoices/Upload', '/Schemas', '/Mappings', '/Exports', '/Formats', '/About', '/Account/Profile', '/Admin/System'];
+  const queue = ['/', '/Invoices', '/Invoices/Upload', '/Schemas', '/Mappings', '/Exports', '/Formats', '/Suppliers', '/About', '/Account/Profile', '/Admin/System'];
   for (const sample of samples) {
     const id = await idOf(sample);
     for (const tab of ['Details', 'Validation', 'Data', 'Files', 'History', 'Original', 'Share']) queue.push(`/Invoices/${tab}?id=${id}`);

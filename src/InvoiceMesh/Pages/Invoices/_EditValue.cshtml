@@ -17,6 +17,10 @@
         {
             <p class="mat-hint">Ausgelesen wurde: @(v.Before.Length == 0 ? "nichts" : v.Before)</p>
         }
+        @if (v.State == ValueState.FilledIn)
+        {
+            <p class="mat-hint">Ergänzt, @v.Source.</p>
+        }
         <mat-field name="reason" label="Grund" optional maxlength="200" />
         <div class="mat-btn-row mat-btn-row--plain">
             <button type="submit" asp-page-handler="Value" asp-route-id="@Model.Id" class="mat-btn mat-btn--primary">@Ui.Icon("save")<span>Speichern</span></button>

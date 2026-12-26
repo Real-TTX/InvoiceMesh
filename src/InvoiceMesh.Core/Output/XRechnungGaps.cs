@@ -14,15 +14,20 @@ namespace InvoiceMesh.Core.Output;
 /// <param name="IsConditional">True when it is only needed with a certain answer in another field (the account belongs to a transfer).</param>
 public sealed record XRechnungGap(string Id, IReadOnlyList<string> Keys, string? Current, string? Proposal, string? Reason, Finding? Rule, bool IsConditional = false);
 
+/// <summary>A value a person entered for an earlier invoice, and that this one may need as well.</summary>
+/// <param name="Reason">Where it comes from, as a part of a sentence.</param>
+public sealed record KnownValue(string Value, string Reason);
+
 /// <summary>
 /// Everything an XRechnung of an invoice still needs, at once. The official check names one thing after the other (first the category of a line, and only when it is there its rate), so it is asked
 /// again with what follows from the invoice laid over it. A proposal is never more than that: arithmetic with the amounts of the invoice, its only VAT rate, the country in front of a VAT number.
 /// </summary>
 /// <param name="Values">The values, in the order of the document.</param>
 /// <param name="Others">What cannot be answered with a value: the invoice has no line, or the tax rows do not fit the lines.</param>
-public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnlyList<Finding> Others)
+/// <param name="IsAnswered">True when nothing is missing any more once every proposal is taken as it is.</param>
+public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnlyList<Finding> Others, bool IsAnswered = false)
 {
-    private const int Rounds = 4;
+    private const int Rounds = 6;
 
     /// <summary>Terms that are as a rule the same in every line.</summary>
     private static readonly HashSet<string> SameForLines = ["BT-130", "BT-151", "BT-152"];
@@ -43,7 +48,9 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
     /// <param name="document">The invoice with its corrections.</param>
     /// <param name="problems">What keeps its XRechnung from being valid; the places are those of the document.</param>
     /// <param name="check">The same check with more values laid over the document.</param>
-    public static async Task<XRechnungGaps> OfAsync(SemanticDocument document, IReadOnlyList<Finding> problems, Func<IReadOnlyDictionary<string, string?>, Task<IReadOnlyList<Finding>>> check)
+    /// <param name="known">What is known from earlier invoices, by key. It comes before what follows from the invoice, except in a line or a tax row: there the invoice itself decides.</param>
+    public static async Task<XRechnungGaps> OfAsync(
+        SemanticDocument document, IReadOnlyList<Finding> problems, Func<IReadOnlyDictionary<string, string?>, Task<IReadOnlyList<Finding>>> check, Func<string, KnownValue?>? known = null)
     {
         var needed = new Dictionary<string, (Finding? Rule, bool IsConditional)>(StringComparer.OrdinalIgnoreCase);
         var proposals = new Dictionary<string, (string Value, string Reason)>(StringComparer.OrdinalIgnoreCase);
@@ -58,6 +65,8 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
 
             found = Relevant(await check(Extra()));
         }
+
+        var isAnswered = found.Count == 0 && proposals.Count > 0;
 
         // What follows from an answer nobody has given yet.
         var asked = needed.Keys.Where(k => !proposals.ContainsKey(k) && document.Lookup(k) is null && Answers.ContainsKey(TermOf(k))).ToList();
@@ -78,7 +87,7 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
         // A value that is there and wrong is said last: with what was missing it may be right.
         Add(found, isConditional: false);
         var others = found.Where(f => f.Location is null || !needed.ContainsKey(f.Location)).Where(f => !IsAnswered(f)).DistinctBy(f => (f.RuleId, f.Location)).ToList();
-        return new XRechnungGaps(Fields(), others);
+        return new XRechnungGaps(Fields(), others, isAnswered);
 
         // Without a tax row the only tax amount looks like the one in a second currency, which nobody has to give for an invoice that has none.
         IReadOnlyList<Finding> Relevant(IReadOnlyList<Finding> all) => document.Get("BT-6") is null ? [.. all.Where(f => f.Location != "BT-111" || document.Get("BT-111") is not null)] : all;
@@ -122,7 +131,7 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
             var before = proposals.Count;
             foreach (var key in needed.Keys.Where(k => !proposals.ContainsKey(k) && document.Lookup(k) is null).ToList())
             {
-                if (facts.Of(key) is { } proposal)
+                if (ProposalOf(key) is { } proposal)
                 {
                     proposals[key] = proposal;
                     facts = new Facts(Over(document, proposals.Select(p => (p.Key, p.Value.Value)))); // the next one may follow from this one: the total from the net amount
@@ -130,6 +139,12 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
             }
 
             return proposals.Count > before;
+
+            (string Value, string Reason)? ProposalOf(string key)
+            {
+                (string, string)? remembered = known?.Invoke(key) is { } k ? (k.Value, k.Reason) : null;
+                return key.Contains('/', StringComparison.Ordinal) ? facts.Of(key) ?? remembered : remembered ?? facts.Of(key);
+            }
         }
 
         // One row for every rate the lines have; one empty row when they do not say it.
@@ -163,6 +178,9 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
             return result;
         }
     }
+
+    /// <summary>What a value is according to the rest of the invoice; null when that does not say it.</summary>
+    public static string? FollowsFrom(SemanticDocument document, string key) => new Facts(document).Of(key)?.Value;
 
     /// <summary>The number of the row, so that the fields of a line stay together; a term of the document comes first.</summary>
     private static int PlaceOf(string key) => SemanticDocument.TryParseItemKey(key, out _, out var index, out _) ? index + 1 : 0;

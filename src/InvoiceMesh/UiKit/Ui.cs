@@ -117,7 +117,7 @@ public static partial class Ui
     private static readonly Dictionary<string, string> Singulars = new(StringComparer.Ordinal)
     {
         ["Einträge"] = "Eintrag", ["Pläne"] = "Plan", ["Ziele"] = "Ziel", ["Links"] = "Link", ["Freigaben"] = "Freigabe", ["Rechnungen"] = "Rechnung",
-        ["Belege"] = "Beleg", ["Regeln"] = "Regel", ["Felder"] = "Feld", ["Versionen"] = "Version", ["Positionen"] = "Position", ["Entwürfe"] = "Entwurf", ["Mappings"] = "Mapping", ["Schemas"] = "Schema", ["Exporte"] = "Export", ["Korrekturen"] = "Korrektur", ["Werte"] = "Wert", ["Angaben"] = "Angabe", ["Dateien"] = "Datei", ["Zeilen"] = "Zeile", ["Profile"] = "Profil", ["Eingänge"] = "Eingang", ["Befunde"] = "Befund", ["Hinweise"] = "Hinweis",
+        ["Belege"] = "Beleg", ["Regeln"] = "Regel", ["Felder"] = "Feld", ["Versionen"] = "Version", ["Positionen"] = "Position", ["Entwürfe"] = "Entwurf", ["Mappings"] = "Mapping", ["Schemas"] = "Schema", ["Exporte"] = "Export", ["Korrekturen"] = "Korrektur", ["Werte"] = "Wert", ["Angaben"] = "Angabe", ["Dateien"] = "Datei", ["Zeilen"] = "Zeile", ["Profile"] = "Profil", ["Eingänge"] = "Eingang", ["Befunde"] = "Befund", ["Hinweise"] = "Hinweis", ["Lieferanten"] = "Lieferant",
     };
 
     /// <summary>The name of the things in a list for a count: "1 Rechnung", "3 Rechnungen". Names that are not known keep their plural.</summary>

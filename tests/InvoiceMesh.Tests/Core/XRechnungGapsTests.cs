@@ -138,6 +138,30 @@ public class XRechnungGapsTests
     }
 
     [Fact]
+    public async Task What_is_known_from_earlier_invoices_is_proposed_before_what_follows_from_this_one()
+    {
+        var doc = Invoice();
+        var known = new Dictionary<string, KnownValue> { ["BT-34"] = new("0088-1", "wie zuletzt"), ["BT-34-scheme"] = new("0088", "wie zuletzt"), ["BT-151"] = new("E", "wie zuletzt"), ["BT-99"] = new("5", "wie zuletzt") };
+        Task<XRechnungGaps> KnowingAsync() => XRechnungGaps.OfAsync(doc, Problems(doc), more => Task.FromResult(Problems(With(doc, more))), key => known.GetValueOrDefault(key[(key.LastIndexOf('/') + 1)..]));
+
+        var gaps = await KnowingAsync();
+        Assert.Equal(("0088-1", "wie zuletzt"), gaps.Values.Where(g => g.Id == "BT-34").Select(g => (g.Proposal, g.Reason)).Single());
+        Assert.Equal("0088", gaps.Values.Single(g => g.Id == "BT-34-scheme").Proposal); // it is only asked for once the address is there
+        Assert.All(gaps.Values.Where(g => g.Id == "BT-151"), g => Assert.Equal("S", g.Proposal)); // the rate of the line says more than another invoice
+        Assert.DoesNotContain(gaps.Values, g => g.Id == "BT-99");
+        Assert.False(gaps.IsAnswered);
+
+        foreach (var (id, value) in new[] { ("BT-10", "K-1"), ("BT-49", "b@example.com"), ("BT-49-scheme", "EM"), ("BT-55", "DE"), ("BT-40", "DE"), ("BT-130", "C62") })
+        {
+            known[id] = new(value, "wie zuletzt");
+        }
+
+        gaps = await KnowingAsync();
+        Assert.True(gaps.IsAnswered);
+        Assert.Empty(Problems(Answered(doc, gaps)));
+    }
+
+    [Fact]
     public async Task A_price_without_an_end_is_not_proposed()
     {
         var gaps = await GapsOf(Invoice(("BG-25[1]/BT-129", "3"), ("BG-25[1]/BT-146", null)));

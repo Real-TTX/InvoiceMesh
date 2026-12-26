@@ -118,6 +118,23 @@ const out = path.resolve(process.argv[3] || path.join(__dirname, '..', 'docs', '
     await open(url, phone);
     await shot(name, phone);
   }
+
+  // what the scan leaves out for an XRechnung, entered once, and what is remembered of its supplier
+  const choose = async (term, name) => {
+    await page.click(`[id="v:${term}-trigger"]`);
+    await page.click(`.mat-picker__panel:visible [role=option]:has-text("${name}")`);
+  };
+  await open(`/Invoices/XRechnung?id=${scan}`);
+  await page.fill('[name="v:BT-10"]', 'Einkauf');
+  await page.fill('[name="v:BT-49"]', 'rechnungen@example.com');
+  await choose('BT-49-scheme', 'E-Mail');
+  await choose('BT-55', 'Deutschland');
+  await page.evaluate(() => { document.activeElement.blur(); document.querySelectorAll('.mat-main, .im-values__scroll').forEach(e => { e.scrollTop = 0; }); });
+  await shot('xrechnung');
+  await submit('.im-values__foot button[type=submit]');
+  await open('/Suppliers');
+  await submit('#supplier-table a');
+  await shot('supplier');
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });
 

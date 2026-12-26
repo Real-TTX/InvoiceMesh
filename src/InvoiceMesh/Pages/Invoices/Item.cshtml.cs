@@ -219,6 +219,7 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
             return await RefuseAsync();
         }
 
+        string? remembered;
         try
         {
             var looked = IsNew ? [] : Ctx.Corrected.Items(Group)[Number!.Value - 1].All($"{Group}[{Number}]").Select(v => v.Key).ToList();
@@ -236,6 +237,7 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
                 return await RefuseAsync();
             }
 
+            remembered = result.Remembered;
             counts.Invalidate();
         }
         catch (Exception ex) when (ex is InvoiceException or DefinitionException)
@@ -244,7 +246,7 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
             return Back();
         }
 
-        Flash("Gespeichert.");
+        Flash("Gespeichert." + RememberedText(remembered));
 
         // After an item was entered the next one is the next new one, after an existing one the one that follows it.
         return goOn ? RedirectToPage(new { id = Id, group = Group, n = IsNew ? null : Next }) : Back();

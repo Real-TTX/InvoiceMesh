@@ -292,7 +292,7 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
         /// <summary>The smaller, the rather this one goes into the folder: what lies there already, what can go there now, then the better data.</summary>
         public int Rank => (row.FiledDate is not null ? 0 : 8) + (DocumentViews.IsDone(doc) && doc.XRechnungReady ? 0 : 4) + (IsData ? 0 : 2) + (doc.Method == nameof(ExtractionMethod.Xml) ? 0 : 1);
 
-        public bool IsCorrected => _active.Count > 0;
+        public bool IsCorrected => _active.Exists(c => c.FilledFor is null);
 
         /// <summary>Whether a person entered the invoice number, be it another one or the one that was read.</summary>
         public bool HasEnteredNumber => _active.Any(c => c.Key == NumberKey);

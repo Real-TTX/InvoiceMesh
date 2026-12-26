@@ -1,9 +1,12 @@
 using InvoiceMesh.Core;
 using InvoiceMesh.Core.Extraction;
 using InvoiceMesh.Core.Formats;
+using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Core.Validation;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
+using InvoiceMesh.Services.Documents;
+using InvoiceMesh.Services.Suppliers;
 using InvoiceMesh.Storage;
 using Microsoft.EntityFrameworkCore;
 
@@ -103,6 +106,13 @@ public sealed partial class InvoiceService
         if (doc.Method is nameof(ExtractionMethod.PdfText) or nameof(ExtractionMethod.Ocr))
         {
             notes.Add($"InvoiceMesh hat die Werte aus dem {(doc.FileKind == nameof(FileKind.Image) ? "Bild" : "PDF")} gelesen. Vergleiche sie mit dem Original.");
+        }
+
+        var corrections = await db.InvoiceCorrection.AsNoTracking().Where(c => c.InvoiceId == doc.Id && c.Scope == CorrectionScope.Source).ToListAsync(ct);
+        var filled = new InvoiceContext { Doc = doc, Corrections = corrections }.ActiveCorrections(CorrectionScope.Source).Where(c => c.FilledFor is not null).Select(c => SemanticCatalog.LabelOfKey(SupplierTerms.TermOf(c.Key))).Distinct().ToList();
+        if (filled.Count > 0)
+        {
+            notes.Add($"InvoiceMesh hat ergänzt, was auf der Rechnung fehlt: {string.Join(", ", filled)}.");
         }
 
         if (await db.InvoiceValidation.AsNoTracking().Where(v => v.Id == doc.CurrentValidationId).Select(v => v.ReportJson).FirstOrDefaultAsync(ct) is { } report)

@@ -146,8 +146,9 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
                 return query.Where(i => choice.Ids.Contains(i.Id));
             case ExportScope.New when profile.LastExportDate is { } last:
                 var owed = profile.LeftOutIds ?? [];
-                // A double that was left out so far is new on the day a person confirms it.
-                query = query.Where(i => i.ProcessedDate > last || (i.DuplicateOfId != null && i.ReviewedDate > last) || db.InvoiceCorrection.Any(c => c.InvoiceId == i.Id && c.CreateDate > last) || owed.Contains(i.Id));
+                // A double that was left out so far is new on the day a person confirms it. What was only filled in for the XRechnung makes no old invoice new: it was exported long ago.
+                query = query.Where(i => i.ProcessedDate > last || (i.DuplicateOfId != null && i.ReviewedDate > last) || owed.Contains(i.Id)
+                    || db.InvoiceCorrection.Any(c => c.InvoiceId == i.Id && c.CreateDate > last && !(c.FilledFor != null && c.UserName == InvoiceService.ByItself)));
                 break;
             case ExportScope.Done:
                 query = query.Where(DocumentViews.Done);

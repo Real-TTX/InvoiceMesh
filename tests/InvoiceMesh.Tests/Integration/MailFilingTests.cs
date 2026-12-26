@@ -84,8 +84,14 @@ public sealed class MailFilingTests(AppFixture app) : IClassFixture<AppFixture>
         await app.WithScopeAsync(sp => sp.GetRequiredService<MailFilingService>().RunDueAsync());
     }
 
-    /// <summary>The mailboxes of the tests before are none of the installation any more: what they are left with does not show here.</summary>
-    private Task ForgetOthersAsync() => app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().IntakeSource.ExecuteDeleteAsync());
+    /// <summary>
+    /// The mailboxes of the tests before are none of the installation any more: what they are left with does not show here. Neither does what they entered for the supplier of the sample.
+    /// </summary>
+    private Task ForgetOthersAsync() => app.WithScopeAsync(async sp =>
+    {
+        await sp.GetRequiredService<ImDbContext>().IntakeSource.ExecuteDeleteAsync();
+        await sp.GetRequiredService<ImDbContext>().Supplier.ExecuteDeleteAsync();
+    });
 
     // ------------------------------------------------------------------------------------------------ the mailbox
 
@@ -695,6 +701,27 @@ public sealed class MailFilingTests(AppFixture app) : IClassFixture<AppFixture>
         Assert.Contains("die E-Mail im Postfach bleibt", details, StringComparison.Ordinal);
         Assert.DoesNotContain("Es fehlen noch Angaben", details, StringComparison.Ordinal);
         Assert.Contains("Ins Postfach gelegt", await AppFixture.TextAsync(admin, $"/Invoices/History?id={doc.Id}"), StringComparison.Ordinal);
+    }
+
+    [ImapFact]
+    public async Task What_was_entered_once_is_there_on_the_next_mail_of_the_supplier()
+    {
+        static byte[] Of(string number) => Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Incomplete(number)).Replace("Torréfaction Lumière SARL", "Rösterei Ablage SARL", StringComparison.Ordinal).Replace("FR32123456789", "FR40303265045", StringComparison.Ordinal));
+        var box = await BoxAsync();
+        await PostAsync(box, "Rechnung", ("rechnung.xml", Of("FX-ABL-20")));
+        var first = Assert.Single(await FetchAsync(box));
+        await CorrectAsync(first.Id, [.. Missing]);
+        await FileAsync(box);
+
+        await PostAsync(box, "Noch eine Rechnung", ("rechnung.xml", Of("FX-ABL-21")));
+        Assert.True(Assert.Single(await FetchAsync(box)).XRechnungReady);
+        await FileAsync(box);
+        var mails = await MailsAsync(box);
+        Assert.Equal(2, mails.Count);
+        Assert.StartsWith("Rechnung FX-ABL-21", mails[1].Message.Subject, StringComparison.Ordinal);
+        var xml = Encoding.UTF8.GetString(BytesOf(mails[1].Message, 0));
+        Assert.Contains("eingang@kunde.example", xml, StringComparison.Ordinal);
+        Assert.Contains("SERVICE-ACHATS", xml, StringComparison.Ordinal); // what this invoice says itself counts, whatever a person made of it on another one
     }
 
     /// <summary>What an XRechnung needs and the sample of Factur-X does not say.</summary>

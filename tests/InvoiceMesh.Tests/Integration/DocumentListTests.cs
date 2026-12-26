@@ -146,7 +146,7 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
         });
 
         var page = await AppFixture.TextAsync(client, $"/Invoices/History?id={doc.Id}");
-        Assert.Contains("Von Hand geändert", page);
+        Assert.Contains("Geändert", page);
         Assert.Contains("31.12.2026", page);
         Assert.Contains("Zahlungsziel verlängert", page);
 

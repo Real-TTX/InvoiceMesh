@@ -26,7 +26,14 @@
         @if (r.Correction is { } c)
         {
             <span class="im-break">@(c.Value ?? "(geleert)")</span>
-            <span class="im-corrected">@Ui.Icon("edit")korrigiert von @c.UserName</span>
+            if (c.FilledFor is not null)
+            {
+                <span class="im-corrected">@Ui.Icon("sparkles")ergänzt</span>
+            }
+            else
+            {
+                <span class="im-corrected">@Ui.Icon("edit")korrigiert von @c.UserName</span>
+            }
         }
         else if (r.Current is { } cur)
         {
@@ -37,5 +44,5 @@
             <span class="mat-muted">–</span>
         }
     </td>
-    <td data-label="Quelle" class="mat-hide-sm"><span class="im-source">@(r.Correction is not null ? r.Extracted?.Source : r.Current?.Source)</span></td>
+    <td data-label="Quelle" class="mat-hide-sm"><span class="im-source">@(r.Correction is { } by ? by.FilledFor is null ? r.Extracted?.Source : by.Reason : r.Current?.Source)</span></td>
 </tr>

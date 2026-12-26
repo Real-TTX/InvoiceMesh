@@ -156,7 +156,7 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
             counts.Invalidate();
             if (result.Count > 0)
             {
-                Flash("Gespeichert.");
+                Flash("Gespeichert." + RememberedText(result.Remembered));
             }
         }
         catch (Exception ex) when (ex is InvoiceException or DefinitionException)
@@ -185,6 +185,13 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
     {
         await Invoices.RevertCorrectionAsync(doc, correctionId);
         return null;
+    });
+
+    /// <summary>What was filled in from earlier invoices goes again.</summary>
+    public Task<IActionResult> OnPostTakeBackCompletionAsync() => RunAsync(async doc =>
+    {
+        await Invoices.TakeBackCompletionAsync(doc);
+        return "Die ergänzten Angaben sind wieder leer.";
     });
 
     /// <summary>Takes back what was done in one go: a deleted line is there again with all its values.</summary>

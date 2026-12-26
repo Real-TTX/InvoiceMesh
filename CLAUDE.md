@@ -56,6 +56,8 @@ three widths, and publishes only then.
 - `Services/Automation/`: `IntakeService` (every way in ends in `AddAsync`; folder, NAS, mailbox; `IntakeItem` per file or mail, three tries), `Mailbox` (connection and folders), `MailFilingService` (finished XRechnungen back into the mailbox: `MailFiling` per document,
   `MailFilings` = the one definition of what waits, `FilingMail` = the mail), `MailProviders`, `ExportPlanService` (folder, NAS, webhook;
   `ExportDelivery` per document, `ExportPlanRun`), `ApiKeyService`, `AutomationScheduler` (every 30 s), `UploadLimits`, `Failure` (an exception in words).
+- `Services/Suppliers/`: what a supplier leaves out on its invoices. `SupplierTerms` (what may be remembered, what may be filled in without a person), `InvoiceParties` (which supplier and buyer an invoice has), `SupplierService`
+  (**the only one that writes it**), `SupplierMemory` (what of it applies to one invoice), `Completions` (worker: the documents that were waiting). `InvoiceService.Completion` fills in.
 - `Services/Auth/`, `Services/Backup/`, `Storage/` (local folder or SMB), `Platform/InvoiceMeshPlatform.cs` (what InvoiceMesh tells the Mat platform), `Api/InvoiceApi.cs` (`/api/v1`; a new address belongs
   into `ApiDescription`, a new failure into `ApiError`).
 - `Pages/`: a document has the tabs Beleg, Prüfung, Daten, Ausgaben, Verlauf (`InvoicePage`); "Meine Felder" is `Pages/Schemas` (`SchemaPage`), sources of a single format `Pages/Mappings`;
@@ -83,6 +85,10 @@ three widths, and publishes only then.
   field list (`group.field`, `group[2].field`) only that list's data. Every change of a document runs inside `DocumentTurns`. One action has one `ActionId`: one row in the history, undone as a whole. A field with exactly
   one unchanged source stores the correction of the document (`FieldSources`); only computed ones have their own. Forms carry the state they were opened with; a conflict is shown, never
   overwritten.
+- **Filled-in values** (`InvoiceCorrection.FilledFor`) are the only ones a document gets without a person, and never look like something that was read. They come from what a person entered at another invoice of the same supplier
+  (`SupplierMemory.Reason`, `FilledFromId`) or follow from the invoice itself (`XRechnungGaps.FollowsFrom`), all of them or none, and are worked out again with every change of the document. Whatever decides about money (accounts, amounts,
+  dates, terms, tax) stays a proposal. When supplier or buyer is not certain, an account is new or a person said something else last time, nothing is filled in: the wrong contact on an invoice is worse than a missing one. What a person took
+  back stays away. A value that is put right where it was entered is put right in the documents that took it over (`SupplierMemory.Follow`); a finished document otherwise keeps what it says.
 - **Doubles** (`DuplicateOfId`) are open until a person confirms them (`DocumentViews.OpenDouble`) and stay out of exports until then.
 - **Generated files** depend on the reading and the corrections, never on the field list: `GeneratedFiles.Current` is the one rule for pages, API, links and filters.
 - **Versions**: only a draft changes; activating retires the old version. A revision stores field list version + sources version + extraction. Documents follow an activation by themselves

@@ -40,7 +40,13 @@ public sealed record DocumentEdit(CorrectionScope Scope, IReadOnlyDictionary<str
     /// <summary>True when <see cref="Item"/> does not exist yet. It gets the next free number when it is saved: two people may add a line at the same time.</summary>
     public bool IsNewItem { get; init; }
 
-    /// <summary>The keys of the values the person had in front of him: those that were read with doubt are certain from now on.</summary>
+    /// <summary>
+    /// For the form that asks for everything an XRechnung needs: the accounts it named as new for the supplier. Nothing is saved while there is another new one (<see cref="EditResult.NewAccounts"/>);
+    /// those that were named are known afterwards.
+    /// </summary>
+    public IReadOnlyCollection<string>? SeenAccounts { get; init; }
+
+    /// <summary>The keys of the values the person looked at: those that were read with doubt are certain from now on.</summary>
     public IReadOnlyCollection<string> Looked { get; init; } = [];
 
     /// <summary>"Position 2" for "BG-25[2]": the name the labels of its values start with.</summary>
@@ -55,4 +61,11 @@ public sealed record EditConflict(string Key, string? Now, string? By);
 /// <param name="Action">What can be taken back in one go (<see cref="InvoiceCorrection.ActionId"/>).</param>
 /// <param name="Conflicts">Not empty: nothing was saved.</param>
 /// <param name="Item">The line the changes went to; a new one may have another number than the form thought.</param>
-public sealed record EditResult(int Count, Guid? Action, IReadOnlyList<EditConflict> Conflicts, string? Item);
+public sealed record EditResult(int Count, Guid? Action, IReadOnlyList<EditConflict> Conflicts, string? Item)
+{
+    /// <summary>Not empty: nothing was saved, because nobody has told the person yet that these accounts are new for the supplier.</summary>
+    public IReadOnlyList<string> NewAccounts { get; init; } = [];
+
+    /// <summary>The supplier whose next invoice will not need all of this again; null when there was nothing to remember.</summary>
+    public string? Remembered { get; init; }
+}

@@ -852,6 +852,12 @@ namespace InvoiceMesh.Data.Migrations
                     b.Property<bool>("Ended")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("FilledFor")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("FilledFromId")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("InvoiceId")
                         .HasColumnType("bigint");
 
@@ -891,6 +897,8 @@ namespace InvoiceMesh.Data.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FilledFromId");
 
                     b.HasIndex("InvoiceId", "Scope", "Key");
 
@@ -1677,6 +1685,123 @@ namespace InvoiceMesh.Data.Migrations
                     b.ToTable("StoredFile");
                 });
 
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.Supplier", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Accounts")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CreateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("FillsIn")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPending")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NameKey")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PostCode")
+                        .HasColumnType("text");
+
+                    b.Property<string>("TaxNumber")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("UpdateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("VatId")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NameKey");
+
+                    b.HasIndex("TaxNumber");
+
+                    b.HasIndex("VatId");
+
+                    b.ToTable("Supplier");
+                });
+
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.SupplierValue", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("BuyerKey")
+                        .HasColumnType("text");
+
+                    b.Property<string>("BuyerName")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CreateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("InvoiceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsCertain")
+                        .HasColumnType("boolean");
+
+                    b.Property<long?>("PreviousInvoiceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PreviousValue")
+                        .HasColumnType("text");
+
+                    b.Property<long>("SupplierId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Term")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("UpdateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Value")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("SupplierId", "Term", "BuyerKey")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("SupplierId", "Term", "BuyerKey"), false);
+
+                    b.ToTable("SupplierValue");
+                });
+
             modelBuilder.Entity("InvoiceMesh.Data.Entities.TargetSchema", b =>
                 {
                     b.Property<long>("Id")
@@ -2234,6 +2359,24 @@ namespace InvoiceMesh.Data.Migrations
                     b.Navigation("Invoice");
                 });
 
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.SupplierValue", b =>
+                {
+                    b.HasOne("InvoiceMesh.Data.Entities.InvoiceDocument", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("InvoiceMesh.Data.Entities.Supplier", "Supplier")
+                        .WithMany("Values")
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Invoice");
+
+                    b.Navigation("Supplier");
+                });
+
             modelBuilder.Entity("InvoiceMesh.Data.Entities.TargetSchemaVersion", b =>
                 {
                     b.HasOne("InvoiceMesh.Data.Entities.TargetSchema", "TargetSchema")
@@ -2281,6 +2424,11 @@ namespace InvoiceMesh.Data.Migrations
             modelBuilder.Entity("InvoiceMesh.Data.Entities.MappingSet", b =>
                 {
                     b.Navigation("Versions");
+                });
+
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.Supplier", b =>
+                {
+                    b.Navigation("Values");
                 });
 
             modelBuilder.Entity("InvoiceMesh.Data.Entities.TargetSchema", b =>

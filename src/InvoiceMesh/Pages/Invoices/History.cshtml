@@ -4,7 +4,7 @@
     @if (Model.Changes.Count > 0)
     {
         <section class="mat-card" aria-labelledby="changes-title">
-            <div class="mat-card__head">@Ui.Icon("edit")<h2 class="mat-card__title" id="changes-title">Von Hand geändert</h2></div>
+            <div class="mat-card__head">@Ui.Icon("edit")<h2 class="mat-card__title" id="changes-title">Geändert</h2></div>
             <ul class="mat-itemlist">
                 @foreach (var c in Model.Changes)
                 {
@@ -21,6 +21,12 @@
                                 @if (c.Past is not null)
                                 {
                                     @Ui.Pill(c.Past, "plain")
+                                }
+                                else if (c.IsFilledIn)
+                                {
+                                    <form method="post" asp-page-handler="TakeBackCompletion" asp-route-id="@Model.Id">
+                                        <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon" aria-label="@c.Title: zurücknehmen" data-tip="Zurücknehmen">@Ui.Icon("undo")</button>
+                                    </form>
                                 }
                                 else if (c.Action is { } action)
                                 {
