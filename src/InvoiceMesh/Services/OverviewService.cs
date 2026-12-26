@@ -9,16 +9,16 @@ namespace InvoiceMesh.Services;
 /// <summary>What a person looks for in the documents. The conditions are defined once, here: the menu badge, the start page, the list and the platform API count the same.</summary>
 public static class DocumentViews
 {
-    /// <summary>Processed, and a person should look: values were read with doubt or the validation found errors, and nobody confirmed the data yet.</summary>
+    /// <summary>Processed, and a person should look: values were read with doubt, the validation found errors, or the same file is there already; and nobody confirmed the data yet.</summary>
     public static readonly Expression<Func<InvoiceDocument, bool>> Review = i =>
-        i.ProcessingStatus == ProcessingStatus.Processed && i.ReviewedDate == null && (i.NeedsReview || i.ValidationStatus == ValidationStatus.Invalid);
+        i.ProcessingStatus == ProcessingStatus.Processed && i.ReviewedDate == null && (i.NeedsReview || i.ValidationStatus == ValidationStatus.Invalid || i.DuplicateOfId != null);
 
     /// <summary>The file could not be read.</summary>
     public static readonly Expression<Func<InvoiceDocument, bool>> Failed = i => i.ProcessingStatus == ProcessingStatus.Failed;
 
     /// <summary>Everything a person has to do something about: <see cref="Review"/> and <see cref="Failed"/>. The number at the menu, on the start page and over the list.</summary>
     public static readonly Expression<Func<InvoiceDocument, bool>> ToDo = i => i.ProcessingStatus == ProcessingStatus.Failed
-        || (i.ProcessingStatus == ProcessingStatus.Processed && i.ReviewedDate == null && (i.NeedsReview || i.ValidationStatus == ValidationStatus.Invalid));
+        || (i.ProcessingStatus == ProcessingStatus.Processed && i.ReviewedDate == null && (i.NeedsReview || i.ValidationStatus == ValidationStatus.Invalid || i.DuplicateOfId != null));
 
     /// <summary>Queued or being processed right now.</summary>
     public static readonly Expression<Func<InvoiceDocument, bool>> Waiting = i =>
@@ -26,7 +26,19 @@ public static class DocumentViews
 
     /// <summary>Processed, and nobody has to look at it (any more).</summary>
     public static readonly Expression<Func<InvoiceDocument, bool>> Done = i =>
-        i.ProcessingStatus == ProcessingStatus.Processed && (i.ReviewedDate != null || (!i.NeedsReview && i.ValidationStatus != ValidationStatus.Invalid));
+        i.ProcessingStatus == ProcessingStatus.Processed && (i.ReviewedDate != null || (!i.NeedsReview && i.ValidationStatus != ValidationStatus.Invalid && i.DuplicateOfId == null));
+
+    /// <summary>The same file came in before, and nobody has said yet whether this one is wanted: it goes into no export that nobody ticked it for.</summary>
+    public static readonly Expression<Func<InvoiceDocument, bool>> OpenDouble = i => i.DuplicateOfId != null && i.ReviewedDate == null;
+
+    private static readonly Func<InvoiceDocument, bool> InReview = Review.Compile();
+
+    private static readonly Func<InvoiceDocument, bool> InOpenDoubles = OpenDouble.Compile();
+
+    /// <summary><see cref="Review"/> for one document that is loaded already.</summary>
+    public static bool IsInReview(InvoiceDocument d) => InReview(d);
+
+    public static bool IsOpenDouble(InvoiceDocument d) => InOpenDoubles(d);
 }
 
 /// <summary>The figures of the installation: for the start page, the menu and the platform API.</summary>

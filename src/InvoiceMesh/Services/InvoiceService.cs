@@ -28,7 +28,7 @@ public sealed class InvoiceException(string message) : Exception(message);
 /// validation, generated file, event), so that what InvoiceMesh shows can always be traced back to the original and to the versions of the definitions.
 /// The processing result and the validation result are kept apart: a document can be processed perfectly and still be invalid.
 /// </summary>
-public sealed class InvoiceService(
+public sealed partial class InvoiceService(
     ImDbContext db,
     FileStoreService files,
     DefinitionService definitions,
@@ -64,7 +64,7 @@ public sealed class InvoiceService(
 
         var kind = InvoiceReader.Sniff(bytes, out var mediaType, out _);
         var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-        var duplicate = await db.Invoice.AsNoTracking().FirstOrDefaultAsync(i => i.Sha256 == sha, ct);
+        var duplicate = await db.Invoice.AsNoTracking().Where(i => i.Sha256 == sha).OrderBy(i => i.Id).FirstOrDefaultAsync(ct);
         if (duplicate is not null && !config.Current.Processing.WarnDuplicates)
         {
             throw new InvoiceException($"„{fileName}“ gibt es schon als Beleg #{duplicate.Id}.");
@@ -84,6 +84,7 @@ public sealed class InvoiceService(
             ReceivedDate = clock.GetUtcNow().UtcDateTime,
             FileKind = kind.ToString(),
             FormatCode = kind switch { FileKind.Pdf => "PDF", FileKind.Image => "Bild", FileKind.Xml => "XML", _ => "?" },
+            DuplicateOfId = duplicate?.Id,
         };
         db.Invoice.Add(doc);
         await db.SaveChangesAsync(ct);
@@ -845,6 +846,7 @@ public sealed class InvoiceService(
     public async Task DeleteAsync(InvoiceDocument doc, CancellationToken ct = default)
     {
         db.Invoice.Remove(doc);
+        await PassOnDoublesAsync(doc, ct);
         await db.SaveChangesAsync(ct);
         previews.Remove(doc.Id);
         await EventAsync(doc, "Gelöscht", "Der Beleg wurde aus den Listen entfernt; Original und Verlauf bleiben gespeichert.", ct);
