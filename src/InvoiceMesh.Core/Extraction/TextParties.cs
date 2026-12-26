@@ -152,7 +152,37 @@ internal sealed partial class TextParties
         "S.p.A.", "SpA", "S.r.l.", "Srl", "snc", "B.V.", "BV", "N.V.", "NV", "AB", "A/S", "ApS", "Oy", "AS", "sp. z o.o.", "Sp. z o.o.", "s.c.", "s.r.o.", "a.s.", "Kft", "Lda.", "Lda",
     ];
 
-    public static bool HasLegalForm(string text) => LegalForms.Any(f => Regex.IsMatch(text, $@"(?<![\p{{L}}.]){Regex.Escape(f)}(?![\p{{L}}])"));
+    // One expression for all of them, built once: this is asked for every line of a text.
+    private static readonly Regex LegalFormRegex = new($@"(?<![\p{{L}}.])(?:{string.Join('|', LegalForms.Select(Regex.Escape))})(?!\p{{L}})", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    public static bool HasLegalForm(string text) => LegalFormRegex.IsMatch(text);
+
+    [GeneratedRegex(@"^\d{4}\s?(?:N[EW]|S[EW])$")]
+    private static partial Regex MilitaryNumberRegex();
+
+    [GeneratedRegex(@"\b(?:Street|St|Road|Rd|Avenue|Ave|Lane|Drive|Boulevard|Blvd|Way|Court|Square|Terrace|Highway)\.?$", RegexOptions.IgnoreCase)]
+    private static partial Regex StreetWordRegex();
+
+    [GeneratedRegex(@"^(?:Stück|Stk|Euro|EUR|Wörter|Seiten?|Blatt|Tage|Jahre?|Uhr)\b|\b(?:Rechnung|Invoice|Seite|Page)\b")]
+    private static partial Regex NoCityRegex();
+
+    [GeneratedRegex(@"^(?:Herrn?|Frau)\s+")]
+    private static partial Regex TitleOfPersonRegex();
+
+    [GeneratedRegex(@"\s+[·•∙|]\s+")]
+    private static partial Regex BesideNameRegex();
+
+    [GeneratedRegex(@"^\p{Lu}.*\p{L}{2}")]
+    private static partial Regex LooksLikeNameRegex();
+
+    [GeneratedRegex(@"^(?:Nr|No|Nummer|Number)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex NumberWordRegex();
+
+    [GeneratedRegex(@"^\p{L}{4,}")]
+    private static partial Regex FirstWordRegex();
+
+    [GeneratedRegex(@"\p{L}{5,}")]
+    private static partial Regex LongWordRegex();
 
     private readonly TextPage _page;
     private readonly Func<int, bool> _skip;
@@ -303,10 +333,10 @@ internal sealed partial class TextParties
 
     /// <summary>"1200 Market Street": where the number stands before the street it looks like a postcode with a city.</summary>
     private bool IsNumberedStreet(string number, string rest)
-        => (number.Length <= 5 || Regex.IsMatch(number, @"^\d{4}\s?(?:N[EW]|S[EW])$")) && (_page.IsAmerican || Regex.IsMatch(rest, @"\b(?:Street|St|Road|Rd|Avenue|Ave|Lane|Drive|Boulevard|Blvd|Way|Court|Square|Terrace|Highway)\.?$", RegexOptions.IgnoreCase));
+        => (number.Length <= 5 || MilitaryNumberRegex().IsMatch(number)) && (_page.IsAmerican || StreetWordRegex().IsMatch(rest));
 
     private static bool IsCity(string city)
-        => city.Length is >= 2 and <= 45 && city.Count(char.IsLetter) >= 2 && TextInvoiceExtractor.UnitCode(city) is null && !Regex.IsMatch(city, @"^(?:Stück|Stk|Euro|EUR|Wörter|Seiten?|Blatt|Tage|Jahre?|Uhr)\b|\b(?:Rechnung|Invoice|Seite|Page)\b");
+        => city.Length is >= 2 and <= 45 && city.Count(char.IsLetter) >= 2 && TextInvoiceExtractor.UnitCode(city) is null && !NoCityRegex().IsMatch(city);
 
     /// <summary>The street and the name of an address: the pieces before the postcode, then the lines above in the same column. Returns the first row of the block.</summary>
     private int Above(Party party, TextCell cell, List<string> before, Role role)
@@ -416,7 +446,7 @@ internal sealed partial class TextParties
         var name = lines.FirstOrDefault(l => !HonorificRegex().IsMatch(l.Text.Trim()) && !PersonRegex().IsMatch(l.Text)) ?? lines.FirstOrDefault(l => !HonorificRegex().IsMatch(l.Text.Trim()));
         if (name is not null)
         {
-            var text = PersonRegex().IsMatch(name.Text) ? Regex.Replace(name.Text, @"^(?:Herrn?|Frau)\s+", string.Empty) : name.Text;
+            var text = PersonRegex().IsMatch(name.Text) ? TitleOfPersonRegex().Replace(name.Text, string.Empty) : name.Text;
             (party.Name, party.NameWhere) = (NameOf(text), _page.Where(name));
         }
 
@@ -432,7 +462,7 @@ internal sealed partial class TextParties
            && _page.Rows[cell.Row - 1].Cells is [var only] && IsAddressLine(only.Text) ? only : null;
 
     /// <summary>The name of a line that also says what somebody does ("Ute Beispiel · Rednerin").</summary>
-    private static string NameOf(string line) => Regex.Split(line.Trim(), @"\s+[·•∙|]\s+")[0].Trim();
+    private static string NameOf(string line) => BesideNameRegex().Split(line.Trim())[0].Trim();
 
     private bool IsAddressLine(string text)
         => text.Length <= 70 && !NoAddressRegex().IsMatch(text) && !text.Contains(':', StringComparison.Ordinal) && !text.Contains('€', StringComparison.Ordinal)
@@ -488,7 +518,7 @@ internal sealed partial class TextParties
                     name = _page.InColumn(cell, _page.Rows[row.Index + 1]);
                 }
 
-                if (name is null || !IsAddressLine(name.Text) || HonorificRegex().IsMatch(name.Text) || !Regex.IsMatch(name.Text, @"^\p{Lu}.*\p{L}{2}") || Regex.IsMatch(name.Text, @"^(?:Nr|No|Nummer|Number)\b", RegexOptions.IgnoreCase))
+                if (name is null || !IsAddressLine(name.Text) || HonorificRegex().IsMatch(name.Text) || !LooksLikeNameRegex().IsMatch(name.Text) || NumberWordRegex().IsMatch(name.Text))
                 {
                     continue;
                 }
@@ -512,7 +542,7 @@ internal sealed partial class TextParties
 
     /// <summary>The short form of a name at the same address: "Fernruf AG" for "Fernruf Telekommunikation AG".</summary>
     private static bool ShortName(Party a, Party b)
-        => a.Street is not null && b.Street is not null && Regex.Match(a.Name ?? string.Empty, @"^\p{L}{4,}") is { Success: true } x && Regex.Match(b.Name ?? string.Empty, @"^\p{L}{4,}") is { Success: true } y
+        => a.Street is not null && b.Street is not null && FirstWordRegex().Match(a.Name ?? string.Empty) is { Success: true } x && FirstWordRegex().Match(b.Name ?? string.Empty) is { Success: true } y
            && string.Equals(x.Value, y.Value, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The same party stands in several places of an invoice: at the top, over the address window, in the foot of every page.</summary>
@@ -714,7 +744,7 @@ internal sealed partial class TextParties
 
         // The name is also the holder of the account, or part of the mail address.
         var name = Key(party.Name);
-        var inAddress = party.Name is null ? [] : Regex.Matches(party.Name, @"\p{L}{5,}").Select(m => m.Value.ToLowerInvariant()).ToList();
+        var inAddress = party.Name is null ? [] : LongWordRegex().Matches(party.Name).Select(m => m.Value.ToLowerInvariant()).ToList();
         score += inAddress.Any(w => MailDomains.Any(d => d.Contains(w, StringComparison.OrdinalIgnoreCase))) ? 2 : 0;
         score += name.Length > 5 && Holders.Any(h => h.Contains(name, StringComparison.Ordinal)) ? 3 : 0;
 

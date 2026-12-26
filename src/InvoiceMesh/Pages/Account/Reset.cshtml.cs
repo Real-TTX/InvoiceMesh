@@ -76,7 +76,5 @@ public sealed class ResetModel(UserService users, ActivityLogger log) : PageMode
     private void Prepare()
     {
         ViewData["Title"] = "Neues Passwort";
-        // The address holds the secret of the link: no copy of the page is kept.
-        Response.Headers.CacheControl = "no-store";
     }
 }

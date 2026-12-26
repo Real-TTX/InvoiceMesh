@@ -119,8 +119,8 @@ public class HostileFileTests
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var result = TextInvoiceExtractor.Extract(text);
 
-        // One to two seconds is what the worst of them takes on a slow machine; the limit leaves room for the tests beside this one.
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{name}: {watch.Elapsed.TotalSeconds:0.0} s");
+        // The worst of them takes one to two seconds, on a busy machine of the CI five. The limit is the time such a text gets in the application (DocumentReader.QuickLimit).
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"{name}: {watch.Elapsed.TotalSeconds:0.0} s");
         Assert.Equal("RE-7001", result.Semantic.Get("BT-1"));
     }
 

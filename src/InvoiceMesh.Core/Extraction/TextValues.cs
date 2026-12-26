@@ -61,7 +61,7 @@ public static partial class TextValues
         // "650,-" and "4'250.–": the dash stands for the cents, it is no minus.
         var t = CentsDashRegex().Replace(text.Trim(), string.Empty).Replace('−', '-');
         var negative = t.StartsWith('-') || t.EndsWith('-') || (t.StartsWith('(') && t.EndsWith(')'));
-        t = Regex.Replace(t, @"[^\d.,]", string.Empty);
+        t = NoNumberRegex().Replace(t, string.Empty);
         if (t.Length == 0)
         {
             return false;
@@ -118,12 +118,12 @@ public static partial class TextValues
     public static bool TryParseNumber(string text, out decimal value)
     {
         var t = text.Trim().TrimEnd('%').Trim();
-        if (Regex.IsMatch(t, @"^-?\d+$"))
+        if (WholeRegex().IsMatch(t))
         {
             return decimal.TryParse(t, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
         }
 
-        if (Regex.IsMatch(t, @"^-?\d+[.,]\d{1,4}$"))
+        if (FractionRegex().IsMatch(t))
         {
             return decimal.TryParse(t.Replace(',', '.'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value);
         }
@@ -227,7 +227,7 @@ public static partial class TextValues
         }
 
         var s = iban.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
-        if (s.Length is < 15 or > 34 || !Regex.IsMatch(s, "^[A-Z]{2}[0-9]{2}[A-Z0-9]+$"))
+        if (s.Length is < 15 or > 34 || !IbanShapeRegex().IsMatch(s))
         {
             return false;
         }
@@ -379,5 +379,20 @@ public static partial class TextValues
     public static MatchCollection LabelledPhones(string text) => LabelledPhoneRegex().Matches(text);
 
     /// <summary>A VAT id without the spaces, dots and dashes people write into it.</summary>
-    public static string CompactId(string text) => Regex.Replace(text.ToUpperInvariant(), @"[\s.\-]", string.Empty);
+    public static string CompactId(string text) => SeparatorRegex().Replace(text.ToUpperInvariant(), string.Empty);
+
+    [GeneratedRegex(@"[\s.\-]")]
+    private static partial Regex SeparatorRegex();
+
+    [GeneratedRegex(@"[^\d.,]")]
+    private static partial Regex NoNumberRegex();
+
+    [GeneratedRegex(@"^-?\d+$")]
+    private static partial Regex WholeRegex();
+
+    [GeneratedRegex(@"^-?\d+[.,]\d{1,4}$")]
+    private static partial Regex FractionRegex();
+
+    [GeneratedRegex(@"^[A-Z]{2}[0-9]{2}[A-Z0-9]+$")]
+    private static partial Regex IbanShapeRegex();
 }
