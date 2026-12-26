@@ -40,16 +40,17 @@ three widths, and publishes only then.
 - `Xml/`: `XPathLite` (the paths of the catalog), `XmlSchemas` (the official XSDs in `Xsd/`), `XPath/` an XPath 2.0 subset and `Schematron` that run the official rules.
 - `Validation/`: `StructuredValidator` (XML: XSD, then `Official/OfficialRules` = the unchanged Schematron files of CEN and KoSIT; they alone decide), `SemanticValidator` (paper: what can be asked of
   it; XML: the same rules in better words, plausibility), `RuleTexts` (every rule in a German sentence), `CodeLists`, `Findings`.
-- `Output/`: `ElectronicInvoice` (the XML with the corrections laid over it), `XRechnungMaker` (what goes in, what would be lost), `XRechnungWriter` (UBL, CII), `Exporter`, `ExportColumns`.
+- `Output/`: `ElectronicInvoice` (the XML with the corrections laid over it), `XRechnungMaker` (what goes in, what would be lost), `XRechnungGaps` (what is still to be entered, with proposals), `XRechnungWriter` (UBL, CII), `Exporter`, `ExportColumns`.
 - `Schemas/`, `Mapping/`: the field list (`SchemaDefinition`, `FieldValues`), its sources (`MappingDefinition`, `Transforms`, `MappingEngine`), `SourceCatalog` / `SourceName` (what can be chosen, in
   words), `KnownFields` (added with a tick), `MappingCheck`, `RuleText` / `DefinitionDiff` / `DataComparison`, `Defaults`.
 
 `src/InvoiceMesh`:
 
-- `Services/`: `InvoiceService` (add → process → normalize → validate → outputs; corrections), `InvoiceContext` (everything of one document), `DefinitionService` (reads field lists and sources),
+- `Services/`: `InvoiceService` (add → process → normalize → validate → outputs; `.Corrections`: values and rows; `.Review`: confirmed, deleted, restored, doubles), `InvoiceContext` (everything of one document), `DefinitionService` (reads field lists and sources),
   `DefinitionEditor` (**the only one that writes them**: one draft, one activation, one history), `DefinitionPreview`, `DefinitionUpdates` (documents follow an activation), `ExportService`,
   `InvoicePdf`, `ShareService`, `OverviewService`, `SystemStatusService` (health), `DemoData` (`Demo/*`).
-- `Services/Documents/`: `DocumentReview` (the page of a document: sections, tasks, doubts), `DocumentTurns` (one change of a document at a time), `FindingText`, `InvoiceWords`, `PreviewService`
+- `Services/Documents/`: `DocumentReview` (the page of a document: sections, tasks, doubts), `DocumentTurns` (one change of a document at a time), `DocumentEdit` (what a form changed since it was
+  opened), `DocumentFindings` (which findings are to be done, and the page for each), `ValuePlaces` (where a value stands on the pages), `FindingText`, `InvoiceWords`, `PreviewService`
   (pages as pictures), `DocumentListService`, `DocumentHistoryService`.
 - `Services/Processing/`: queue, worker (two lanes) and `ReaderHost`: PDFs and pictures are taken apart by a **process of its own** (`dotnet InvoiceMesh.dll --reader`) without settings and secrets.
 - `Services/Automation/`: `IntakeService` (every way in ends in `AddAsync`; folder, NAS, mailbox; `IntakeItem` per file or mail, three tries), `MailProviders`, `ExportPlanService` (folder, NAS, webhook;
@@ -58,7 +59,7 @@ three widths, and publishes only then.
   into `ApiDescription`, a new failure into `ApiError`).
 - `Pages/`: a document has the tabs Beleg, Prüfung, Daten, Ausgaben, Verlauf (`InvoicePage`); "Meine Felder" is `Pages/Schemas` (`SchemaPage`), sources of a single format `Pages/Mappings`;
   the settings are `Pages/Admin`; `Pages/Share` is what a recipient sees. `UiKit/` shell, lists, labels; `Controls/` tag helpers `im-*`.
-- `wwwroot`: `css/app.css` (shell, shared) + `invoice.css`, `mapping.css`, `exchange.css`, `admin.css`; `js/app.js` + one file per area; own icons in `img/im-icons.svg`.
+- `wwwroot`: `css/app.css` (shell, shared) + `invoice.css`, `mapping.css`, `exchange.css`, `admin.css`; `js/app.js` + one file per area (`document.js`: the page of a document, `documents.js`: the list); own icons in `img/im-icons.svg`.
 - Commands of the program: `--healthcheck`, `--reader`, `--reset-password <mail> [--remove-second-factor]`.
 
 `tests/InvoiceMesh.Tests`: `Core/` (with `Samples/`), `Web/`, `Integration/` (the real app + PostgreSQL); `tests/e2e/flow.js`.
@@ -78,7 +79,10 @@ three widths, and publishes only then.
   (`OfficialRules.Limit`, `RULES-TOO-LARGE`). `InvoiceService.Rules` names their state: raise its last number when our own checks change, and `RulesUpdateWorker` validates what is there again.
 - **Processing ≠ validation**: `ProcessingStatus` and `ValidationStatus` are separate columns and separate pills.
 - **Corrections are laid over the extraction** (`InvoiceCorrection`, the newest per key counts, `Reverted` takes back, `Ended` when its field was removed). A value set by hand in the field list belongs to its source item (`Place`), never to a position. A confirmation ends when a change adds errors. Keys of the model (`BT-n`, `BG-25[2]/BT-129`) feed everything; keys of the
-  field list (`group.field`, `group[2].field`) only that list's data. Every change of a document runs inside `DocumentTurns`.
+  field list (`group.field`, `group[2].field`) only that list's data. Every change of a document runs inside `DocumentTurns`. One action has one `ActionId`: one row in the history, undone as a whole. A field with exactly
+  one unchanged source stores the correction of the document (`FieldSources`); only computed ones have their own. Forms carry the state they were opened with; a conflict is shown, never
+  overwritten.
+- **Doubles** (`DuplicateOfId`) are open until a person confirms them (`DocumentViews.OpenDouble`) and stay out of exports until then.
 - **Generated files** depend on the reading and the corrections, never on the field list: `GeneratedFiles.Current` is the one rule for pages, API, links and filters.
 - **Versions**: only a draft changes; activating retires the old version. A revision stores field list version + sources version + extraction. Documents follow an activation by themselves
   (`DefinitionUpdateWorker`, also at the start); earlier revisions stay readable. An earlier state comes back as a new draft.
@@ -119,6 +123,7 @@ SQL and no `DbContext` in new code: that is the services' work. Migrations run i
 - Shell strings with backticks, `$` and apostrophes get mangled by the Bash tool: write files with the editor tools.
 - In Razor, `@foreach`/`@{` directly inside a code block is an error; a variable named `section` clashes with the directive. `RedirectToPage` to a page that does not exist is a 500.
 - `XmlText` is ours (`Core/Xml`) and also a type of `System.Xml`.
+- `flow.js` needs an instance whose sample documents are on the first page of the list, and one run at a time on it: it adds and counts entries.
 - `DefinitionUpdateWorker` runs in the integration tests as well: wait until the documents are up to date before comparing revisions.
 - The dev compose has an explicit subnet (`10.253.38.0/24`).
 

@@ -98,7 +98,10 @@ That correction is stored next to the original, which is never touched.
   element names.
 - **Manual corrections:**
   - Either the extracted data or single target fields can be corrected.
-  - Each correction records who, when and why, and can be undone.
+  - Each correction records who, when and why, and can be undone; what was done in one step goes back in one step.
+  - When somebody else changed the invoice meanwhile, both states are shown and nothing is overwritten.
+- **A file that came in twice** is recognised, waits for your decision, and stays out of exports until then.
+- **Deleted invoices** can be restored.
 
 **Running it**
 - **Sign-in and roles:**
@@ -109,7 +112,7 @@ That correction is stored next to the original, which is never touched.
 - **Backups:**
   - On a **schedule**, straight to a **NAS** (SMB) or into a folder.
   - With **retention** (last N, daily, weekly, monthly), optionally encrypted.
-  - Restoring makes a safety copy first.
+  - Restoring makes a safety copy first. A backup of an older version is brought up to date like in an update.
 - Made for phones too, light and dark, installable as a PWA.
 
 The interface is in German.
@@ -344,6 +347,7 @@ Under *Einstellungen › Eingänge* you add the places invoices come from. Each 
 **Getting data out:** *Exporte › Automatisch* runs an export (JSON, CSV or XML) on a schedule.
 
 - It takes the invoices that are new or were changed since the last run, or those of the last N days.
+- A file that is there is never replaced.
 - The file goes into a folder, onto the NAS, or to a webhook as an HTTP POST, with an optional header such as
   `Authorization`.
 

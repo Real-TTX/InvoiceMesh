@@ -196,7 +196,8 @@ Versions: releases `<major>.<minor>.<build>-<date>` (from `main`), `nightly-<bui
 
 ## Processing
 
-- An upload stores the original unchanged (SHA-256 in the database) and queues the document. Two lanes work side by side, one document at a time each: XML and PDFs with text in one,
+- An upload stores the original unchanged (SHA-256 in the database) and queues the document. More than 50 files at once, or more than 200 MB, go up in several requests by themselves.
+  The same file a second time is marked as a double: it waits until a person confirms or deletes it. Two lanes work side by side, one document at a time each: XML and PDFs with text in one,
   what needs the text recognition and XML files over 1 MB in the other, so that an ordinary invoice never waits for a scan. After a restart, and every five minutes, it takes up what was waiting or half done. A
   document whose processing was cut off twice (the application ended over it) is not tried a third time: it is marked as failed, and *Neu auslesen* starts again.
 - PDFs and pictures are taken apart by a process of their own (`dotnet InvoiceMesh.dll --reader`), which gets no settings and no secrets, may use 384 MB for its objects, is the first to
@@ -226,6 +227,8 @@ Versions: releases `<major>.<minor>.<build>-<date>` (from `main`), `nightly-<bui
   confirmed.
 - Text of a PDF or scan is read by labels, columns and arithmetic. On a layout nobody has tried before expect about nine of ten values to be right: look at the marked ones and at the totals.
 - New standards, CIUS and versions: *Formate* (stored in `app.json`, no change of the program). They are recognised by the specification identifier (BT-24).
+
+- A deleted document is in no list, export or link any more; *Belege › Gelöscht* brings it back.
 
 ## Checking an XRechnung with the KoSIT validator
 
