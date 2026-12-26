@@ -104,6 +104,7 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
 
         b.Entity<User>().Ignore(x => x.Initials);
         b.Entity<InvoiceDocument>().Ignore(x => x.DisplayName);
+        b.Entity<InvoiceCorrection>().Ignore(x => x.Subject);
         b.Entity<MappingSet>().Ignore(x => x.Specificity);
 
         b.Entity<User>(e =>

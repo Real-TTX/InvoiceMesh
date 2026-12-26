@@ -35,7 +35,7 @@ else
                 {
                     @if (report.UnusedCorrections.Count > 0)
                     {
-                        <div class="mat-alert mat-alert--warning im-draft">@Ui.Icon("alert")<div class="mat-alert__body"><strong>@(report.UnusedCorrections.Count == 1 ? "Eine Korrektur gehört" : $"{report.UnusedCorrections.Count} Korrekturen gehören") zu keinem Feld mehr:</strong> @string.Join(", ", report.UnusedCorrections)</div><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/Invoices/History?id=@Model.Id">@Ui.Icon("history")<span>Verlauf</span></a></div>
+                        <div class="mat-alert mat-alert--warning im-draft">@Ui.Icon("alert")<div class="mat-alert__body"><strong>@(report.UnusedCorrections.Count == 1 ? "Eine Korrektur gehört" : $"{report.UnusedCorrections.Count} Korrekturen gehören") zu keinem Eintrag mehr:</strong> @string.Join(", ", report.UnusedCorrections)</div><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/Invoices/History?id=@Model.Id">@Ui.Icon("history")<span>Verlauf</span></a></div>
                     }
                     <div class="mat-card">
                         @foreach (var p in Model.Parts)

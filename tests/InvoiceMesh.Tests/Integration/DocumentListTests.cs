@@ -37,7 +37,7 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
             var list = sp.GetRequiredService<DocumentListService>();
             var figures = await sp.GetRequiredService<OverviewService>().FiguresAsync();
             var ids = new List<long>();
-            foreach (var view in DocumentListService.Views.Keys)
+            foreach (var view in DocumentListService.Views.Keys.Where(v => v != "todo")) // "todo" is "review" and "failed" together
             {
                 ids.AddRange(await list.Documents(view).Select(i => i.Id).ToListAsync());
             }

@@ -111,13 +111,15 @@ public class MappingTests
     public async Task A_manual_override_wins_and_is_marked()
     {
         var mapping = new MappingDefinition { Rules = [new MappingRule { Target = "head.number", Sources = ["bt:BT-1"] }] };
-        var overrides = new Dictionary<string, string> { ["head.number"] = "KORR-1", ["items[1].text"] = "Hand" };
 
-        var result = MappingEngine.Run(SmallSchema(), mapping, await InputAsync("xrechnung-ubl.xml"), overrides);
+        var result = MappingEngine.Run(SmallSchema(), mapping, await InputAsync("xrechnung-ubl.xml"), [new ManualValue("head.number", "KORR-1"), new ManualValue("items[1].text", "Hand")]);
 
         Assert.Equal("KORR-1", (string)result.Data["head"]!["number"]!);
         Assert.Equal(FieldStatus.Manual, result.Report.Fields.Single(f => f.Target == "head.number").Status);
-        Assert.Equal("Hand", (string)result.Data["items"]![0]!["text"]!);
+
+        // the list has no entry in this document: a value set by hand never makes one
+        Assert.Empty(result.Data["items"]!.AsArray());
+        Assert.Equal(["items[1].text"], result.Report.UnusedOverrides);
     }
 
     [Fact]

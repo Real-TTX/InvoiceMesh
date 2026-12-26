@@ -39,9 +39,10 @@ public sealed class DocumentListService(ImDbContext db, InvoiceService invoices)
                                 || EF.Functions.ILike(i.FileName, like) || EF.Functions.ILike(i.SourceDetail ?? "", like));
     }
 
+    /// <summary>The documents that have an XRechnung of the data as they are now, or those that could have one.</summary>
     public IQueryable<InvoiceDocument> WithXRechnung(IQueryable<InvoiceDocument> query, bool written)
     {
-        var files = db.GeneratedFile.Where(f => f.Kind == GeneratedKind.XRechnungUbl || f.Kind == GeneratedKind.XRechnungCii);
+        var files = GeneratedFiles.CurrentXRechnung(db);
         return written ? query.Where(i => files.Any(f => f.InvoiceId == i.Id)) : query.Where(i => i.XRechnungReady && !files.Any(f => f.InvoiceId == i.Id));
     }
 

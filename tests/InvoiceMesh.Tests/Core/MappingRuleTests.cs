@@ -171,7 +171,7 @@ public class MappingRuleTests
     public async Task The_allowances_of_a_line_lie_in_their_line()
     {
         var (schema, mapping) = Nested();
-        var result = MappingEngine.Run(schema, mapping, await WithAllowancesAsync(), new Dictionary<string, string> { ["discounts[3].reason"] = "von Hand" });
+        var result = MappingEngine.Run(schema, mapping, await WithAllowancesAsync(), [new ManualValue("discounts[3].reason", "von Hand", "BG-25[2]/BG-27[1]")]);
 
         Assert.Empty(schema.Problems());
         Assert.Empty(result.Report.DefinitionProblems);
@@ -180,6 +180,67 @@ public class MappingRuleTests
         Assert.Equal("3", SchemaData.Text(schema, result.Data, "discounts[3].amount"));
         Assert.Contains(result.Report.Fields, f => f is { Address: "discounts[3].amount", OuterItem: 2, GroupLabel: "Nachlässe (Positionen 2)" });
         Assert.DoesNotContain("discounts", SchemaData.Ordered(schema, result.Data).Select(p => p.Key));
+    }
+
+    /// <summary>The allowances of the lines, with lines and allowances taken out or added as a person does it: a deleted item keeps its place in the document and has no values.</summary>
+    private static async Task<MappingInput> ChangedAsync(Action<SemanticDocument> change)
+    {
+        var input = await WithAllowancesAsync();
+        change(input.Semantic);
+        return new MappingInput { Semantic = input.Semantic.WithoutEmptyItems(out var places), Places = places, Raw = input.Raw, Meta = input.Meta };
+    }
+
+    private static void Empty(SemanticDocument doc, string item)
+    {
+        foreach (var key in doc.All().Select(v => v.Key).Where(k => k.StartsWith(item + "/", StringComparison.Ordinal)).ToList())
+        {
+            doc.Put(key, null, Confidence.High, "Korrektur");
+        }
+    }
+
+    [Fact]
+    public async Task A_value_set_by_hand_stays_with_its_item_whatever_is_deleted_or_added_before_it()
+    {
+        var (schema, mapping) = Nested();
+        ManualValue[] manual = [new("lines[2].name", "Fachbuch, gebunden", "BG-25[2]"), new("discounts[3].reason", "von Hand", "BG-25[2]/BG-27[1]")];
+
+        var before = MappingEngine.Run(schema, mapping, await ChangedAsync(_ => { }), manual);
+        Assert.Contains(before.Report.Fields, f => f is { Address: "discounts[3].reason", Value: "von Hand", Place: "BG-25[2]/BG-27[1]" });
+
+        // the first line is deleted: the second one is now the first, with its own values
+        var deleted = MappingEngine.Run(schema, mapping, await ChangedAsync(d => Empty(d, "BG-25[1]")), manual);
+        Assert.Equal("""[{"name":"Fachbuch, gebunden","discounts":[{"line":"2","reason":"von Hand","amount":3}]}]""", deleted.Data["lines"]!.ToJsonString(InvoiceMesh.Core.CoreJson.Options));
+        Assert.Empty(deleted.Report.UnusedOverrides);
+        Assert.Contains(deleted.Report.Fields, f => f is { Address: "lines[1].name", Place: "BG-25[2]" });
+
+        // an allowance of the first line is deleted, then one is added: the numbers of the list change, the value does not move
+        var fewer = MappingEngine.Run(schema, mapping, await ChangedAsync(d => Empty(d, "BG-25[1]/BG-27[1]")), manual);
+        Assert.Equal(["Treue", "von Hand"], fewer.Report.Fields.Where(f => f.Target == "discounts.reason").Select(f => f.Value));
+        var more = MappingEngine.Run(schema, mapping, await ChangedAsync(d => d.Put("BG-25[1]/BG-27[3]/BT-139", "Skonto", Confidence.High, "Korrektur")), manual);
+        Assert.Equal(["Rabatt", "Treue", "Skonto", "von Hand"], more.Report.Fields.Where(f => f.Target == "discounts.reason").Select(f => f.Value));
+    }
+
+    [Fact]
+    public async Task A_value_set_by_hand_for_a_deleted_item_is_named_and_makes_no_entry()
+    {
+        var (schema, mapping) = Nested();
+
+        var result = MappingEngine.Run(schema, mapping, await ChangedAsync(d => Empty(d, "BG-25[2]")), [new("lines[2].name", "Hand", "BG-25[2]"), new("discounts[3].reason", "Hand", "BG-25[2]/BG-27[1]")]);
+
+        Assert.Equal(["Beratung"], result.Data["lines"]!.AsArray().Select(l => (string)l!["name"]!));
+        Assert.DoesNotContain(result.Report.Fields, f => f.Status == FieldStatus.Manual);
+        Assert.Equal(["discounts[3].reason", "lines[2].name"], result.Report.UnusedOverrides.Order());
+    }
+
+    [Fact]
+    public async Task A_value_that_was_stored_without_its_item_counts_for_the_entry_with_its_number()
+    {
+        var (schema, mapping) = Nested();
+
+        var result = MappingEngine.Run(schema, mapping, await WithAllowancesAsync(), [new("lines[2].name", "Hand")]);
+
+        Assert.Equal(["Beratung", "Hand"], result.Data["lines"]!.AsArray().Select(l => (string)l!["name"]!));
+        Assert.Empty(result.Report.UnusedOverrides);
     }
 
     [Fact]
@@ -362,7 +423,7 @@ public class MappingRuleTests
     [Fact]
     public void A_correction_whose_field_is_gone_is_named()
     {
-        var report = MappingEngine.Run(One(), new MappingDefinition(), new MappingInput(), new Dictionary<string, string> { ["g.f"] = "x", ["g.alt"] = "y" }).Report;
+        var report = MappingEngine.Run(One(), new MappingDefinition(), new MappingInput(), [new ManualValue("g.f", "x"), new ManualValue("g.alt", "y")]).Report;
 
         Assert.Equal(["g.alt"], report.UnusedOverrides);
     }

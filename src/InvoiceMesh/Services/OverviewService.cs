@@ -27,6 +27,11 @@ public static class DocumentViews
     /// <summary>Processed, and nobody has to look at it (any more).</summary>
     public static readonly Expression<Func<InvoiceDocument, bool>> Done = i =>
         i.ProcessingStatus == ProcessingStatus.Processed && (i.ReviewedDate != null || (!i.NeedsReview && i.ValidationStatus != ValidationStatus.Invalid));
+
+    private static readonly Func<InvoiceDocument, bool> InReview = Review.Compile();
+
+    /// <summary><see cref="Review"/> for one document that is loaded already.</summary>
+    public static bool IsInReview(InvoiceDocument d) => InReview(d);
 }
 
 /// <summary>The figures of the installation: for the start page, the menu and the platform API.</summary>

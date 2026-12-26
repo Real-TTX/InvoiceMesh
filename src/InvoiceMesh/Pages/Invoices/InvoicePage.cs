@@ -32,7 +32,7 @@ public abstract class InvoicePage(InvoiceService invoices) : PageModelBase
     public bool IsFailed => Doc.ProcessingStatus == ProcessingStatus.Failed;
 
     /// <summary>Whether a person should still look at it (the same condition as the view "Zu prüfen" of the list).</summary>
-    public bool IsOpen => Doc.ProcessingStatus == ProcessingStatus.Processed && Doc.ReviewedDate is null && (Doc.NeedsReview || Doc.ValidationStatus == Core.Validation.ValidationStatus.Invalid);
+    public bool IsOpen => DocumentViews.IsInReview(Doc);
 
     /// <summary>Loads the document; with a number, the data as they were in that earlier state.</summary>
     protected async Task<bool> LoadAsync(int? state = null)

@@ -60,7 +60,7 @@ public sealed class DefinitionPreview(ImDbContext db, InvoiceService invoices)
 
     private static bool Fits(MappingSet? set, InvoiceDocument doc) => set is null || DefinitionService.Fits(set, OutdatedDocuments.FormatOf(doc.Syntax, doc.Standard, doc.Profile, doc.FormatVersion));
 
-    public static MappingInput InputOf(InvoiceContext ctx) => InvoiceService.BuildInput(ctx.Doc, new ExtractionResultParts(ctx.Format ?? new DetectedFormat(), ctx.Raw, ctx.Extracted, ctx.Messages), ctx.Effective);
+    public static MappingInput InputOf(InvoiceContext ctx) => InvoiceService.BuildInput(ctx.Doc, new ExtractionResultParts(ctx.Format ?? new DetectedFormat(), ctx.Raw, ctx.Extracted, ctx.Messages), ctx.Corrected);
 
     /// <summary>The mapping a document of this format gets, of those that are worked on.</summary>
     public static MappingWork MappingFor(SchemaWork work, DetectedFormat? format, bool inForce = false)
