@@ -104,7 +104,7 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
         var name = NameOf(gap.Keys[0]);
         var was = sent?.FirstOrDefault(s => s.Keys.Intersect(gap.Keys, StringComparer.OrdinalIgnoreCase).Any());
         var isProposed = was?.WasProposed ?? gap is { Current: null, Proposal: not null };
-        var hint = gap.Proposal is not null && (was is null || isProposed) ? $"Vorschlag: {gap.Reason?.TrimEnd('.')}." : gap.Rule is { } rule && (gap.Current is not null || gap.IsConditional || HasAlternative(rule)) ? FindingText.Plain(rule) : null;
+        var hint = gap.Proposal is not null && (was is null || ValueText.IsUntouched(gap.Id, gap.Proposal, was.Text)) ? $"Vorschlag: {gap.Reason?.TrimEnd('.')}." : gap.Rule is { } rule && (gap.Current is not null || gap.IsConditional || HasAlternative(rule)) ? FindingText.Plain(rule) : null;
         if (gap.Keys.Count > 1)
         {
             hint = $"Für {gap.Keys.Count} Positionen.{(hint is null ? "" : " " + hint)}";

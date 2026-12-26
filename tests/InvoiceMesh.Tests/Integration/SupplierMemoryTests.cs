@@ -24,7 +24,7 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
     /// <summary>A supplier of its own for every test, so that none completes the documents of another one.</summary>
     private sealed record Sender(string Name, string VatId, string Account = "DE75 5121 0800 1245 1261 99", string Buyer = "Hansen & Söhne KG", string BuyerStreet = "Am Markt 3", string BuyerLabel = "Rechnungsempfänger\n", string Place = "80331 München", string Unit = " Stk", string Note = "")
     {
-        private static readonly string[] Names = "Ahorn Birke Coden Distel Efeu Farn Ginster Hasel Iris Jasmin Kiefer Linde Mohn Nelke Olive Primel Quitte Rose Salbei Tanne Ulme Veilchen Weide Zeder Akazie Buche Dahlie Erle Fichte Goldregen Hopfen Kastanie Lavendel Melisse Narzisse Pappel Raps Schlehe Tulpe Wacholder Zypresse Arnika Borretsch Calla".Split(' ');
+        private static readonly string[] Names = "Ahorn Birke Coden Distel Efeu Farn Ginster Hasel Iris Jasmin Kiefer Linde Mohn Nelke Olive Primel Quitte Rose Salbei Tanne Ulme Veilchen Weide Zeder Akazie Buche Dahlie Erle Fichte Goldregen Hopfen Kastanie Lavendel Melisse Narzisse Pappel Raps Schlehe Tulpe Wacholder Zypresse Arnika Borretsch Calla Eibe Lupine Malve Minze Mistel Robinie Sanddorn Thymian Vergissmeinnicht Zitrone Enzian Hibiskus".Split(' ');
 
         private static int _next;
 
@@ -51,7 +51,7 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
             return $"DE {digits[..3]} {digits[3..6]} {digits[6..]}";
         }
 
-        public string Paper(string number) => $"{Name}\nLindenallee 7\n{Place}\n{BuyerLabel}{Buyer}\n{BuyerStreet}\n24103 Kiel\nRechnungsnummer: {number}\nRechnungsdatum: 01.12.2026\nZahlbar bis: 31.12.2026\n"
+        public string Paper(string number) => $"{(Name.Length == 0 ? "" : $"{Name}\nLindenallee 7\n{Place}\n")}{BuyerLabel}{Buyer}\n{BuyerStreet}\n24103 Kiel\nRechnungsnummer: {number}\nRechnungsdatum: 01.12.2026\nZahlbar bis: 31.12.2026\n"
             + $"Pos   Bezeichnung   Menge   Einzelpreis   Betrag\n1   Kopierpapier   10{Unit}   4,50 €   45,00 €\n2   Ordner   2{Unit}   27,50 €   55,00 €\n3   Locher   1{Unit}   20,00 €   20,00 €\n"
             + $"Nettobetrag   120,00 €\nzzgl. 19 % MwSt.   22,80 €\nGesamtbetrag   142,80 €\nIBAN: {Account}\n{(VatId.Length == 0 ? "" : $"USt-IdNr.: {VatId}")}{Note}";
     }
@@ -127,6 +127,11 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
     {
         var id = await AddAsync(sender);
         await FillFormAsync(client, id, answers);
+        if (sender.Name.Length == 0)
+        {
+            await FillFormAsync(client, id, answers); // without any address the form asks for its parts once there is a street
+        }
+
         var ctx = await LoadAsync(id);
         Assert.True(ctx.Doc.XRechnungReady, string.Join(" | ", ctx.XRechnungProblems.Select(p => $"{p.Location}: {p.Message}")));
         return ctx;
@@ -1076,6 +1081,151 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
         var ctx = await LoadAsync(id);
         Assert.Equal((true, Answers["BT-42"]), (ctx.Doc.XRechnungReady, ctx.Corrected.Get("BT-42")));
         Assert.DoesNotContain("Vorschlag nicht übernommen", await AppFixture.TextAsync(client, $"/Invoices/History?id={id}"), StringComparison.Ordinal);
+    }
+
+    [DatabaseFact]
+    public async Task An_invoice_without_a_name_follows_the_one_it_was_completed_from()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        var nameless = sender with { Name = "" };
+        var first = await FilledByHandAsync(client, nameless, new(Answers) { ["BT-27"] = sender.Name, ["BT-35"] = "Lindenallee 7", ["BT-37"] = "München", ["BT-38"] = "80331", ["BT-40"] = "DE" });
+        Assert.False(first.Extracted.Has("BT-27"));
+        var taken = await AddAsync(nameless);
+        Assert.Equal((true, sender.Name), ((await LoadAsync(taken)).Doc.XRechnungReady, (await LoadAsync(taken)).Corrected.Get("BT-27")));
+
+        // there is only one company: it has another name than was entered
+        await EditAsync(first.Doc.Id, ("BT-27", sender.Sister.Name));
+        await UntilAsync(async () => (await LoadAsync(taken)).Corrected.Get("BT-27") == sender.Sister.Name);
+        Assert.True((await LoadAsync(taken)).Doc.XRechnungReady);
+    }
+
+    [DatabaseFact]
+    public async Task An_invoice_without_a_name_loses_what_belongs_to_the_other_company()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        var nameless = sender with { Name = "" };
+        await EditAsync(await AddAsync(nameless), ("BT-27", sender.Name));
+        var first = await FilledByHandAsync(client, nameless, new(Answers) { ["BT-27"] = sender.Name, ["BT-35"] = "Lindenallee 7", ["BT-37"] = "München", ["BT-38"] = "80331", ["BT-40"] = "DE" });
+        var taken = await AddAsync(nameless);
+        Assert.Equal((true, sender.Name), ((await LoadAsync(taken)).Doc.XRechnungReady, (await LoadAsync(taken)).Corrected.Get("BT-27")));
+
+        await EditAsync(first.Doc.Id, ("BT-27", sender.Sister.Name));
+        Assert.Equal(Answers["BT-41"], (await SupplierAsync(sender.Sister)).Values.Single(v => v.Term == "BT-41").Value);
+        await UntilAsync(async () => !(await LoadAsync(taken)).Doc.XRechnungReady);
+        Assert.Empty(FilledIn(await LoadAsync(taken)));
+    }
+
+    [DatabaseFact]
+    public async Task A_kind_that_was_entered_for_another_address_goes_with_it()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        await FilledByHandAsync(client, sender);
+        var (reverted, undone) = (await AddAsync(sender), await AddAsync(sender));
+        foreach (var id in new[] { reverted, undone })
+        {
+            await EditAsync(id, ("BT-34", "04011000-12345-03"));
+            await EditAsync(id, ("BT-34-scheme", "0204"));
+            Assert.Equal((true, "0204"), ((await LoadAsync(id)).Doc.XRechnungReady, (await LoadAsync(id)).Corrected.Get("BT-34-scheme")));
+            await app.WithScopeAsync(async sp =>
+            {
+                var invoices = sp.GetRequiredService<InvoiceService>();
+                var ctx = (await invoices.LoadAsync(id))!;
+                var address = ctx.ActiveCorrections(CorrectionScope.Source).Single(c => c.Key == "BT-34");
+                await (id == reverted ? invoices.RevertCorrectionAsync(ctx.Doc, address.Id) : invoices.UndoAsync(ctx.Doc, address.ActionId!.Value));
+            });
+            var now = await LoadAsync(id);
+            Assert.Equal((true, Answers["BT-34"]), (now.Doc.XRechnungReady, now.Corrected.Get("BT-34")));
+            Assert.NotEqual("0204", now.Corrected.Get("BT-34-scheme"));
+        }
+
+        // emptied first, then another one
+        await EditAsync(undone, ("BT-34", "04011000-12345-03"), ("BT-34-scheme", "0204"));
+        await EditAsync(undone, ("BT-34", null));
+        await EditAsync(undone, ("BT-34", "neu@papier.example"));
+        Assert.Null((await LoadAsync(undone)).Corrected.Get("BT-34-scheme"));
+    }
+
+    /// <summary>An invoice of a group of companies as the memory sees it.</summary>
+    private static SemanticDocument Read(params (string Key, string Value)[] values)
+    {
+        var doc = new SemanticDocument();
+        foreach (var (key, value) in values)
+        {
+            doc.Set(key, value);
+        }
+
+        return doc;
+    }
+
+    /// <summary>Teaches the memory what a person entered at an invoice: all of it, with those keys changed just now.</summary>
+    private Task TeachAsync(long id, SemanticDocument read, string[] keys, params (string Key, string? Value)[] byHand)
+    {
+        var now = read.Clone();
+        foreach (var (key, value) in byHand)
+        {
+            now.Put(key, value, Confidence.High, null);
+        }
+
+        return app.WithScopeAsync(sp => sp.GetRequiredService<SupplierService>().LearnAsync(new SupplierLesson(id, now, read, null, keys, SawAccount: false) { ByHand = [.. byHand.Where(b => b.Value is not null).Select(b => b.Key)] }));
+    }
+
+    private Task<SupplierMatch?> MatchAsync(SemanticDocument read) => app.WithScopeAsync(sp => sp.GetRequiredService<SupplierService>().FindAsync(InvoiceParties.Of(read, read, null)));
+
+    [DatabaseFact]
+    public async Task Two_entries_with_one_name_are_one_company()
+    {
+        var sender = Sender.New();
+        long[] ids = [await AddAsync(sender), await AddAsync(sender), await AddAsync(sender), await AddAsync(sender)];
+        const string name = "Doppelt & Söhne GmbH", vat = "DE811569869", tax = "181/815/08155";
+        var onlyTax = Read(("BT-27", name), ("BT-32", tax), ("BT-38", "10115"));
+        await TeachAsync(ids[0], onlyTax, ["BT-41"], ("BT-41", "Anna"));
+        await TeachAsync(ids[1], Read(("BT-27", name), ("BT-31", vat), ("BT-38", "20095")), ["BT-41"], ("BT-41", "Bernd"));
+        await TeachAsync(ids[2], Read(("BT-27", name), ("BT-31", vat), ("BT-32", tax), ("BT-38", "20095")), ["BT-42"], ("BT-42", "+49 40 1"));
+        var match = await MatchAsync(onlyTax);
+        Assert.Equal((true, "Anna"), (match!.IsCertain, match.Supplier.Values.Single(v => v.Term == "BT-41").Value));
+        await TeachAsync(ids[3], onlyTax, ["BT-43"], ("BT-43", "anna@doppelt.example"));
+        Assert.Contains((await MatchAsync(onlyTax))!.Supplier.Values, v => v.Term == "BT-43");
+    }
+
+    [DatabaseFact]
+    public async Task A_company_that_is_known_by_less_is_in_question_too()
+    {
+        var sender = Sender.New();
+        long[] ids = [await AddAsync(sender), await AddAsync(sender)];
+        const string vat = "DE129273398", tax = "201/123/45678", place = "50667";
+        await TeachAsync(ids[0], Read(("BT-27", "Rheinwerk Handel GmbH"), ("BT-31", vat), ("BT-32", tax), ("BT-38", place)), ["BT-41"], ("BT-41", "Anna"));
+        await TeachAsync(ids[1], Read(("BT-27", "Domblick Technik AG"), ("BT-32", tax), ("BT-38", place)), ["BT-41"], ("BT-41", "Bernd"));
+        Assert.False((await MatchAsync(Read(("BT-31", vat), ("BT-32", tax), ("BT-38", place))))!.IsCertain);
+        var named = await MatchAsync(Read(("BT-27", "Domblick Technik AG"), ("BT-31", vat), ("BT-32", tax), ("BT-38", place)));
+        Assert.Equal((true, "Bernd"), (named!.IsCertain, named.Supplier.Values.Single().Value));
+    }
+
+    [DatabaseFact]
+    public async Task Where_nobody_can_say_whose_it_is_a_slip_is_put_right_and_the_rest_waits_for_the_name()
+    {
+        var sender = Sender.New();
+        long[] ids = [await AddAsync(sender), await AddAsync(sender), await AddAsync(sender), await AddAsync(sender)];
+        const string vat = "DE143593636", place = "20095";
+        var nameless = Read(("BT-31", vat), ("BT-38", place));
+        var (one, two) = (Read(("BT-27", "Elbkontor Papier GmbH"), ("BT-31", vat), ("BT-38", place)), Read(("BT-27", "Hafenblick Logistik AG"), ("BT-31", vat), ("BT-38", place)));
+        await TeachAsync(ids[0], nameless, ["BT-41", "BT-42"], ("BT-41", "Ana"), ("BT-42", "+49 40 1"));
+        await TeachAsync(ids[1], one, ["BT-43"], ("BT-43", "post@elbkontor.example"));
+        await TeachAsync(ids[2], two, ["BT-41"], ("BT-41", "Hein"));
+        async Task<string> KnownAsync(SemanticDocument read) => string.Join(' ', (await MatchAsync(read))!.Supplier.Values.OrderBy(v => v.Term).Select(v => v.Value));
+        Assert.Equal(("Ana +49 40 1 post@elbkontor.example", "Hein"), (await KnownAsync(one), await KnownAsync(two)));
+
+        await TeachAsync(ids[0], nameless, ["BT-41"], ("BT-41", "Anna"), ("BT-42", "+49 40 1"));
+        await TeachAsync(ids[0], nameless, ["BT-42"], ("BT-41", "Anna"), ("BT-42", null));
+        Assert.Equal(("Anna post@elbkontor.example", "Hein"), (await KnownAsync(one), await KnownAsync(two)));
+
+        // something new is of nobody until the name is there
+        await TeachAsync(ids[3], nameless, ["BT-42"], ("BT-42", "+49 40 2"));
+        Assert.Equal(("Anna post@elbkontor.example", "Hein"), (await KnownAsync(one), await KnownAsync(two)));
+        await TeachAsync(ids[3], nameless, ["BT-27"], ("BT-42", "+49 40 2"), ("BT-27", "Hafenblick Logistik AG"));
+        Assert.Equal(("Anna post@elbkontor.example", "Hafenblick Logistik AG Hein +49 40 2"), (await KnownAsync(one), await KnownAsync(two)));
     }
 
     private static async Task UntilAsync(Func<Task<bool>> condition)

@@ -52,6 +52,9 @@ public sealed record InvoiceParties(string? VatId, string? TaxNumber, string? Na
         => pair?.Split('#') is [var id, var name, var buyer] && buyer == Buyer && id == (VatId ?? TaxNumber ?? PostCode ?? "")
             && (VatId is null && TaxNumber is null ? name == Name : IsSameName(name.Length == 0 ? null : name, Name));
 
+    /// <summary>The name of the supplier in a text of <see cref="PairOf"/>; null when nobody knew it.</summary>
+    public static string? NameIn(string pair) => pair.Split('#') is [_, { Length: > 0 } name, _] ? name : null;
+
     /// <summary>Whether another invoice is from the same supplier, as far as both say it.</summary>
     public bool IsSameSeller(InvoiceParties other)
         => (VatId is null || other.VatId is null ? TaxNumber is null || other.TaxNumber is null || TaxNumber == other.TaxNumber : VatId == other.VatId) && IsSameName(Name, other.Name);

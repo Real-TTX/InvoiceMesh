@@ -821,7 +821,7 @@ public sealed partial class InvoiceService(
             ActionId = action, UserName = user.Name,
         };
         db.InvoiceCorrection.AddRange(changes.Select(c => Row(c.Key, c.Place, c.Value, c.Before)).Concat(looked.Select(v => Row(v.Key, null, v.Value, v.Value))).Concat(declined.Select(k => Row(k, null, null, null))));
-        foreach (var kind in edit.Scope == CorrectionScope.Source ? KindsOfOtherAddresses(context, [.. changes.Select(c => (c.Key, c.Before, c.Value))]) : [])
+        foreach (var kind in edit.Scope == CorrectionScope.Source ? KindsOfOtherAddresses(context, [.. changes.Select(c => (c.Key, c.Value))]) : [])
         {
             var row = Row(kind, null, null, context.Corrected.Get(kind));
             (row.Reverted, row.Reason) = (!context.Extracted.Has(kind), KindOfOther);
@@ -885,33 +885,32 @@ public sealed partial class InvoiceService(
         using var turn = await TurnAsync(doc, ct);
         var correction = await db.InvoiceCorrection.FirstOrDefaultAsync(c => c.Id == correctionId && c.InvoiceId == doc.Id && !c.Ended, ct) ?? throw new InvoiceException("Die Korrektur gibt es nicht mehr.");
         var action = Guid.NewGuid();
+        List<InvoiceCorrection> gone = [correction];
         if (correction.Scope == CorrectionScope.Source && await LoadAsync(doc.Id, ct) is { } context)
         {
-            var kind = KindThatComesBack(context, correction);
-            await FollowDocumentAsync(context, kind is null ? [correction.Key] : [correction.Key, kind], action, ct);
-            if (kind is not null)
+            // The address of the invoice counts again: its kind, which went with it, comes back, and the kind of the other one goes.
+            if (KindByHand(context.ActiveCorrections(CorrectionScope.Source), correction.Key) is { } kind && (kind is { Value: null, Reason: KindOfOther } || IsOfOther(kind, context.Extracted.Get(correction.Key))))
             {
-                db.InvoiceCorrection.Add(new InvoiceCorrection { InvoiceId = doc.Id, Scope = CorrectionScope.Source, Key = kind, Reverted = true, Reason = "Korrektur zurückgenommen", UserName = user.Name, ActionId = action });
+                gone.Add(kind);
             }
+
+            await FollowDocumentAsync(context, [.. gone.Select(c => c.Key)], action, ct);
         }
 
-        // A person takes a value of their own back: what was filled in there before may come again, unless a person had taken that away as well. One that was filled in stays away.
-        var filledBefore = correction is { Scope: CorrectionScope.Source, FilledFor: null }
-            ? await db.InvoiceCorrection.Where(c => c.InvoiceId == doc.Id && c.Scope == CorrectionScope.Source && c.Key == correction.Key && c.Id < correction.Id && (c.FilledFor != null || c.Reverted || c.Value == null))
-                .OrderByDescending(c => c.Id).Select(c => c.FilledFor).FirstOrDefaultAsync(ct) : null;
-        db.InvoiceCorrection.Add(new InvoiceCorrection
+        foreach (var c in gone)
         {
-            InvoiceId = doc.Id, Scope = correction.Scope, TargetSchemaId = correction.TargetSchemaId, Key = correction.Key, Place = correction.Place, Value = null,
-            PreviousValue = correction.Value, Reverted = true, Reason = "Korrektur zurückgenommen", UserName = user.Name, ActionId = action, FilledFor = filledBefore,
-        });
+            db.InvoiceCorrection.Add(new InvoiceCorrection
+            {
+                InvoiceId = doc.Id, Scope = c.Scope, TargetSchemaId = c.TargetSchemaId, Key = c.Key, Place = c.Place, Value = null,
+                PreviousValue = c.Value, Reverted = true, Reason = "Korrektur zurückgenommen", UserName = user.Name, ActionId = action, FilledFor = await FilledBeforeAsync(c, ct),
+            });
+        }
+
         await db.SaveChangesAsync(ct);
         var name = correction.Scope == CorrectionScope.Source ? SemanticCatalog.LabelOfKey(correction.Key) : (await definitions.NamesAsync(correction.TargetSchemaId ?? 0, [correction.Key], ct))[0];
         await EventAsync(doc, "Korrektur zurückgenommen", $"{name}: „{correction.Value}“ gilt nicht mehr.", ct);
         var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == doc.CurrentExtractionId, ct);
-        if (correction is { Scope: CorrectionScope.Source, FilledFor: null })
-        {
-            await LearnAsync(doc, extraction, [correction.Key], ct);
-        }
+        await LearnAsync(doc, extraction, [.. gone.Where(c => c is { Scope: CorrectionScope.Source, FilledFor: null }).Select(c => c.Key)], ct);
 
         await RefreshValuesAsync(doc, extraction, "Korrektur zurückgenommen", ct);
     }

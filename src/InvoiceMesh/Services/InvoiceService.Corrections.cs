@@ -23,21 +23,28 @@ public sealed partial class InvoiceService
     private static bool IsSame(string? a, string? b) => string.Equals((a ?? "").ReplaceLineEndings("\n"), (b ?? "").ReplaceLineEndings("\n"), StringComparison.Ordinal);
 
     /// <summary>
-    /// The kinds of electronic addresses that went with their address: it is an e-mail address now and was a number before, or the other way round, and the edit does not say what the new one is.
-    /// The kind of the old one would make the new one wrong; one that was entered for the new one before stays. What was filled in is worked out again anyway.
+    /// The kinds of electronic addresses that went with their address: it is an e-mail address now and the kind is one of numbers, or the other way round, and the edit does not say what the new one
+    /// is. The kind of the old one would make the new one wrong; one that was entered for the new one before stays. What was filled in is worked out again anyway.
     /// </summary>
-    private static List<string> KindsOfOtherAddresses(InvoiceContext context, IReadOnlyList<(string Key, string? Before, string? Now)> changes)
-    {
-        static bool IsMail(string? address) => address?.Contains('@', StringComparison.Ordinal) == true;
-        return [.. changes.Where(c => c.Key is "BT-34" or "BT-49" && c is { Before: not null, Now: not null } && IsMail(c.Before) != IsMail(c.Now)).Select(c => (Kind: SupplierTerms.SchemeOf(c.Key)!, Address: c.Now!))
+    private static List<string> KindsOfOtherAddresses(InvoiceContext context, IReadOnlyList<(string Key, string? Now)> changes)
+        => [.. changes.Where(c => c.Key is "BT-34" or "BT-49" && c.Now is not null).Select(c => (Kind: SupplierTerms.SchemeOf(c.Key)!, Address: c.Now!))
             .Where(a => changes.All(c => c.Key != a.Kind) && context.Corrected.Get(a.Kind) is { } kind && !SupplierTerms.IsKindOf(a.Address, kind)
                 && !context.ActiveCorrections(CorrectionScope.Source).Any(c => c.Key == a.Kind && c.FilledFor is not null)).Select(a => a.Kind)];
-    }
 
-    /// <summary>The kind that went with an address, when the address of the invoice counts again: the two belong together. Null when there is none, or when a person said something about it since.</summary>
-    private static string? KindThatComesBack(InvoiceContext context, InvoiceCorrection address)
-        => address is { Scope: CorrectionScope.Source, Key: "BT-34" or "BT-49" } && SupplierTerms.SchemeOf(address.Key) is { } kind
-            && context.ActiveCorrections(CorrectionScope.Source).Any(c => c.Key == kind && c is { Value: null, Reason: KindOfOther }) ? kind : null;
+    /// <summary>What a person said about the kind of an address; null when they said nothing.</summary>
+    private static InvoiceCorrection? KindByHand(IEnumerable<InvoiceCorrection> active, string address)
+        => address is "BT-34" or "BT-49" ? active.FirstOrDefault(c => c.Scope == CorrectionScope.Source && c.FilledFor is null && c.Key == SupplierTerms.SchemeOf(address)) : null;
+
+    /// <summary>Whether a kind was entered for another address than the one there is now.</summary>
+    private static bool IsOfOther(InvoiceCorrection kind, string? address) => kind.Value is not null && (address is null || !SupplierTerms.IsKindOf(address, kind.Value));
+
+    /// <summary>
+    /// For whom a value was filled in before a person changed it: when they take their own back, it may come again, unless a person had taken that away as well.
+    /// </summary>
+    private async Task<string?> FilledBeforeAsync(InvoiceCorrection correction, CancellationToken ct)
+        => correction is not { Scope: CorrectionScope.Source, FilledFor: null } ? null
+            : await db.InvoiceCorrection.Where(c => c.InvoiceId == correction.InvoiceId && c.Scope == CorrectionScope.Source && c.Key == correction.Key && c.Id < correction.Id && (c.FilledFor != null || c.Reverted || c.Value == null))
+                .OrderByDescending(c => c.Id).Select(c => c.FilledFor).FirstOrDefaultAsync(ct);
 
     /// <summary>The line an edit goes to. A new one gets the number after the last one there is now, whatever the form thought; one that was deleted meanwhile does not come back by a single value.</summary>
     private static string? PlaceOf(DocumentEdit edit, InvoiceContext context)
@@ -167,7 +174,7 @@ public sealed partial class InvoiceService
         var item = ItemOf(mine.Select(g => g[^1]));
         var again = Guid.NewGuid();
         var reason = item is null ? "Zurückgenommen" : mine[0][^1].Reason == DeletedReason(item) ? RestoredReason(item) : mine[0][^1].Reason == RestoredReason(item) ? DeletedReason(item) : "Zurückgenommen";
-        db.InvoiceCorrection.AddRange(mine.Select(g =>
+        List<InvoiceCorrection> rows = [.. mine.Select(g =>
         {
             var (last, before) = (g[^1], g.Count > 1 ? g[^2] : null);
             return new InvoiceCorrection
@@ -175,11 +182,28 @@ public sealed partial class InvoiceService
                 InvoiceId = doc.Id, Scope = last.Scope, TargetSchemaId = last.TargetSchemaId, Key = last.Key, Place = last.Place, PreviousValue = last.Value, Reason = before is { Reverted: false, FilledFor: not null } ? before.Reason : reason, ActionId = again, UserName = user.Name,
                 Value = before is { Reverted: false } ? before.Value : null, Reverted = before is null or { Reverted: true }, FilledFor = before?.FilledFor, FilledFromId = before?.FilledFromId,
             };
-        }));
+        })];
+        var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == doc.CurrentExtractionId, ct);
+        var read = InvoiceContext.Parse(extraction).Semantic;
+        foreach (var address in rows.Where(r => r.Scope == CorrectionScope.Source).ToList())
+        {
+            // The kind that was entered since belongs to the address that goes now.
+            var now = address.Reverted ? read.Get(address.Key) : address.Value;
+            if (KindByHand(InvoiceContext.Newest(all), address.Key) is { } kind && IsOfOther(kind, now) && rows.TrueForAll(r => r.Key != kind.Key))
+            {
+                var isAsRead = now is null || read.Get(kind.Key) is not { } said || SupplierTerms.IsKindOf(now, said);
+                rows.Add(new InvoiceCorrection
+                {
+                    InvoiceId = doc.Id, Scope = CorrectionScope.Source, Key = kind.Key, PreviousValue = kind.Value, Reverted = isAsRead, Reason = KindOfOther, ActionId = again, UserName = user.Name,
+                    FilledFor = isAsRead ? await FilledBeforeAsync(kind, ct) : null,
+                });
+            }
+        }
+
+        db.InvoiceCorrection.AddRange(rows);
         await db.SaveChangesAsync(ct);
         await EventAsync(doc, "Korrektur zurückgenommen", reason == "Zurückgenommen" ? $"{(mine.Count == 1 ? "1 Wert" : $"{mine.Count} Werte")} wie vorher." : $"{reason}.", ct);
-        var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == doc.CurrentExtractionId, ct);
-        await LearnAsync(doc, extraction, [.. mine.Select(g => g[^1]).Where(c => c is { Scope: CorrectionScope.Source, FilledFor: null }).Select(c => c.Key)], ct);
+        await LearnAsync(doc, extraction, [.. mine.Select(g => g[^1]).Where(c => c is { Scope: CorrectionScope.Source, FilledFor: null }).Select(c => c.Key).Union(rows.Skip(mine.Count).Select(r => r.Key))], ct);
         await RefreshValuesAsync(doc, extraction, "Korrektur zurückgenommen", ct);
         return item is null ? null : DocumentEdit.NameOf(item);
     }

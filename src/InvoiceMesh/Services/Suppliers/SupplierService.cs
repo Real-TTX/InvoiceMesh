@@ -70,8 +70,10 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
         var candidates = await suppliers.Include(s => s.Values)
             .Where(s => (vat != null && s.VatId == vat) || (tax != null && s.TaxNumber == tax) || (name != null && s.NameKey == name)).ToListAsync(ct);
         var ranked = candidates.Select(s => (Supplier: s, Sameness: parties.SamenessWith(s), Name: name is not null && name == s.NameKey ? 2 : InvoiceParties.IsSameName(name, s.NameKey) ? 1 : 0)).Where(c => c.Sameness > 0)
-            .OrderByDescending(c => c.Sameness).ThenByDescending(c => c.Name).ThenByDescending(c => c.Supplier.UpdateDate).ToList();
-        return ranked.Count == 0 ? null : new SupplierMatch(ranked[0].Supplier, ranked[0].Name > 0, ranked[0].Name > 0 && ranked.Count(c => c.Sameness == ranked[0].Sameness && c.Name == ranked[0].Name) > 1);
+            .OrderByDescending(c => c.Name).ThenByDescending(c => c.Sameness).ThenByDescending(c => parties.PostCode is not null && c.Supplier.PostCode == parties.PostCode).ThenByDescending(c => c.Supplier.UpdateDate).ToList();
+        // Entries with the very name of the invoice are one company. Without a name, or with one that only fits, every other company that fits is in question, also one that is known by less.
+        var isOneOfSeveral = ranked is [{ Name: 1 }, ..] && ranked.Where(c => c.Name == 1).Select(c => c.Supplier.NameKey ?? $"#{c.Supplier.Id}").Distinct().Count() > 1;
+        return ranked.Count == 0 ? null : new SupplierMatch(ranked[0].Supplier, ranked[0].Name > 0, isOneOfSeveral);
     }
 
     // ------------------------------------------------------------------------------------------------------------ remembering
@@ -99,27 +101,35 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
         await Gate.WaitAsync(ct);
         try
         {
-            // Whom the document taught something before: it may have said another name or another buyer then.
-            var taught = isRenamed ? await db.Supplier.Include(s => s.Values).Where(s => s.Values.Any(v => v.InvoiceId == lesson.InvoiceId || v.PreviousInvoiceId == lesson.InvoiceId)).ToListAsync(ct) : [];
-            // Another name is another company, also when it has the same number: it gets an entry of its own. Unless it is the one whose name or number was put right just now.
             var match = await FindAsync(db.Supplier, parties, ct);
+            var isUnclear = match is { IsOneOfSeveral: true } && parties.Name is null; // nobody can say which of two companies the invoice is from
+            // Whom the document taught something before: it may have said another name or another buyer then.
+            var taught = isRenamed || isUnclear ? await db.Supplier.Include(s => s.Values).Where(s => s.Values.Any(v => v.InvoiceId == lesson.InvoiceId || v.PreviousInvoiceId == lesson.InvoiceId)).ToListAsync(ct) : [];
+            if (isUnclear && !isRenamed)
+            {
+                await CorrectAsync(taught, found, parties, lesson.InvoiceId, ct);
+                return null;
+            }
+
+            // Another name is another company, also when it has the same number: it gets an entry of its own. Unless it is the one whose name or number was put right just now.
             var supplier = match is { IsCertain: true } ? match.Supplier : taught.Find(s => IsItsOwn(s, lesson));
 
             var moved = Unlearn(taught, supplier, parties.Buyer, lesson.InvoiceId);
             var isNew = supplier is null;
             var values = found.Values;
-            if (moved.Count > 0 || (isRenamed && isNew))
+            // What was entered before the name was: until then nobody knew whose it is.
+            var isFirst = isRenamed && (isNew || (taught.Count == 0 && !lesson.Extracted.Has("BT-27") && !lesson.Extracted.Has("BT-28")));
+            if (moved.Count > 0 || isFirst)
             {
                 // Of an address and its kind both or none: the kind of this one says nothing about another one that is known.
-                foreach (var (term, value) in FindingsOf(lesson, lesson.ByHand).Values.Where(v => (isNew || moved.Contains(v.Key)) && !values.ContainsKey(v.Key)
+                foreach (var (term, value) in FindingsOf(lesson, lesson.ByHand).Values.Where(v => (isFirst || moved.Contains(v.Key)) && !values.ContainsKey(v.Key)
                              && (supplier is null || Known(supplier, SupplierTerms.Find(SupplierTerms.OwnerOf(v.Key.Id) ?? v.Key.Id)!, parties) is null)).ToList())
                 {
                     values.Add(term, value);
                 }
             }
 
-            // Nothing is remembered either when nobody can say which of two companies it would be of.
-            if (supplier is null && (!parties.IsNamed || values.Count == 0 || match is { IsOneOfSeveral: true }))
+            if (supplier is null && (!parties.IsNamed || values.Count == 0 || isUnclear))
             {
                 await db.SaveChangesAsync(ct);
                 await QueueAsync(taught, moved, lesson, ct);
@@ -176,6 +186,33 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
         finally
         {
             Gate.Release();
+        }
+    }
+
+    /// <summary>Puts right what a document taught before, and remembers nothing new: for one that can be from two companies.</summary>
+    private async Task CorrectAsync(List<Supplier> taught, Findings found, InvoiceParties parties, long invoiceId, CancellationToken ct)
+    {
+        foreach (var supplier in taught)
+        {
+            bool IsFromHere(SupplierTerm term) => Known(supplier, SupplierTerms.Find(SupplierTerms.OwnerOf(term.Id) ?? term.Id)!, parties) is { } known && (known.InvoiceId == invoiceId || known.PreviousInvoiceId == invoiceId);
+            var isChanged = false;
+            foreach (var (term, value) in found.Values.Where(v => IsFromHere(v.Key)).ToList())
+            {
+                isChanged |= Remember(supplier, term, value, parties, invoiceId);
+            }
+
+            foreach (var term in found.TakenBack.Concat(found.Derived.Keys))
+            {
+                isChanged |= TakeBack(supplier, term, parties, invoiceId);
+            }
+
+            if (isChanged)
+            {
+                Touch(supplier);
+                supplier.IsPending = true;
+                await db.SaveChangesAsync(ct);
+                completions.Add(supplier);
+            }
         }
     }
 

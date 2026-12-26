@@ -105,7 +105,16 @@ public sealed partial class InvoiceService
         var parts = InvoiceContext.Parse(extraction);
         var document = InvoiceContext.Apply(parts.Semantic, byHand);
         var parties = InvoiceParties.Of(document, parts.Semantic, extraction.Text);
-        var memory = await suppliers.FindAsync(parties, ct) is { } match ? new SupplierMemory(match, parties, document) : null;
+        var isSame = filled.Count > 0 && filled.TrueForAll(f => parties.IsPair(f.FilledFor));
+        var match = await suppliers.FindAsync(parties, ct);
+        if (isSame && parties.Name is null && match is { IsOneOfSeveral: true })
+        {
+            // An invoice without a name was completed as one of this supplier: it is still that one, although another company has the same number since.
+            parties = parties with { Name = InvoiceParties.NameIn(filled[0].FilledFor!) };
+            match = await suppliers.FindAsync(parties, ct);
+        }
+
+        var memory = match is null ? null : new SupplierMemory(match, parties, document);
         var mayFillIn = memory is { FillsIn: true } && (isConfirmed || !document.Unsure().Any());
 
         if (filled.Count == 0 && !mayFillIn)
@@ -115,7 +124,6 @@ public sealed partial class InvoiceService
 
         // What a finished invoice says does not change because the supplier has another contact since, or was forgotten. What belongs to somebody else goes, and what a
         // person put right where it was entered is put right here too.
-        var isSame = filled.Count > 0 && filled.TrueForAll(f => parties.IsPair(f.FilledFor));
         var pair = isSame ? filled[0].FilledFor! : parties.PairOf(memory?.Supplier.NameKey);
         var stays = isSame ? filled.Where(f => f.Reason == SupplierMemory.Reason).ToDictionary(f => f.Key, StringComparer.OrdinalIgnoreCase) : [];
         var putRight = await PutRightAsync(stays.Values, parties, ct);
@@ -222,6 +230,12 @@ public sealed partial class InvoiceService
             {
                 values[scheme] = (kind.Value, kind.Reason);
             }
+        }
+
+        // The kind a person entered for another address would make this one wrong.
+        if (values.Any(v => v.Key is "BT-34" or "BT-49" && document.Get(SupplierTerms.SchemeOf(v.Key)!) is { } entered && !SupplierTerms.IsKindOf(v.Value.Value, entered)))
+        {
+            return [];
         }
 
         return (await CheckAsync(values.ToDictionary(v => v.Key, v => (string?)v.Value.Value, StringComparer.OrdinalIgnoreCase))).Count == 0 ? values : [];
