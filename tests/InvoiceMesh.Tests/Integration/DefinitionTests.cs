@@ -407,6 +407,23 @@ public sealed class DefinitionTests(AppFixture app) : IClassFixture<AppFixture>
         Assert.False((await EditorAsync(e => e.WorkAsync(schema)))!.HasDraft);
     }
 
+    /// <summary>Without the script the source chosen last travels with "Speichern". A page that comes back with an error has it in the list, and no longer in the field it was chosen in.</summary>
+    [DatabaseFact]
+    public async Task A_source_chosen_last_is_not_added_again_when_the_page_comes_back_with_an_error()
+    {
+        var schema = await CopyAsync("Noch einmal");
+        using var client = await AdminAsync();
+        foreach (var url in new[] { $"/Schemas/Field?id={schema}&group=invoice", $"/Schemas/Case?id={schema}&group=invoice&field=note" })
+        {
+            var back = await AppFixture.PostFormAsync(client, url, new Dictionary<string, string> { ["Input.Label"] = " ", ["Input.Type"] = "Text", ["Rule.NewSource"] = "bt:BT-83", ["Rule.NewStep"] = "upper" });
+            Assert.Equal(HttpStatusCode.OK, back.StatusCode);
+            var page = await AppFixture.TextAsync(back);
+            Assert.Matches("name=\"Rule.Sources\" value=\"bt:BT-83\"", page);
+            Assert.Matches("name=\"Rule.Steps\\[0\\].Op\" value=\"upper\"", page);
+            Assert.DoesNotMatch("<input[^>]*name=\"Rule.New(Source|Step)\"[^>]*value=\"[^\"]", page);
+        }
+    }
+
     [DatabaseFact]
     public async Task Sources_for_one_format_change_that_format_only()
     {

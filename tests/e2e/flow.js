@@ -100,6 +100,27 @@ function fail(message) {
     if (before === 0 || after !== before) fail(`typing on ${form} saved something: ${before} entries before, ${after} after`);
   }
 
+  // a field gets two sources and a change by clicking, nothing is typed into the pickers and no page is loaded in between; saved, it still has them
+  const pick = async (picker, choice, list, count) => {
+    await page.click(`#${picker}-trigger`);
+    await page.click(`.mat-picker__panel:visible [role=option]:has-text("${choice}")`);
+    await page.waitForFunction(([s, n]) => document.querySelectorAll(s).length === n, [list, count], { timeout: 5000 }).catch(() => fail(`choosing "${choice}" does not add it`));
+  };
+  const chosen = selector => page.$$eval(selector, inputs => inputs.map(i => i.value).join(' '));
+  await open('/Schemas/Field?id=1&group=invoice');
+  await pick('Rule_NewSource', 'Verwendungszweck', '[name="Rule.Sources"]', 1);
+  await pick('Rule_NewSource', 'Bestellnummer', '[name="Rule.Sources"]', 2);
+  await page.click('#more-value > summary');
+  await pick('Rule_NewStep', 'Text ersetzen', '[name="Rule.Steps.Index"]', 1);
+  await page.fill('[name="Rule.Steps[0].Arg"]', 'RE-');
+  await page.fill('#Input_Label', 'Geklickt');
+  await submit('form[data-live-rule] button.mat-btn--primary');
+  await submit('a[href*="group=invoice"]:has-text("Geklickt")');
+  const kept = [await chosen('[name="Rule.Sources"]'), await chosen('[name="Rule.Steps[0].Op"]'), await chosen('[name="Rule.Steps[0].Arg"]')].join(' ');
+  if (kept !== 'bt:BT-83 bt:BT-13 text RE-') fail(`the field that was clicked together has "${kept}" after saving`);
+  await page.click('form[data-live-rule] button.mat-btn--danger');
+  await submit('.mat-dialog:visible .mat-btn--danger');
+
   // every page that can be reached by a link, one of each kind; the documents one by one
   const seen = new Map();
   const queue = ['/', '/Invoices', '/Invoices/Upload', '/Schemas', '/Mappings', '/Exports', '/Formats', '/About', '/Account/Profile', '/Admin/System'];

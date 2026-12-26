@@ -47,6 +47,21 @@ public abstract class RulePage(DefinitionEditor editor, DefinitionPreview previe
             : SourceCatalog.Document(SampleInput);
     }
 
+    /// <summary>
+    /// Takes in what was chosen last and checks the changes, before saving. If the page is shown again, its fields are drawn from the rule and not from what was sent: a source that has
+    /// joined the list would otherwise stand in its picker as well, by its reference, and be added once more.
+    /// </summary>
+    protected void TakeRule()
+    {
+        Rule.Apply(null);
+        foreach (var sent in ModelState.Where(e => e.Key.StartsWith(nameof(Rule) + ".", StringComparison.OrdinalIgnoreCase) && e.Value?.Errors.Count is null or 0).Select(e => e.Key).ToList())
+        {
+            ModelState.Remove(sent);
+        }
+
+        Rule.Check(ModelState);
+    }
+
     /// <summary>What the page shows of the rule: the form and its result with the definitions as they would be after saving.</summary>
     protected void Show(string target, FieldType? type, SchemaEdit edit)
     {

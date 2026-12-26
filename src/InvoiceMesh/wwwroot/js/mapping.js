@@ -78,15 +78,18 @@
     if (target && (!document.activeElement || document.activeElement === document.body)) { target.focus({ preventScroll: true }); }
   }
 
+  // The value of a MatUi picker stands in an input without a type, which calls itself "text" as well: what was chosen is not what was typed.
+  function isTyped(input) { return /^(text|search|textarea)$/.test(input.type) && !input.closest('.mat-picker'); }
+
   if (form) {
     form.addEventListener('change', function (e) {
       if (!e.target.name) { return; }
       // Text that was typed changes the result and not the form; the field is left for the next one, which must still be there.
-      var room = /^(text|search|textarea)$/.test(e.target.type) ? null : e.target.closest('[data-live-step]');
+      var room = isTyped(e.target) ? null : e.target.closest('[data-live-step]');
       send(room ? room.getAttribute('data-live-step') : 'wert');
     });
     form.addEventListener('input', function (e) {
-      if (!e.target.name || !/^(text|search|textarea)$/.test(e.target.type) || e.target.closest('.mat-picker')) { return; }
+      if (!e.target.name || !isTyped(e.target)) { return; }
       clearTimeout(timer);
       timer = setTimeout(function () { send('wert'); }, 400);
     });
