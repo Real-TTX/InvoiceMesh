@@ -19,6 +19,9 @@ public sealed class OriginalModel(InvoiceService invoices, FileStoreService file
 
     public string? EmbeddedXml { get; private set; }
 
+    /// <summary>Why the file cannot be shown: the storage is away, or the file is not in it.</summary>
+    public string? Problem { get; private set; }
+
     public bool IsPdf => Doc.FileKind == nameof(FileKind.Pdf);
 
     public bool IsImage => Doc.FileKind == nameof(FileKind.Image);
@@ -32,14 +35,21 @@ public sealed class OriginalModel(InvoiceService invoices, FileStoreService file
             return NotFound();
         }
 
-        if (Doc.FileKind == nameof(FileKind.Xml) && Doc.SizeBytes <= MaxShownBytes)
+        try
         {
-            OriginalXml = Pretty(await files.ReadAllAsync(Doc.OriginalFile!, HttpContext.RequestAborted));
-        }
+            if (Doc.FileKind == nameof(FileKind.Xml) && Doc.SizeBytes <= MaxShownBytes)
+            {
+                OriginalXml = Pretty(await files.ReadAllAsync(Doc.OriginalFile!, HttpContext.RequestAborted));
+            }
 
-        if (Doc.EmbeddedXmlFile is { SizeBytes: <= MaxShownBytes } embedded)
+            if (Doc.EmbeddedXmlFile is { SizeBytes: <= MaxShownBytes } embedded)
+            {
+                EmbeddedXml = Pretty(await files.ReadAllAsync(embedded, HttpContext.RequestAborted));
+            }
+        }
+        catch (StorageException ex)
         {
-            EmbeddedXml = Pretty(await files.ReadAllAsync(embedded, HttpContext.RequestAborted));
+            Problem = ex.Message;
         }
 
         return Page();

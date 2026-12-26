@@ -212,6 +212,11 @@ builder.Services.AddTrustedProxies();
 builder.Services.AddRequestLimits();
 
 var app = builder.Build();
+if (Fmt.UnknownZone is { } unknownZone)
+{
+    app.Logger.LogWarning("There is no time zone {Unknown}: {Zone} is used (INVOICEMESH__Server__TimeZone or TZ).", unknownZone, Fmt.Zone.Id);
+}
+
 var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
 
 await DatabaseInitializer.InitializeAsync(app.Services, config, logger);

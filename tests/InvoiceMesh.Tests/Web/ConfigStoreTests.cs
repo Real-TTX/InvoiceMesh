@@ -15,6 +15,24 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void An_unknown_time_zone_is_named_and_the_usual_one_stays()
+    {
+        var before = Services.Fmt.Zone.Id;
+        try
+        {
+            Services.Fmt.Configure("Europe/Berln");
+            Assert.Equal("Europe/Berln", Services.Fmt.UnknownZone);
+            Assert.Equal("Europe/Berlin", Services.Fmt.Zone.Id);
+        }
+        finally
+        {
+            Services.Fmt.Configure(before);
+        }
+
+        Assert.Null(Services.Fmt.UnknownZone);
+    }
+
+    [Fact]
     public void The_public_address_is_still_there_after_a_restart()
     {
         new ConfigStore(_dir).Update(c =>

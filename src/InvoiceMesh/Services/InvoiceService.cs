@@ -143,7 +143,7 @@ public sealed class InvoiceService(
     }
 
     /// <summary>Puts a claimed document back as if it had not been touched.</summary>
-    private Task ReleaseAsync(long id) => db.Invoice.Where(i => i.Id == id && i.ProcessingStatus == ProcessingStatus.Processing)
+    public Task ReleaseAsync(long id) => db.Invoice.Where(i => i.Id == id && i.ProcessingStatus == ProcessingStatus.Processing)
         .ExecuteUpdateAsync(s => s.SetProperty(i => i.ProcessingStatus, ProcessingStatus.Queued).SetProperty(i => i.ProcessingAttempts, i => i.ProcessingAttempts - 1), CancellationToken.None);
 
     /// <summary>
@@ -223,7 +223,7 @@ public sealed class InvoiceService(
                 logger.LogInformation("Document {Id} was read with a remark: {Code} {Detail}", id, remark.Code, remark.Detail);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (Exception ex) when (!DatabaseFault.IsAway(ex) && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
         {
             logger.LogError(ex, "Document {Id} could not be processed.", id);
             db.ChangeTracker.Clear();

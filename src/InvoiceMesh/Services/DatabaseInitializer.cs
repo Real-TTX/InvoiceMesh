@@ -1,6 +1,8 @@
 using InvoiceMesh.Configuration;
 using InvoiceMesh.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 
 namespace InvoiceMesh.Services;
@@ -17,6 +19,8 @@ public static class DatabaseInitializer
 
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ImDbContext>();
+        // Asked for beforehand, or the log of every new installation begins with an error about the table that is not there yet.
+        await db.Database.ExecuteSqlRawAsync(db.GetService<IHistoryRepository>().GetCreateIfNotExistsScript(), ct);
         await db.Database.MigrateAsync(ct);
     }
 

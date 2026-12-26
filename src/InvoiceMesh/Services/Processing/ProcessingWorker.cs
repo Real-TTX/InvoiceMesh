@@ -13,6 +13,9 @@ public sealed class ProcessingWorker(IServiceScopeFactory scopes, ProcessingQueu
 {
     private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(5);
 
+    /// <summary>How often a document is tried again when the database fails over it, although it answers.</summary>
+    private const int MaxTries = 3;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         TempFolder.RemoveForgotten();
@@ -28,19 +31,15 @@ public sealed class ProcessingWorker(IServiceScopeFactory scopes, ProcessingQueu
             {
                 try
                 {
-                    using var scope = scopes.CreateScope();
-                    var finished = await scope.ServiceProvider.GetRequiredService<InvoiceService>().ProcessAsync(id, stoppingToken, recognize: lane == ProcessingLane.Scans);
-                    if (!finished)
+                    if (!await ProcessAsync(id, lane, stoppingToken))
                     {
                         queue.Enqueue(id, ProcessingLane.Scans);
                         continue;
                     }
-
-                    scope.ServiceProvider.GetRequiredService<NavCounts>().Invalidate();
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
-                    // The database was not reachable, for instance: the next sweep finds the document and tries again.
+                    // The next sweep finds the document and tries again.
                     logger.LogError(ex, "Processing document {Id} failed.", id);
                 }
 
@@ -51,6 +50,65 @@ public sealed class ProcessingWorker(IServiceScopeFactory scopes, ProcessingQueu
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // the application is stopping
+        }
+    }
+
+    /// <summary>
+    /// One document. While the database is away nothing goes on: the document waits here and is tried again when the database answers, instead of the whole queue running past it. That
+    /// counts as no attempt of the document.
+    /// </summary>
+    private async Task<bool> ProcessAsync(long id, ProcessingLane lane, CancellationToken ct)
+    {
+        for (var tries = 1; ; tries++)
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                var finished = await scope.ServiceProvider.GetRequiredService<InvoiceService>().ProcessAsync(id, ct, recognize: lane == ProcessingLane.Scans);
+                scope.ServiceProvider.GetRequiredService<NavCounts>().Invalidate();
+                return finished;
+            }
+            catch (Exception ex) when (DatabaseFault.IsAway(ex) && !ct.IsCancellationRequested)
+            {
+                if (await WaitForDatabaseAsync(ct))
+                {
+                    tries = 0;
+                }
+                else if (tries >= MaxTries)
+                {
+                    throw;
+                }
+
+                using var scope = scopes.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<InvoiceService>().ReleaseAsync(id);
+            }
+        }
+    }
+
+    /// <summary>Comes back when the database answers. False when it did so at once: then it was not away, or only for a moment.</summary>
+    private async Task<bool> WaitForDatabaseAsync(CancellationToken ct)
+    {
+        for (var checks = 0; ; checks++)
+        {
+            using (var scope = scopes.CreateScope())
+            {
+                if (await scope.ServiceProvider.GetRequiredService<ImDbContext>().Database.CanConnectAsync(ct))
+                {
+                    if (checks > 0)
+                    {
+                        logger.LogInformation("The database answers again.");
+                    }
+
+                    return checks > 0;
+                }
+            }
+
+            if (checks == 0)
+            {
+                logger.LogWarning("The database does not answer: the processing waits for it.");
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(Math.Min(10, 1 + checks)), ct);
         }
     }
 
