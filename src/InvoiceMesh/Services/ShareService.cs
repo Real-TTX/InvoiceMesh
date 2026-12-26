@@ -40,16 +40,9 @@ public sealed class ShareService(ImDbContext db, ConfigStore config, TimeProvide
 
     // ------------------------------------------------------------------------------------------------ what a link shows
 
-    /// <summary>The files made from the data as they are now. Those of an earlier state (before a correction) are kept for the history, never handed to a visitor.</summary>
-    public static IQueryable<GeneratedFile> Current(IQueryable<GeneratedFile> files, InvoiceDocument invoice)
-    {
-        var (id, revision) = (invoice.Id, invoice.CurrentRevisionId);
-        return files.Where(f => f.InvoiceId == id && f.RevisionId == revision);
-    }
-
-    /// <summary>The newest current file of each kind, in the order a visitor wants them.</summary>
+    /// <summary>The newest file of each kind, in the order a visitor wants them. Those of an earlier state (before a correction) are kept for the history, never handed to a visitor.</summary>
     public static IReadOnlyList<GeneratedFile> Offered(InvoiceContext ctx)
-        => [.. Current(ctx.Files.AsQueryable(), ctx.Doc).Where(f => f.Kind != GeneratedKind.ValidationReportPdf).GroupBy(f => f.Kind).Select(g => g.OrderByDescending(f => f.Id).First()).OrderBy(f => f.Kind == GeneratedKind.Pdf ? 0 : 1).ThenBy(f => f.Kind)];
+        => [.. ctx.Files.Where(f => ctx.IsCurrent(f) && f.Kind != GeneratedKind.ValidationReportPdf).GroupBy(f => f.Kind).Select(g => g.OrderByDescending(f => f.Id).First()).OrderBy(f => f.Kind == GeneratedKind.Pdf ? 0 : 1).ThenBy(f => f.Kind)];
 
     /// <summary>The picture of a page may be shown when the link shares the original; the readable view of an XML invoice ("x…") holds the data the page shows anyway.</summary>
     public static bool MayShowPage(ShareLink link, string version) => link.AllowOriginal || version.StartsWith('x');

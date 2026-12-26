@@ -1,3 +1,4 @@
+using InvoiceMesh.Core.Mapping;
 using InvoiceMesh.Core.Validation;
 
 namespace InvoiceMesh.Data.Entities;
@@ -189,6 +190,11 @@ public class InvoiceCorrection : AuditedEntity
 
     public string Key { get; set; } = "";
 
+    /// <summary>
+    /// For a field of a list of the schema: the item of the document the value was set for ("BG-25[2]", see <see cref="ManualValue"/>). The number in <see cref="Key"/> is the one the entry had then.
+    /// </summary>
+    public string? Place { get; set; }
+
     public string? Value { get; set; }
 
     public string? PreviousValue { get; set; }
@@ -197,7 +203,15 @@ public class InvoiceCorrection : AuditedEntity
 
     public bool Reverted { get; set; }
 
+    /// <summary>
+    /// The field it was set for was deleted: it is only history. It does not even stand in the way of another field that has the same technical name now, as one that was taken back would.
+    /// </summary>
+    public bool Ended { get; set; }
+
     public string? UserName { get; set; }
+
+    /// <summary>What it is about: of the corrections of a document with the same subject the newest counts.</summary>
+    public string Subject => ManualValue.SubjectOf(Key, Place);
 }
 
 /// <summary>The normalized data of a document in one schema version, made by one mapping version: never changed, a new one is made instead.</summary>
@@ -282,6 +296,9 @@ public class GeneratedFile : AuditedEntity
     public long? RevisionId { get; set; }
 
     public long? ValidationId { get; set; }
+
+    /// <summary>The newest correction there was when the file was made; null when there was none. With it <see cref="Services.GeneratedFiles"/> knows whether the document changed since.</summary>
+    public long? CorrectionId { get; set; }
 
     /// <summary>A check of the file after it was made (an XRechnung read back and validated): "geprüft: 0 Fehler".</summary>
     public string? Check { get; set; }

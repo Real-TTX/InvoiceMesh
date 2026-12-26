@@ -12,6 +12,12 @@ public sealed class MappingInput
 {
     public SemanticDocument Semantic { get; init; } = new();
 
+    /// <summary>
+    /// The numbers the items had before the deleted ones were taken out (<see cref="SemanticDocument.WithoutEmptyItems(out IReadOnlyDictionary{string, IReadOnlyList{int}})"/>), so that an item
+    /// is known by the same place whatever is deleted before it. A list that is not in it has all of its items.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<int>> Places { get; init; } = new Dictionary<string, IReadOnlyList<int>>();
+
     public IReadOnlyList<SourceField> Raw { get; init; } = [];
 
     /// <summary>fileName, kind, syntax, standard, profile, version, method, receivedDate ...</summary>
@@ -48,7 +54,7 @@ public sealed record SourceCandidate(string Source, string? Value, bool Used);
 
 /// <summary>
 /// The outcome of one field (of one item in a repeating group): the value, where it came from, what was wrong. The items of a list inside a list are counted through the whole document;
-/// <paramref name="OuterItem"/> says in which item of the outer list they lie.
+/// <paramref name="OuterItem"/> says in which item of the outer list they lie, and <paramref name="Place"/> which item of the document an entry of a list stands for (see <see cref="ManualValue"/>).
 /// </summary>
 public sealed record FieldOutcome(
     string Target,
@@ -62,7 +68,8 @@ public sealed record FieldOutcome(
     string? Message,
     IReadOnlyList<SourceCandidate> Candidates,
     IReadOnlyList<string> Applied,
-    int? OuterItem = null)
+    int? OuterItem = null,
+    string? Place = null)
 {
     /// <summary>"invoice.number" or "lines[2].quantity" (1-based like the pages).</summary>
     public string Address => Item is { } i ? Target.Replace(".", $"[{i}].", StringComparison.Ordinal) : Target;
@@ -100,11 +107,16 @@ public static class MappingEngine
 {
     /// <summary>The context a source reference is resolved in: the document, or one item of a collection (which may lie in an item of another one).</summary>
     /// <param name="List">The business group the item is from ("BG-25"); null for the document and for an item of a raw list.</param>
-    private sealed record Context(SemanticItem? Item, string? RawPrefix, int? Index, Context? Outer = null, string? List = null);
+    /// <param name="Place">The place of the item in the document, which stays the same when another item is deleted: "BG-25[2]", or the path of its element.</param>
+    private sealed record Context(SemanticItem? Item, string? RawPrefix, int? Index, Context? Outer = null, string? List = null, string? Place = null);
 
     /// <summary>What one run works with: the raw fields by their paths, the values set by hand, and the sources that were asked for.</summary>
-    private sealed class Work(SchemaDefinition schema, MappingDefinition mapping, MappingInput input, IReadOnlyDictionary<string, string>? overrides)
+    private sealed class Work(SchemaDefinition schema, MappingDefinition mapping, MappingInput input, IReadOnlyCollection<ManualValue> manual)
     {
+        private readonly Dictionary<string, ManualValue> _manual = manual.GroupBy(m => m.Subject, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
+
+        private readonly HashSet<ManualValue> _applied = [];
+
         public SchemaDefinition Schema { get; } = schema;
 
         public MappingDefinition Mapping { get; } = mapping;
@@ -113,19 +125,26 @@ public static class MappingEngine
 
         public RawFields Raw { get; } = new(input.Raw);
 
-        public Dictionary<string, string> Overrides { get; } = new(overrides ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
-
-        public HashSet<string> AppliedOverrides { get; } = new(StringComparer.OrdinalIgnoreCase);
-
         /// <summary>The references of the rules, as "bt:BT-1", "BG-25:BT-153", "text:Kundennummer" and "xml:/Invoice/cbc:ID" (without indexes).</summary>
         public HashSet<string> Used { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public MappingReport Report { get; } = new();
+
+        /// <summary>The value a person set for this field of this item. One that was stored without its item (before those were known) counts for the entry with its number.</summary>
+        public ManualValue? ManualOf(string address, string? place)
+        {
+            var (own, byNumber) = (_manual.GetValueOrDefault(ManualValue.SubjectOf(address, place)), _manual.GetValueOrDefault(address));
+            _applied.UnionWith(new[] { own, byNumber }.OfType<ManualValue>());
+            return own ?? byNumber;
+        }
+
+        public IEnumerable<ManualValue> UnusedValues => _manual.Values.Where(m => !_applied.Contains(m));
     }
 
-    public static NormalizationResult Run(SchemaDefinition schema, MappingDefinition mapping, MappingInput input, IReadOnlyDictionary<string, string>? overrides = null)
+    /// <param name="manual">What a person set by hand. A value whose item or field is not there any more changes nothing and adds nothing; the report names it.</param>
+    public static NormalizationResult Run(SchemaDefinition schema, MappingDefinition mapping, MappingInput input, IReadOnlyCollection<ManualValue>? manual = null)
     {
-        var run = new Work(schema, mapping, input, overrides);
+        var run = new Work(schema, mapping, input, manual ?? []);
         run.Report.DefinitionProblems.AddRange(MappingCheck.Problems(schema, mapping).Select(p => p.Text));
         var data = new JsonObject();
         foreach (var group in schema.Groups.Where(g => g.Parent is not { Length: > 0 }))
@@ -134,7 +153,7 @@ public static class MappingEngine
             data[group.Key] = group.Repeating ? List(run, group, Items(run, group, context)) : Item(run, group, group.Label, context, []);
         }
 
-        run.Report.UnusedOverrides.AddRange(run.Overrides.Keys.Where(k => !run.AppliedOverrides.Contains(k)));
+        run.Report.UnusedOverrides.AddRange(run.UnusedValues.Select(m => m.Address));
         CollectUnused(run);
         return new NormalizationResult(data, run.Report);
     }
@@ -149,11 +168,10 @@ public static class MappingEngine
         }).ToList();
 
         var array = new JsonArray();
-        for (var i = 0; i < Math.Max(items.Count, OverrideCount(run, group)); i++)
+        for (var i = 0; i < items.Count; i++)
         {
-            var context = i < items.Count ? items[i] : new Context(new SemanticItem(), null, i + 1);
             var at = i;
-            array.Add(Item(run, group, group.Label, context, [.. inner.Select(l => (l.Child, at < l.Items.Count ? l.Items[at] : []))]));
+            array.Add(Item(run, group, group.Label, items[i], [.. inner.Select(l => (l.Child, l.Items[at]))]));
         }
 
         return array;
@@ -175,12 +193,11 @@ public static class MappingEngine
         return item;
     }
 
-    /// <summary>How many items the values set by hand ask for: a person may fill a list the document does not have.</summary>
-    private static int OverrideCount(Work run, SchemaGroup group)
+    /// <summary>The place of an item in the document as it was read, "BG-25[2]" or "BG-25[2]/BG-27[1]": the number it has there and not the one among the items that are left.</summary>
+    private static string PlaceOf(Work run, string? outer, string list, int index)
     {
-        var start = group.Key + "[";
-        return run.Overrides.Keys.Where(k => k.StartsWith(start, StringComparison.OrdinalIgnoreCase))
-            .Select(k => int.TryParse(k[start.Length..].Split(']')[0], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0).DefaultIfEmpty(0).Max();
+        var path = outer is null ? list : $"{outer}/{list}";
+        return $"{path}[{(run.Input.Places.TryGetValue(path, out var places) && index < places.Count ? places[index] : index) + 1}]";
     }
 
     /// <summary>The items of the list a group is filled from; for a list inside a list, those of the item it lies in.</summary>
@@ -196,8 +213,8 @@ public static class MappingEngine
         {
             var id = source[3..];
             return SemanticCatalog.Group(id)?.Parent is not null
-                ? [.. (outer.Item?.Items(id) ?? []).Select((item, i) => new Context(item, item.Origin, i + 1, outer, id))]
-                : inside ? [] : [.. run.Input.Semantic.Items(id).Select((item, i) => new Context(item, item.Origin, i + 1, List: id))];
+                ? [.. (outer.Item?.Items(id) ?? []).Select((item, i) => new Context(item, item.Origin, i + 1, outer, id, PlaceOf(run, outer.Place, id, i)))]
+                : inside ? [] : [.. run.Input.Semantic.Items(id).Select((item, i) => new Context(item, item.Origin, i + 1, List: id, Place: PlaceOf(run, null, id, i)))];
         }
 
         if (source.StartsWith("xml:", StringComparison.OrdinalIgnoreCase))
@@ -210,7 +227,7 @@ public static class MappingEngine
 
             // An item of a raw list has no business terms of its own: bt: finds nothing in it rather than the terms of the document.
             return path.Length == 0 ? [] : [.. run.Raw.Elements(path).Where(e => !inside || (outer.RawPrefix is not null && e.StartsWith(outer.RawPrefix + "/", StringComparison.Ordinal)))
-                .Select((e, i) => new Context(new SemanticItem(), e, i + 1, inside ? outer : null))];
+                .Select((e, i) => new Context(new SemanticItem(), e, i + 1, inside ? outer : null, Place: e))];
         }
 
         return [];
@@ -292,10 +309,9 @@ public static class MappingEngine
 
         // A value set by hand wins over everything; the candidates still show what the sources had.
         var address = context.Index is { } index ? $"{group.Key}[{index}].{field.Key}" : target;
-        if (run.Overrides.TryGetValue(address, out var manual))
+        if (run.ManualOf(address, context.Place) is { } manual)
         {
-            run.AppliedOverrides.Add(address);
-            (value, status, source, message, notation) = (string.IsNullOrWhiteSpace(manual) ? null : manual, FieldStatus.Manual, "Manuelle Korrektur", null, Notation.Plain);
+            (value, status, source, message, notation) = (string.IsNullOrWhiteSpace(manual.Value) ? null : manual.Value, FieldStatus.Manual, "Manuelle Korrektur", null, Notation.Plain);
         }
 
         JsonNode? node = null;
@@ -319,7 +335,7 @@ public static class MappingEngine
         }
 
         // A transformation that failed left its value behind; it is shown, but it is no result.
-        run.Report.Fields.Add(new FieldOutcome(target, groupLabel, field.Label, context.Index, value, status, field.Required, source, message, candidates, applied, context.Outer?.Index));
+        run.Report.Fields.Add(new FieldOutcome(target, groupLabel, field.Label, context.Index, value, status, field.Required, source, message, candidates, applied, context.Outer?.Index, context.Place));
         return status == FieldStatus.Invalid ? null : node;
     }
 

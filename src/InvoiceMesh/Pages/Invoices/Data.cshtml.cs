@@ -136,7 +136,7 @@ public sealed class DataModel(InvoiceService invoices, DefinitionService definit
         if (Open is not null)
         {
             OpenDefinition = Ctx.Schema?.Find(Open.Target)?.Field;
-            OpenCorrection = Ctx.ActiveCorrections(CorrectionScope.Target, report.TargetSchemaId).FirstOrDefault(c => string.Equals(c.Key, Open.Address, StringComparison.OrdinalIgnoreCase))?.Id;
+            OpenCorrection = Ctx.CorrectionOf(Open)?.Id;
         }
     }
 

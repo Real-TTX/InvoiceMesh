@@ -61,6 +61,8 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
 
     public bool IsNew { get; private set; }
 
+    private bool IsNewLine => IsNew && string.Equals(Group, SemanticCatalog.Lines, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Values of it were read with doubt; saving the page says that a person has looked at them.</summary>
     public bool IsUnsure { get; private set; }
 
@@ -93,13 +95,19 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
             return NotFound();
         }
 
-        await ShowAsync(id => Ctx.Corrected.Lookup(Key(id))?.Value);
+        await ShowAsync(id => Ctx.Corrected.Lookup(Key(id))?.Value ?? (id == LineNumbers.Term && IsNewLine ? LineNumbers.Next(Ctx.Corrected.Items(Group)) : null));
         return Page();
     }
 
     private async Task ShowAsync(Func<string, string?> value)
     {
         var (name, main) = Groups[Group];
+        if (IsNewLine)
+        {
+            // The number is filled in, and a person has to see what is filled in.
+            main = [LineNumbers.Term, .. main];
+        }
+
         Head(IsNew ? $"{name} hinzufügen" : $"{name} {Number}", Title, ("Belege", "/Invoices"), (Title, $"/Invoices/Details?id={Id}"), (IsNew ? "Neu" : $"{name} {Number}", null));
         ViewData["ActiveHref"] = "/Invoices";
         ViewData["Tabs"] = null;
@@ -169,6 +177,18 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
         {
             await ShowAsync(id => Request.Form[id]);
             return Page();
+        }
+
+        if (IsNewLine)
+        {
+            if (changes.All(c => c.Value is null || c.Key == Key(LineNumbers.Term)))
+            {
+                changes.Clear(); // only the number that was filled in: no line was entered
+            }
+            else if (changes.GetValueOrDefault(Key(LineNumbers.Term)) is null)
+            {
+                changes[Key(LineNumbers.Term)] = LineNumbers.Next(Ctx.Corrected.Items(Group)); // no invoice is valid with a line without a number
+            }
         }
 
         try

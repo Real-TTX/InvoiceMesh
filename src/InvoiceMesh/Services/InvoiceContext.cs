@@ -112,12 +112,32 @@ public sealed class InvoiceContext
 
     public List<GeneratedFile> Files { get; init; } = [];
 
-    /// <summary>The corrections that count: the newest per key, unless it was taken back.</summary>
+    /// <summary>The ids of those of <see cref="Files"/> that were made of the document as it is now (<see cref="GeneratedFiles.Current"/>).</summary>
+    public IReadOnlySet<long> CurrentFiles { get; init; } = new HashSet<long>();
+
+    public bool IsCurrent(GeneratedFile file) => CurrentFiles.Contains(file.Id);
+
+    /// <summary>The corrections that count: the newest per value (or per field of an item), unless it was taken back.</summary>
     public IEnumerable<InvoiceCorrection> ActiveCorrections(CorrectionScope scope, long? schemaId = null)
-        => Corrections.Where(c => c.Scope == scope && (scope == CorrectionScope.Source || c.TargetSchemaId == schemaId))
-            .GroupBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.OrderByDescending(c => c.Id).First())
-            .Where(c => !c.Reverted);
+        => Newest(Corrections.Where(c => c.Scope == scope && (scope == CorrectionScope.Source || c.TargetSchemaId == schemaId)));
+
+    /// <summary>The corrections that count, of the document and of every field list: those that can be taken back.</summary>
+    public IEnumerable<InvoiceCorrection> ActiveCorrections()
+        => ActiveCorrections(CorrectionScope.Source).Concat(Corrections.Where(c => c.Scope == CorrectionScope.Target).GroupBy(c => c.TargetSchemaId).SelectMany(Newest));
+
+    private static IEnumerable<InvoiceCorrection> Newest(IEnumerable<InvoiceCorrection> corrections)
+        => corrections.Where(c => !c.Ended).GroupBy(c => c.Subject, StringComparer.OrdinalIgnoreCase).Select(g => g.MaxBy(c => c.Id)!).Where(c => !c.Reverted);
+
+    /// <summary>The value set by hand that a field of the current data shows; null when its value comes from the document.</summary>
+    public InvoiceCorrection? CorrectionOf(FieldOutcome field)
+    {
+        var active = ActiveCorrections(CorrectionScope.Target, Report?.TargetSchemaId).ToLookup(c => c.Subject, StringComparer.OrdinalIgnoreCase);
+        return active[ManualValue.SubjectOf(field.Address, field.Place)].FirstOrDefault() ?? active[field.Address].FirstOrDefault();
+    }
+
+    /// <summary>What was set by hand for the fields of a field list, under the names they have after <paramref name="renames"/>.</summary>
+    public List<ManualValue> ManualValues(long schemaId, IReadOnlyList<KeyRename>? renames = null)
+        => [.. ActiveCorrections(CorrectionScope.Target, schemaId).Select(c => new ManualValue(KeyRenames.Follow(renames ?? [], c.Key), c.Value, c.Place))];
 
     /// <summary>The normalized data of the loaded revision, in the order of the user's schema (null before the first normalization).</summary>
     public string? NormalizedJson() => Data is null ? null : (Schema is null ? Data : SchemaData.Ordered(Schema, Data)).ToJsonString(CoreJson.Indented);
@@ -132,7 +152,7 @@ public sealed class InvoiceContext
         method = Extraction.Method,
         extracted = Extracted,
         corrected = Corrected,
-        corrections = Corrections.Select(c => new { c.Scope, c.Key, c.Value, c.PreviousValue, c.Reason, c.Reverted, c.UserName, c.CreateDate }),
+        corrections = Corrections.Select(c => new { c.Scope, c.Key, c.Place, c.Value, c.PreviousValue, c.Reason, c.Reverted, c.UserName, c.CreateDate }),
         messages = Messages,
         rawFields = Raw,
     }, indented: true);

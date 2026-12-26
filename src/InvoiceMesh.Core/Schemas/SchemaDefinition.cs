@@ -100,6 +100,9 @@ public sealed partial class SchemaDefinition
     [GeneratedRegex(@"^(?<group>[^\[.]+)\[(?<item>\d+)\]\.(?<field>.+)$")]
     private static partial Regex ItemAddress();
 
+    /// <summary>The field an address is about, without the number of the item: "lines.quantity" for "lines[2].quantity".</summary>
+    public static string TargetOf(string address) => ItemAddress().Match(address) is { Success: true } m ? Target(m.Groups["group"].Value, m.Groups["field"].Value) : address;
+
     /// <summary>"Positionen 2: Menge" for the address "lines[2].quantity" of a value; null when the schema has no such field.</summary>
     public string? NameOf(string address)
     {

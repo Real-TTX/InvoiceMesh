@@ -415,7 +415,7 @@ app.MapGet("/s/{token:guid}/file/{what}", async (Guid token, string what, long? 
             return await invoices.AttachmentAsync(link.InvoiceId, (int)fileId.Value, http.RequestAborted) is { } attached ? Results.File(attached.Bytes, "application/octet-stream", attached.Name) : Results.NotFound();
         case "generated" when link.AllowGenerated && fileId is { } gid:
             // Only a file made from the data the page shows: one of an earlier state would contradict them.
-            var generated = await ShareService.Current(db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile), link.Invoice!).FirstOrDefaultAsync(f => f.Id == gid);
+            var generated = await GeneratedFiles.Current(db).AsNoTracking().Include(f => f.StoredFile).FirstOrDefaultAsync(f => f.Id == gid && f.InvoiceId == link.InvoiceId);
             return generated?.StoredFile is null ? Results.NotFound() : await FileResults.SendAsync(http, files, generated.StoredFile, generated.StoredFile.FileName, forceDownload: true);
         case "report" when link.AllowGenerated:
             var ctx = await invoices.LoadAsync(link.InvoiceId);
