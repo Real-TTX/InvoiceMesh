@@ -815,6 +815,9 @@ namespace InvoiceMesh.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<Guid?>("ActionId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("timestamp with time zone");
 
@@ -898,6 +901,9 @@ namespace InvoiceMesh.Data.Migrations
 
                     b.Property<DateOnly?>("DueDate")
                         .HasColumnType("date");
+
+                    b.Property<long?>("DuplicateOfId")
+                        .HasColumnType("bigint");
 
                     b.Property<long?>("EmbeddedXmlFileId")
                         .HasColumnType("bigint");
@@ -1022,6 +1028,8 @@ namespace InvoiceMesh.Data.Migrations
                         .HasColumnType("boolean");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DuplicateOfId");
 
                     b.HasIndex("EmbeddedXmlFileId");
 

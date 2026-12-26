@@ -136,6 +136,7 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
             e.HasIndex(x => x.ProcessingStatus);
             e.HasIndex(x => x.ValidationStatus);
             e.HasIndex(x => x.InvoiceNumber);
+            e.HasIndex(x => x.DuplicateOfId);
             e.HasOne(x => x.OriginalFile).WithMany().HasForeignKey(x => x.OriginalFileId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.EmbeddedXmlFile).WithMany().HasForeignKey(x => x.EmbeddedXmlFileId).OnDelete(DeleteBehavior.Restrict);
         });
