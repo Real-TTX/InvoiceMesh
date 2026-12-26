@@ -1,4 +1,5 @@
 using System.Globalization;
+using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.UiKit;
 using Microsoft.AspNetCore.Mvc;
@@ -22,10 +23,10 @@ public sealed class VersionsModel(DefinitionEditor editor, DefinitionPreview pre
         var states = await Editor.StatesAsync(Id, Aborted);
         Table = TableModel.Of("versions", "Versionen", states,
         [
-            (new TableColumn("Seit"), s => Ui.NameWithSub(Fmt.Moment(s.Date), $"/Schemas/Version?id={Id}&stand={s.Date.Ticks.ToString(CultureInfo.InvariantCulture)}", s.Note)),
+            (new TableColumn("Seit", Primary: true), s => Ui.NameWithSub(Fmt.Moment(s.Date), $"/Schemas/Version?id={Id}&stand={s.Date.Ticks.ToString(CultureInfo.InvariantCulture)}", s.Note)),
             (new TableColumn("Was sich änderte"), s => Ui.Text(Summary(s))),
             (new TableColumn("Von", HideOnPhone: true), s => s.By is null ? Ui.None() : Ui.Text(s.By)),
-            (new TableColumn("Stand"), s => s.IsCurrent ? Ui.Pill("Aktiv", "ok", "check") : Ui.None()),
+            (new TableColumn("Status"), s => s.IsCurrent ? Labels.Pill(VersionState.Active) : Ui.None()),
         ]) with { EmptyTitle = "Noch keine Version", EmptyText = "Eine Version entsteht, wenn du die Felder aktivierst.", EmptyIcon = "history" };
         return Page();
     }

@@ -57,13 +57,12 @@ public sealed class IndexModel(ApiKeyService keys, TimeProvider clock) : PageMod
         Pager = result.Pager;
         Table = TableModel.Of("apikey-table", "API-Schlüssel", result.Items,
         [
-            (new TableColumn("Name"), k => Ui.NameWithSub(k.Name, $"/Admin/ApiKeys/Edit?id={k.Id}", Rights(k))),
+            (new TableColumn("Name", Primary: true), k => Ui.NameWithSub(k.Name, $"/Admin/ApiKeys/Edit?id={k.Id}", Rights(k))),
             (new TableColumn("Schlüssel", Mono: true, HideOnPhone: true), k => Ui.Text(k.KeyPrefix + "…")),
-            (new TableColumn("Zuletzt benutzt", HideOnPhone: true), k => Ui.Text(k.LastUsedDate is null ? "noch nie" : Fmt.Moment(k.LastUsedDate))),
-            (new TableColumn("Läuft ab", HideOnPhone: true), k => Ui.Text(k.ExpiresDate is null ? "nie" : Fmt.Date(k.ExpiresDate))),
-            (new TableColumn("Status"), k => !k.IsEnabled ? Ui.Pill("aus", "plain") : k.ExpiresDate <= now ? Ui.Pill("abgelaufen", "warn") : Ui.Pill("aktiv", "ok")),
-        ],
-        k => [new RowAction("edit", "Bearbeiten", $"/Admin/ApiKeys/Edit?id={k.Id}")]);
+            (new TableColumn("Zuletzt benutzt", HideOnPhone: true), k => Ui.Text(Labels.Last(k.LastUsedDate))),
+            (new TableColumn("Läuft ab", HideOnPhone: true), k => Ui.Text(k.ExpiresDate is null ? "Nie" : Fmt.Date(k.ExpiresDate))),
+            (new TableColumn("Status"), k => Labels.Pill(!k.IsEnabled ? EntryState.Off : k.ExpiresDate <= now ? EntryState.Expired : EntryState.Active)),
+        ]);
         Table = Table with
         {
             EmptyTitle = Toolbar.Total == 0 ? "Noch kein Schlüssel" : "Nichts gefunden",

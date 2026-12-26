@@ -7,7 +7,7 @@
         @Ui.Icon("edit")
         <div class="mat-alert__body">
             <strong>@(Model.Work.Active is null ? "Noch nicht aktiv." : changes == 1 ? "Entwurf mit einer Änderung." : $"Entwurf mit {changes} Änderungen.")</strong>
-            @(Model.Work.Active is null ? "Aktiviere die Felder, damit Rechnungen sie bekommen." : "Für Rechnungen gilt noch der aktive Stand.")
+            @(Model.Work.Active is null ? "Aktiviere die Felder, damit Rechnungen sie bekommen." : "Für Rechnungen gilt noch die aktive Version.")
         </div>
         <div class="im-draft__actions">
             <a class="mat-btn mat-btn--primary mat-btn--sm" href="/Schemas/Activate?id=@Model.Id">@Ui.Icon("check")<span>Aktivieren</span></a>
