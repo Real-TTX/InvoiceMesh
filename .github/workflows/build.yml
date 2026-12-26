@@ -209,10 +209,16 @@ jobs:
             echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
 
+      # Published for x64 and arm64 (a Raspberry Pi, an ARM server). The app is built once; only the packages of the arm64 image are installed under emulation.
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
           context: .
+          platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name == 'push' }}
           build-args: |
             Channel=${{ steps.ver.outputs.channel }}

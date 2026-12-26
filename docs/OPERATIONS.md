@@ -55,6 +55,9 @@ When the database is away for a while, documents that are being processed wait f
 ## Sign-in, sessions, second factor
 
 - Accounts are local (the e-mail address is the sign-in name); with MatIdentity connected, *Mit MatIdentity anmelden* stands beside it.
+- The first administrator of a new installation: without MatIdentity whoever opens it first (with `INVOICEMESH_SETUP_CODE` only who has the code). With MatIdentity
+  every page leads to its sign-in; whoever has the role `admin` for InvoiceMesh there is the administrator (without a code also the first person who signs in).
+  Until there is one, everybody else sees the setup page.
 - The first visitor becomes the administrator. Set `INVOICEMESH_SETUP_CODE` when the address can be reached by others before that: then the page asks for the code.
 - A session is a row in the database; the cookie only names it. The keys that protect the cookie are in `/data/keys`, so a restart of the container keeps everybody signed in.
   **Lose `/data/keys` and everybody has to sign in again; saved passwords (NAS, mailboxes, webhooks) and second factors have to be set up again.**

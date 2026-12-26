@@ -249,6 +249,8 @@ app.UseErrorAnswers(app.Environment.IsDevelopment());
 app.UseInvoiceApiErrors();
 app.UseTextCheck();
 
+// Signing out is a form, and after a sign-in through MatIdentity its answer goes on to MatIdentity: a browser follows that only where form-action names it.
+var formTargets = platform.Authority is { } authority ? "'self' " + new Uri(authority).GetLeftPart(UriPartial.Authority) : "'self'";
 app.Use(async (context, next) =>
 {
     var headers = context.Response.Headers;
@@ -258,7 +260,7 @@ app.Use(async (context, next) =>
     headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
     headers["Content-Security-Policy"] =
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; " +
-        "frame-src 'self' blob:; object-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+        "frame-src 'self' blob:; object-src 'self' blob:; base-uri 'self'; form-action " + formTargets + "; frame-ancestors 'self'";
     if (context.Request.Path.StartsWithSegments("/Admin") || context.Request.Path.StartsWithSegments("/Account"))
     {
         // They show keys, codes and links that are meant to be seen once. (The same words the forms' token sets, so that it does not complain.)
@@ -287,19 +289,21 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAnonymousBodyLimit();
 
-// While there is no administrator the only page is the one that makes the first one.
+// While there is no administrator the only page is the one that makes the first one. With MatIdentity everybody signs in there first: whoever comes back as an
+// administrator is the first one, and nobody meets the setup page on the way. It stays for the others, and for a MatIdentity that does not answer.
 app.Use(async (context, next) =>
 {
     var path = context.Request.Path;
     if (!path.StartsWithSegments("/Account/Setup") && !path.StartsWithSegments("/health") && !path.StartsWithSegments("/api")
-        // With MatIdentity the first person who signs in there becomes the administrator.
         && !(platform.IdentityEnabled && (path.StartsWithSegments("/Account/Login") || path.StartsWithSegments(MatIdentitySignIn.CallbackPath))) && !path.StartsWithSegments("/css")
         && !path.StartsWithSegments("/js") && !path.StartsWithSegments("/_content") && !path.StartsWithSegments("/img") && !path.StartsWithSegments("/Offline")
         && !path.Value!.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) && !path.Value.EndsWith(".webmanifest", StringComparison.OrdinalIgnoreCase)
         && path.Value != "/sw.js"
         && !await context.RequestServices.GetRequiredService<SetupState>().HasAdminAsync(context.RequestServices))
     {
-        context.Response.Redirect("/Account/Setup");
+        var signInFirst = platform.IdentityEnabled && context.User.Identity?.IsAuthenticated != true;
+        context.Response.Redirect(!signInFirst ? "/Account/Setup"
+            : HttpMethods.IsGet(context.Request.Method) ? "/Account/Login?returnUrl=" + Uri.EscapeDataString(path + context.Request.QueryString) : "/Account/Login");
         return;
     }
 
