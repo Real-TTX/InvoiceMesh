@@ -177,11 +177,11 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
     {
         using var client = await SignedInAsync();
         var token = await AppFixture.TokenAsync(client, "/Invoices/Upload");
-        async Task<System.Text.Json.JsonElement> RoundAsync(string number, int added, bool last, string missing = "", string ending = ".xml")
+        async Task<System.Text.Json.JsonElement> RoundAsync(string number, int added, bool last, string missing = "", bool isEmpty = false)
         {
             using var body = new MultipartFormDataContent
             {
-                { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(Core.Samples.Bytes("xrechnung-ubl.xml")).Replace("RE-2026-0815", number, StringComparison.Ordinal))), "Files", number + ending },
+                { new ByteArrayContent(isEmpty ? [] : System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(Core.Samples.Bytes("xrechnung-ubl.xml")).Replace("RE-2026-0815", number, StringComparison.Ordinal))), "Files", number + ".xml" },
                 { new StringContent(token), "__RequestVerificationToken" }, { new StringContent($"{added}"), "added" }, { new StringContent("0"), "doubles" }, { new StringContent(missing), "missing" }, { new StringContent(last ? "true" : "false"), "last" },
             };
             using var answer = await client.PostAsync("/Invoices/Upload?handler=Round", body);
@@ -195,14 +195,14 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
         Assert.Contains("2 Belege sind da und werden gelesen.", await AppFixture.TextAsync(client, "/Invoices"), StringComparison.Ordinal);
 
         // What did not come in of any round is named at the end, on the page, not in a message that disappears.
-        var three = await RoundAsync("RUNDE-3", 0, last: true, missing: "Bild.gif ging nicht", ending: ".exe");
+        var three = await RoundAsync("RUNDE-3", 0, last: true, missing: "Bild.gif ging nicht", isEmpty: true);
         Assert.Equal(System.Text.Json.JsonValueKind.Null, three.GetProperty("url").ValueKind);
         var names = three.GetProperty("missing").GetString()!;
         Assert.StartsWith("Bild.gif ging nicht\n", names, StringComparison.Ordinal);
-        Assert.Contains("RUNDE-3.exe", names, StringComparison.Ordinal);
+        Assert.Contains("RUNDE-3.xml", names, StringComparison.Ordinal);
         using var report = await client.PostAsync("/Invoices/Upload?handler=Report", new FormUrlEncodedContent([new("added", "4"), new("missing", names), new("__RequestVerificationToken", token)]));
         var text = await AppFixture.TextAsync(report);
         Assert.Contains("4 Belege aufgenommen, 2 nicht.", text, StringComparison.Ordinal);
-        Assert.Contains("RUNDE-3.exe", text, StringComparison.Ordinal);
+        Assert.Contains("RUNDE-3.xml", text, StringComparison.Ordinal);
     }
 }
