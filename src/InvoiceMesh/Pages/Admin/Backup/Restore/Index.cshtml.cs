@@ -23,7 +23,7 @@ public sealed class IndexModel(BackupCatalog catalog, BackupService backups) : B
     public async Task OnGetAsync()
     {
         BackupHead("Wiederherstellen", ("Wiederherstellen", "/Admin/Backup/Restore"));
-        backups.CleanStaged();
+        backups.CleanTemporary();
         var shelf = await catalog.ShelfAsync(HttpContext.RequestAborted);
         Unreachable = shelf.Unreachable;
         var total = shelf.Backups.Count;

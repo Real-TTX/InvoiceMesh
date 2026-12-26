@@ -71,7 +71,7 @@ public sealed class BackupService(
     /// <summary>Writes the backup to a file in the temporary folder (encrypted when there is a passphrase). The caller deletes the file.</summary>
     public async Task<BackupFile> CreateFileAsync(BackupScope scope, string? passphrase, CancellationToken ct = default)
     {
-        var zipPath = Path.Combine(TempDirectory, $"im-backup-{Guid.NewGuid():N}.zip");
+        var zipPath = Path.Combine(TempDirectory, $"{MadePrefix}{Guid.NewGuid():N}.zip");
         string? encryptedPath = null;
         try
         {
@@ -410,7 +410,7 @@ public sealed class BackupService(
     /// </summary>
     public async Task<string> StageAsync(Stream source, string? passphrase, CancellationToken ct = default)
     {
-        var raw = Path.Combine(TempDirectory, $"im-raw-{Guid.NewGuid():N}.tmp");
+        var raw = Path.Combine(TempDirectory, $"{RawPrefix}{Guid.NewGuid():N}.tmp");
         var plain = Path.Combine(TempDirectory, $"{StagedPrefix}{Guid.NewGuid():N}.zip");
         try
         {
@@ -457,6 +457,12 @@ public sealed class BackupService(
 
     public const string StagedPrefix = "im-restore-";
 
+    private const string MadePrefix = "im-backup-";
+
+    private const string RawPrefix = "im-raw-";
+
+    private static readonly string[] TemporaryPrefixes = [StagedPrefix, MadePrefix, RawPrefix];
+
     /// <summary>The folder of the copies that are made before a restore, inside the backups of the volume.</summary>
     public const string SafetyFolderName = "vor-wiederherstellung";
 
@@ -472,10 +478,19 @@ public sealed class BackupService(
         return File.Exists(path) ? path : null;
     }
 
-    /// <summary>Removes staged files that nobody went on with.</summary>
-    public void CleanStaged()
+    /// <summary>
+    /// Removes temporary files that nobody comes back to: a restore nobody went on with, and what an end in the middle of a backup left behind (that one is readable by everybody, even when the
+    /// backup was to get a password). Without <paramref name="before"/> it is what has not changed for two hours, and nothing while a backup is made or restored: that may take longer.
+    /// </summary>
+    public void CleanTemporary(DateTime? before = null)
     {
-        foreach (var f in new DirectoryInfo(TempDirectory).GetFiles().Where(f => (f.Name.StartsWith(StagedPrefix, StringComparison.Ordinal) || f.Name.StartsWith("im-raw-", StringComparison.Ordinal)) && f.LastWriteTimeUtc < clock.GetUtcNow().UtcDateTime.AddHours(-2)))
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var limit = before ?? clock.GetUtcNow().UtcDateTime.AddHours(-2);
+        foreach (var f in new DirectoryInfo(TempDirectory).GetFiles("im-*").Where(f => TemporaryPrefixes.Any(p => f.Name.StartsWith(p, StringComparison.Ordinal)) && f.LastWriteTimeUtc < limit))
         {
             TryDelete(f.FullName);
         }
