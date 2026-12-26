@@ -1,0 +1,45 @@
+Musterwerk GmbH · Hafenstr. 12 · 20457 Hamburg
+
+Beispiel AG
+Ringweg 4
+50667 Köln
+
+Rechnung Nr. 2026-781
+Datum: 03.12.2026
+
+Artikel                                  Menge       Einzelpreis         Betrag
+Regalboden 80 cm                             6             18,50         111,00
+Regalwinkel, Paar                           12              4,75          57,00
+
+Zwischensumme                                                            168,00 €
+Versandkosten                                                             10,00 €
+USt. 19 %                                                                 33,82 €
+Rechnungsbetrag                                                          211,82 €
+
+Zahlbar innerhalb von 14 Tagen.
+USt-IdNr. DE123456789
+%%
+BT-1 = 2026-781
+BT-2 = 2026-12-03
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Zahlbar innerhalb von 14 Tagen.
+BT-27 = Musterwerk GmbH
+BT-31 = DE123456789
+BT-35 = Hafenstr. 12
+BT-37 = Hamburg
+BT-38 = 20457
+BT-44 = Beispiel AG
+BT-50 = Ringweg 4
+BT-52 = Köln
+BT-53 = 50667
+BT-106 = 168
+BT-108 = 10
+BT-109 = 178
+BT-110 = 33.82
+BT-112 = 211.82
+BT-115 = 211.82
+% 19 | 178 | 33.82
++ Versandkosten | | 10
+> 1 | Regalboden 80 cm | 6 | | 18.5 | | 111
+> 2 | Regalwinkel, Paar | 12 | | 4.75 | | 57
