@@ -42,11 +42,16 @@ public sealed class DefinitionPreview(ImDbContext db, InvoiceService invoices)
     public async Task<List<SampleChoice>> SamplesAsync(MappingSet? set = null, CancellationToken ct = default)
         => [.. (await NewestAsync(set, ct)).Take(100).Select(i => new SampleChoice(i.Id, i.InvoiceNumber ?? i.FileName, string.Join(" · ", new[] { i.SellerName, i.FormatCode }.Where(s => !string.IsNullOrWhiteSpace(s)))))];
 
-    /// <summary>The document to try the fields with: the one that was chosen, otherwise the newest.</summary>
+    /// <summary>The document to try the fields with: the one that was chosen, otherwise the newest with the values of an invoice.</summary>
     public async Task<InvoiceContext?> SampleAsync(long? id, MappingSet? set = null, CancellationToken ct = default)
     {
         var chosen = id is null ? null : await Readable.FirstOrDefaultAsync(i => i.Id == id, ct);
-        chosen = chosen is not null && Fits(set, chosen) ? chosen : (await NewestAsync(set, ct)).FirstOrDefault();
+        if (chosen is null || !Fits(set, chosen))
+        {
+            var newest = (await NewestAsync(set, ct)).ToList();
+            chosen = newest.Find(i => i.InvoiceNumber is not null) ?? newest.FirstOrDefault();
+        }
+
         return chosen is null ? null : await invoices.LoadAsync(chosen.Id, ct);
     }
 

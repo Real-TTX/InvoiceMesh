@@ -16,6 +16,10 @@ public static class DocumentViews
     /// <summary>The file could not be read.</summary>
     public static readonly Expression<Func<InvoiceDocument, bool>> Failed = i => i.ProcessingStatus == ProcessingStatus.Failed;
 
+    /// <summary>Everything a person has to do something about: <see cref="Review"/> and <see cref="Failed"/>. The number at the menu, on the start page and over the list.</summary>
+    public static readonly Expression<Func<InvoiceDocument, bool>> ToDo = i => i.ProcessingStatus == ProcessingStatus.Failed
+        || (i.ProcessingStatus == ProcessingStatus.Processed && i.ReviewedDate == null && (i.NeedsReview || i.ValidationStatus == ValidationStatus.Invalid));
+
     /// <summary>Queued or being processed right now.</summary>
     public static readonly Expression<Func<InvoiceDocument, bool>> Waiting = i =>
         i.ProcessingStatus == ProcessingStatus.Queued || i.ProcessingStatus == ProcessingStatus.Processing;

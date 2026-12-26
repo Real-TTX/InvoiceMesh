@@ -72,7 +72,10 @@ public sealed class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
 
     public bool IsAdmin => Role == UserRole.Admin;
 
-    public string? IpAddress => accessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
+    public string? IpAddress => TextOf(accessor.HttpContext?.Connection.RemoteIpAddress);
+
+    /// <summary>An address as people know it: one of IPv4 that came in through a socket of IPv6 without the "::ffff:" before it.</summary>
+    public static string? TextOf(System.Net.IPAddress? address) => (address is { IsIPv4MappedToIPv6: true } ? address.MapToIPv4() : address)?.ToString();
 
     public IDisposable RunAs(long? userId, string? name, UserRole role = UserRole.Admin)
     {

@@ -1,3 +1,4 @@
+using InvoiceMesh.UiKit;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,8 @@ public sealed class ProcessingWorker(IServiceScopeFactory scopes, ProcessingQueu
                         queue.Enqueue(id, ProcessingLane.Scans);
                         continue;
                     }
+
+                    scope.ServiceProvider.GetRequiredService<NavCounts>().Invalidate();
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {

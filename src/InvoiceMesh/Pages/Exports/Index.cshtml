@@ -13,7 +13,7 @@
 }
 
 <div class="im-export">
-    <form class="mat-form im-export__choice" method="post" asp-page-handler="Download" data-live="@Url.Page("/Exports/Index", "Preview")" novalidate>
+    <form class="mat-form im-export__choice" method="post" asp-page-handler="Download" data-live-preview="@Url.Page("/Exports/Index", "Preview")" novalidate>
         <input type="hidden" name="ids" value="@Model.Ids" />
         <div class="mat-card">
             <div class="mat-card__body im-stack">
@@ -26,11 +26,11 @@
                 <mat-field name="to" label="Bis" kind="date-picker" value="@Fmt.Iso(Model.To)" optional show-if="#scope" show-value="Period" />
                 <mat-field name="valid" label="Ungültige auslassen" kind="switch" value="@Model.OnlyValid" show-if="#scope" show-value="New,All,Done,Review,Period" />
                 <div class="mat-btn-row mat-btn-row--plain">
-                    <button type="submit" class="mat-btn mat-btn--primary" data-live-after>@Ui.Icon("download")<span>Herunterladen</span></button>
+                    <button type="submit" class="mat-btn mat-btn--primary" id="export-go" data-live-part data-live-after disabled="@(Model.Preview is not { Documents: > 0 })">@Ui.Icon("download")<span>Herunterladen</span></button>
                     <a class="mat-btn mat-btn--secondary" id="export-profile" data-live-part href="/Exports/Edit?id=@Model.ProfileId">@Ui.Icon("edit")<span>Profil bearbeiten</span></a>
                 </div>
             </div>
         </div>
     </form>
-    <partial name="_Preview" model="(Model.Preview, Model.Problem, Model.Invalid)" />
+    <partial name="_Preview" model="(Model.Preview, Model.Problem, Model.Invalid, Model.Nothing)" />
 </div>

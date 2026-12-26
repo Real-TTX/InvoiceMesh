@@ -16,6 +16,7 @@ public sealed class DocumentListService(ImDbContext db, InvoiceService invoices)
     /// <summary>The views of the list by the key in the address; the empty key is the whole list.</summary>
     public static readonly IReadOnlyDictionary<string, Expression<Func<InvoiceDocument, bool>>> Views = new Dictionary<string, Expression<Func<InvoiceDocument, bool>>>(StringComparer.Ordinal)
     {
+        ["todo"] = DocumentViews.ToDo,
         ["review"] = DocumentViews.Review,
         ["failed"] = DocumentViews.Failed,
         ["waiting"] = DocumentViews.Waiting,

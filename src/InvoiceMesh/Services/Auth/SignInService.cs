@@ -126,7 +126,7 @@ public sealed class SignInService(ImDbContext db, ConfigStore config, TimeProvid
             CreateUserId = user.Id,
             ExpiresDate = now.AddDays(Math.Max(1, config.Current.Security.SessionDays)),
             LastSeenDate = now,
-            IpAddress = http.Connection.RemoteIpAddress?.ToString(),
+            IpAddress = CurrentUser.TextOf(http.Connection.RemoteIpAddress),
             UserAgent = Truncate(http.Request.Headers.UserAgent.ToString(), 300),
             IdentityToken = identityToken is null ? null : secrets.Protect(identityToken),
             IdentitySessionId = identitySessionId,

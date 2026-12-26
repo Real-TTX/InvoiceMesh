@@ -50,6 +50,9 @@ public sealed class IndexModel(ExportService exports, TimeProvider clock) : Page
     /// <summary>How many documents of the choice are left out because they are invalid.</summary>
     public int Invalid { get; private set; }
 
+    /// <summary>What to say when no document fits.</summary>
+    public string Nothing { get; private set; } = "Wähle andere Belege.";
+
     public string? Problem { get; private set; }
 
     private IReadOnlyList<long> Selected => IdList.Parse(Ids);
@@ -121,7 +124,11 @@ public sealed class IndexModel(ExportService exports, TimeProvider clock) : Page
         Profiles = [.. (await exports.ProfilesAsync(ct)).Select(p => new Choice(p.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), p.Name))];
         if (Scope is null || (Scope == ExportScope.Selected && Selected.Count == 0) || (Scope == ExportScope.New && Profile.LastExportDate is null))
         {
-            Scope = Selected.Count > 0 ? ExportScope.Selected : Profile.LastExportDate is null ? ExportScope.All : ExportScope.New;
+            Scope = Selected.Count > 0 ? ExportScope.Selected : ExportScope.New;
+            if (Scope == ExportScope.New && (Profile.LastExportDate is null || await exports.CountAsync(Choice, Profile, ct) == 0))
+            {
+                Scope = ExportScope.All;
+            }
         }
 
         async Task<string> Label(string text, ExportScope scope) => $"{text} ({Fmt.Integer(await exports.CountAsync(Choice with { Scope = scope }, Profile, ct))})";
@@ -145,6 +152,7 @@ public sealed class IndexModel(ExportService exports, TimeProvider clock) : Page
         {
             var ids = await exports.SelectAsync(Choice, Profile, ct);
             Preview = await exports.PreviewAsync(Profile.TargetSchemaId, ExportService.Options(Profile), ids, ct);
+            Nothing = Scope == ExportScope.New && Profile.LastExportDate is { } since ? $"Seit dem Export am {Fmt.Moment(since)} ist nichts Neues da." : Nothing;
             Invalid = Scope == ExportScope.Selected || !OnlyValid ? 0 : await exports.CountAsync(Choice with { OnlyValid = false }, Profile, ct) - ids.Count;
         }
         catch (DefinitionException ex)

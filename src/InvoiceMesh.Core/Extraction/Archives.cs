@@ -62,7 +62,7 @@ public static class Archives
             archive = new ZipArchive(zip, ZipArchiveMode.Read, leaveOpen: true);
             entries = archive.Entries;
         }
-        catch (Exception ex) when (ex is InvalidDataException or IOException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException) // a file of a few bytes ends in the last one
         {
             budget.Skipped.Add($"{(prefix.Length == 0 ? "Das ZIP" : $"„{prefix.TrimEnd('/')}“")} ist beschädigt und lässt sich nicht öffnen.");
             yield break;

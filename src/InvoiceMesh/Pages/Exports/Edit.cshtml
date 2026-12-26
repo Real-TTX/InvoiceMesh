@@ -6,7 +6,7 @@
 }
 
 <div class="im-export">
-    <form class="mat-form im-stack" method="post" asp-page-handler="" asp-route-id="@Model.Id" data-live="@Url.Page("/Exports/Edit", "Preview", new { id = Model.Id })" novalidate>
+    <form class="mat-form im-stack" method="post" asp-page-handler="" asp-route-id="@Model.Id" data-live-preview="@Url.Page("/Exports/Edit", "Preview", new { id = Model.Id })" novalidate>
         <partial name="_MatFormSummary" model="ViewData.ModelState" />
         <im-card title="Profil" icon="download" body-class="im-stack">
             <mat-field name="Input.Name" label="Name" value="@input.Name" required maxlength="200" autocomplete="off" />
@@ -92,5 +92,5 @@
             <mat-buttons save="Speichern" back="/Exports/Profiles" />
         }
     </form>
-    <partial name="_Preview" model="(Model.Preview, Model.Problem, 0)" />
+    <partial name="_Preview" model='(Model.Preview, Model.Problem, 0, "Sobald Belege da sind, siehst du hier den Anfang der Datei.")' />
 </div>

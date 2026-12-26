@@ -102,7 +102,7 @@ public sealed class IndexModel(DocumentListService documents, OverviewService ov
             SelectForm = BulkForm,
             Columns = [.. columns.Select(c => c.Item1)],
             Rows = [.. result.Items.Select(i => new TableRow([.. columns.Select(c => c.Item2(i))], [], i.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), i.InvoiceNumber ?? i.FileName))],
-            EmptyTitle = Toolbar.AnyActive ? "Nichts gefunden" : View switch { "review" => "Nichts zu prüfen", "failed" => "Alle Dateien sind lesbar", "waiting" => "Alles verarbeitet", _ => "Keine Belege" },
+            EmptyTitle = Toolbar.AnyActive ? "Nichts gefunden" : View switch { "todo" or "review" => "Alles erledigt", "failed" => "Alle Dateien sind lesbar", "waiting" => "Alles verarbeitet", _ => "Keine Belege" },
             EmptyText = Toolbar.AnyActive ? "Ändere die Suche oder den Filter." : "",
             EmptyIcon = Toolbar.AnyActive ? "search" : "check-circle",
         };
@@ -112,7 +112,12 @@ public sealed class IndexModel(DocumentListService documents, OverviewService ov
     {
         SavedView Of(string? key, string label, int count, string? tone = null) => new(key ?? "all", label, key is null ? "/Invoices" : "/Invoices?view=" + key, count, count > 0 ? tone : null, View == key, Fixed: true);
         yield return Of(null, "Alle", f.Documents);
-        yield return Of("review", "Zu prüfen", f.Review, "warn");
+        yield return Of("todo", "Zu erledigen", f.Review + f.Failed, "warn");
+        if (View == "review")
+        {
+            yield return Of("review", "Zu prüfen", f.Review, "warn");
+        }
+
         if (f.Failed > 0 || View == "failed")
         {
             yield return Of("failed", "Nicht lesbar", f.Failed, "error");

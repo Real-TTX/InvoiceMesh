@@ -88,6 +88,18 @@ function fail(message) {
   ]);
   if (!page.url().includes('/Invoices')) fail('an uploaded file does not lead to the documents: ' + page.url());
 
+  // typing alone saves nothing: a name is written into a new profile and a new field, and the person leaves again
+  const countOf = async (url, rows) => { await open(url); return (await page.$$(rows)).length; };
+  for (const [list, rows, form, field] of [['/Exports/Profiles', 'main table tbody tr', '/Exports/Edit', '#Input_Name'], ['/Schemas/Edit?id=1', 'main [data-order] > li', '/Schemas/Field?id=1&group=invoice', '#Input_Label']]) {
+    const before = await countOf(list, rows);
+    await open(form);
+    await page.fill(field, 'Nur getippt');
+    await page.waitForTimeout(1200);
+    if (await page.inputValue(field) !== 'Nur getippt') fail(`${form} loses what is typed`);
+    const after = await countOf(list, rows);
+    if (before === 0 || after !== before) fail(`typing on ${form} saved something: ${before} entries before, ${after} after`);
+  }
+
   // every page that can be reached by a link, one of each kind; the documents one by one
   const seen = new Map();
   const queue = ['/', '/Invoices', '/Invoices/Upload', '/Schemas', '/Mappings', '/Exports', '/Formats', '/About', '/Account/Profile', '/Admin/System'];

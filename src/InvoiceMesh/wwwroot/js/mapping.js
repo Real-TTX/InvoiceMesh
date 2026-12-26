@@ -1,5 +1,5 @@
 // Behaviour of the pages for the fields and their sources.
-//   form[data-live]            is sent with every change and drawn again from the answer: only the parts marked data-live-area are taken, so what is typed keeps its place.
+//   form[data-live-rule]       is sent with every change and drawn again from the answer: only the parts marked data-live-area are taken, so what is typed keeps its place.
 //                              A change inside [data-live-step] redraws the whole form (a source came, a change went); any other only the result ([data-live-area="result"]).
 //   ul[data-order="group"]     the fields of a group: a new order is stored at once with form[data-order-form]
 //   form[data-send-on-change]  the choice of the document the values come from
@@ -11,7 +11,7 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
   // ---- the form that shows its result
-  var form = $('form[data-live]');
+  var form = $('form[data-live-rule]');
   var running = null, timer = null, isStep = false;
 
   function send(step) {

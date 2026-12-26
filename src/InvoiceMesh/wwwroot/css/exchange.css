@@ -40,8 +40,8 @@
   :is(#plan-form, #intake-form) > .mat-btn-row--form:has(> :nth-child(5)) > .mat-btn--primary > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (max-width: 600px) {
-  .im-check { flex-wrap: wrap; }
-  .im-check > .mat-alert__body { flex-basis: calc(100% - 3rem); }
+  .mat-alert.im-check { flex-wrap: wrap; }
+  .mat-alert.im-check > .mat-alert__body { flex-basis: calc(100% - 3rem); }
 }
 
 /* ---- The page behind a link: the invoice, what matters of it, its files ----

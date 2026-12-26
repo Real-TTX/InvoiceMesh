@@ -1,5 +1,5 @@
 // Behaviour of the pages for exports, planned exports, intake and links.
-//   form[data-live="url"]          every change of the form is posted there; the answer is the same page, and its parts marked data-live-part replace those shown
+//   form[data-live-preview="url"]  every change of the form is posted there; the answer is the same page, and its parts marked data-live-part replace those shown
 //   [data-live-part="names"]       replaced only when one of these fields changed (without names: always)
 //   [data-live-after]              on the button that downloads the file: the parts are asked for again afterwards (the choice "new" is a different one then)
 //   [data-check-all|none="#list"]  ticks all or none of a list
@@ -11,7 +11,7 @@
   var $$ = function (sel, scope) { return Array.prototype.slice.call((scope || document).querySelectorAll(sel)); };
 
   // ---- a form whose result is shown while it is filled in
-  $$('form[data-live]').forEach(function (form) {
+  $$('form[data-live-preview]').forEach(function (form) {
     var timer = null, asked = 0, changed = {};
 
     function refresh() {
@@ -22,7 +22,7 @@
         return !only.length || only.some(function (n) { return names.indexOf(n) >= 0; });
       });
       parts.forEach(function (p) { p.setAttribute('aria-busy', 'true'); });
-      fetch(form.getAttribute('data-live'), { method: 'POST', body: new FormData(form), credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) {
+      fetch(form.getAttribute('data-live-preview'), { method: 'POST', body: new FormData(form), credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) {
         if (!r.ok || r.redirected) { throw new Error(String(r.status)); }
         return r.text();
       }).then(function (html) {

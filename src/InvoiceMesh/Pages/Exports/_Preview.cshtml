@@ -1,4 +1,4 @@
-@model (ExportPreview? Preview, string? Problem, int Invalid)
+@model (ExportPreview? Preview, string? Problem, int Invalid, string Nothing)
 @*
     The start of the file: rows of a CSV file as they stand in it, or the first lines of JSON and XML. It is made again with every change of the form beside it
     (exchange.js), so it is what the download will hold.
@@ -23,7 +23,7 @@
         <div class="mat-empty">
             <span class="mat-empty__icon">@Ui.Icon("file-text")</span>
             <div class="mat-empty__title">Keine Belege</div>
-            <p>@(Model.Invalid > 0 ? $"{Ui.Plural(Model.Invalid, "ungültiger Beleg ist", "ungültige Belege sind")} ausgelassen." : "Wähle andere Belege.")</p>
+            <p>@(Model.Invalid > 0 ? $"{Ui.Plural(Model.Invalid, "ungültiger Beleg ist", "ungültige Belege sind")} ausgelassen." : Model.Nothing)</p>
         </div>
     }
     else

@@ -57,7 +57,7 @@
             </ul>
             @if (Model.ToDoCount > Model.ToDo.Count)
             {
-                <div class="mat-card__foot"><a href="/Invoices?view=@(Model.Figures.Review > 0 ? "review" : "failed")">Alle @Fmt.Integer(Model.ToDoCount) anzeigen</a></div>
+                <div class="mat-card__foot"><a href="/Invoices?view=todo">Alle @Fmt.Integer(Model.ToDoCount) anzeigen</a></div>
             }
         }
     </section>
