@@ -59,7 +59,7 @@ public static class Transforms
     public static readonly IReadOnlyList<TransformInfo> All =
     [
         new("upper", "Großbuchstaben", "„de“ wird „DE“."),
-        new("lower", "Kleinbuchstaben", "„Info@Firma.DE“ wird „info@firma.de“."),
+        new("lower", "Kleinbuchstaben", "„Info@Example.COM“ wird „info@example.com“."),
         new("trim", "Leerzeichen am Rand entfernen", "Vorne und hinten."),
         new("collapse", "In eine Zeile schreiben", "Zeilenumbrüche und mehrere Leerzeichen werden zu einem Leerzeichen."),
         new("firstline", "Nur die erste Zeile", "Der Rest fällt weg."),
