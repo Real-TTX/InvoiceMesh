@@ -13,6 +13,17 @@ public sealed class UploadModel(IntakeService intake, ActivityLogger log, NavCou
 {
     public const int MaxFiles = 50;
 
+    /// <summary>So many files that did not come in are named; a ZIP can hold hundreds.</summary>
+    public const int MaxShown = 50;
+
+    /// <param name="Added">How many documents came in.</param>
+    /// <param name="Fault">Why InvoiceMesh itself took no more, when that is the reason.</param>
+    /// <param name="Missing">What did not come in, one line for each file.</param>
+    public sealed record UploadReport(int Added, string? Fault, IReadOnlyList<string> Missing);
+
+    /// <summary>Set when something did not come in. It stays on the page until the person goes on: a message that disappears would take the names along.</summary>
+    public UploadReport? Report { get; private set; }
+
     [BindProperty]
     public List<IFormFile> Files { get; set; } = [];
 
@@ -29,15 +40,11 @@ public sealed class UploadModel(IntakeService intake, ActivityLogger log, NavCou
             return RedirectToPage();
         }
 
-        var outcome = new IntakeOutcome();
-        foreach (var file in Files.Take(MaxFiles))
-        {
-            await using var content = file.OpenReadStream();
-            outcome.Add(await intake.AddAsync(file.FileName, content, InvoiceSource.Upload, user.Name is { } name ? $"hochgeladen von {name}" : null, HttpContext.RequestAborted));
-        }
+        var files = Files.Select(f => new IncomingFile(f.FileName, f.OpenReadStream)).ToList();
+        var outcome = await intake.AddAllAsync([.. files.Take(MaxFiles)], InvoiceSource.Upload, user.Name is { } name ? $"hochgeladen von {name}" : null);
+        outcome.Problems.AddRange(files.Skip(MaxFiles).Select(f => $"„{f.Name}“ ist eine zu viel: Es gehen {MaxFiles} Dateien auf einmal."));
 
         var added = outcome.Added.Select(a => a.Document.Id).ToList();
-        var problems = outcome.Problems;
         var duplicates = outcome.Duplicates;
 
         counts.Invalidate();
@@ -46,9 +53,10 @@ public sealed class UploadModel(IntakeService intake, ActivityLogger log, NavCou
             await log.LogAsync("Belege hochgeladen", "Invoice", added.Count == 1 ? added[0] : null, $"{added.Count} Datei(en)");
         }
 
-        if (problems.Count > 0)
+        if (outcome.Problems.Count + outcome.NotTaken.Count > 0)
         {
-            FlashError(string.Join(" ", problems));
+            Report = new UploadReport(added.Count, outcome.Fault, [.. outcome.Problems, .. outcome.NotTaken]);
+            return Page();
         }
 
         if (added.Count == 0)

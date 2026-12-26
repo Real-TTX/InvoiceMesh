@@ -48,6 +48,9 @@ public sealed partial class InvoiceService(
 
     public sealed record AddResult(InvoiceDocument Document, InvoiceDocument? DuplicateOf);
 
+    /// <summary>Where a document came from, as it fits its column.</summary>
+    public static string? DetailOf(string? sourceDetail) => sourceDetail is { Length: > 500 } ? sourceDetail[..500] : sourceDetail;
+
     /// <summary>Stores the original as it came and queues the document for processing.</summary>
     public async Task<AddResult> AddAsync(byte[] bytes, string fileName, InvoiceSource source = InvoiceSource.Upload, string? sourceDetail = null, CancellationToken ct = default)
     {
@@ -80,17 +83,23 @@ public sealed partial class InvoiceService(
             Sha256 = sha,
             OriginalFile = original,
             Source = source,
-            SourceDetail = sourceDetail is { Length: > 500 } ? sourceDetail[..500] : sourceDetail,
+            SourceDetail = DetailOf(sourceDetail),
             ReceivedDate = clock.GetUtcNow().UtcDateTime,
             FileKind = kind.ToString(),
             FormatCode = kind switch { FileKind.Pdf => "PDF", FileKind.Image => "Bild", FileKind.Xml => "XML", _ => "?" },
             DuplicateOfId = duplicate?.Id,
         };
         db.Invoice.Add(doc);
+
+        // The document and the first entry of its history are written together: a document that is there was also received.
+        db.InvoiceEvent.Add(new InvoiceEvent
+        {
+            Invoice = doc, OccurredDate = doc.ReceivedDate, Kind = "Eingang", UserName = user.Name ?? "System",
+            Message = duplicate is null
+                ? $"„{safeName}“, {Fmt.FileSize(bytes.LongLength)}."
+                : $"„{safeName}“. Dieselbe Datei gibt es schon (Beleg {duplicate.InvoiceNumber ?? duplicate.FileName}).",
+        });
         await db.SaveChangesAsync(ct);
-        await EventAsync(doc, "Eingang", duplicate is null
-            ? $"„{safeName}“, {Fmt.FileSize(bytes.LongLength)}."
-            : $"„{safeName}“. Dieselbe Datei gibt es schon (Beleg {duplicate.InvoiceNumber ?? duplicate.FileName}).", ct);
         queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind));
         return new AddResult(doc, duplicate);
     }

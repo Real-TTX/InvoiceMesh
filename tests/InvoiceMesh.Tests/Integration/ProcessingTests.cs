@@ -234,7 +234,7 @@ public sealed class ProcessingTests : IClassFixture<AppFixture>
         }
 
         zip.Position = 0;
-        var outcome = await _app.WithScopeAsync(sp => sp.GetRequiredService<IntakeService>().AddAsync("post.zip", zip, InvoiceSource.Upload, null));
+        var outcome = await _app.WithScopeAsync(sp => sp.GetRequiredService<IntakeService>().AddAllAsync([new IncomingFile("post.zip", () => zip)], InvoiceSource.Upload, null));
         Assert.Equal("RE-ZIP-1", (await _app.ProcessedAsync(Assert.Single(outcome.Added).Document.Id)).Document.InvoiceNumber);
         Assert.Contains("riesig.pdf", Assert.Single(outcome.Problems));
     }

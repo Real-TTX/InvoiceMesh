@@ -22,7 +22,9 @@ public static class ApiError
     /// <summary>It cannot be made from this document.</summary>
     public const string NotPossible = "not_possible";
 
-    /// <summary>The file is stored somewhere that does not answer (a NAS that is off): the request was fine and may be sent again.</summary>
+    /// <summary>
+    /// The place where the files are stored does not answer or is full (a NAS that is off): the request was fine and may be sent again. An import names the files to send in "notTaken".
+    /// </summary>
     public const string StorageUnavailable = "storage_unavailable";
 
     /// <summary>The application failed: the request was fine and may be sent again.</summary>

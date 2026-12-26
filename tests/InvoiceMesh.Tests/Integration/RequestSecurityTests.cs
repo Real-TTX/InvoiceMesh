@@ -1,9 +1,11 @@
 using System.Net;
+using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Automation;
 using InvoiceMesh.Storage;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -96,14 +98,28 @@ public sealed class RequestSecurityTests : IClassFixture<AppFixture>
         try
         {
             var response = await client.PostAsync("/api/v1/invoices?fileName=neu.xml", new ByteArrayContent(Core.Samples.Bytes("xrechnung-ubl.xml")));
-            Assert.True((int)response.StatusCode >= 500, $"{(int)response.StatusCode}");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
             Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
-            Assert.Contains("\"error\"", await response.Content.ReadAsStringAsync());
+            Assert.Contains("\"storage_unavailable\"", await response.Content.ReadAsStringAsync());
         }
         finally
         {
             File.Delete(folder);
             if (Directory.Exists(aside)) { Directory.Move(aside, folder); }
+        }
+
+        // An error nobody expected: a table is missing.
+        await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Database.ExecuteSqlRawAsync("ALTER TABLE \"Invoice\" RENAME TO \"InvoiceAway\""));
+        try
+        {
+            var response = await client.GetAsync("/api/v1/invoices");
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+            Assert.Contains("\"error\"", await response.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Database.ExecuteSqlRawAsync("ALTER TABLE \"InvoiceAway\" RENAME TO \"Invoice\""));
         }
     }
 

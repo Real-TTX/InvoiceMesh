@@ -129,7 +129,8 @@ public static class InvoiceApi
 
     /// <summary>
     /// Takes documents in: a multipart form with one or more files (any field name), or the bytes of one file as the body with its name in
-    /// "X-File-Name" or "?fileName=". Answers 202 with the new documents; 422 when none could be taken.
+    /// "X-File-Name" or "?fileName=". Answers 202 with the new documents; 422 when none could be taken; 503 when InvoiceMesh itself takes nothing at the moment. Every answer says which
+    /// files came in and which did not, and the work goes on to its end when the caller does not wait for it.
     /// </summary>
     private static async Task<IResult> ImportAsync(HttpContext http, IntakeService intake, ConfigStore config, ActivityLogger log, NavCounts counts)
     {
@@ -140,7 +141,7 @@ public static class InvoiceApi
 
         var key = Key(http);
         var detail = $"API-Schlüssel „{key.Name}“";
-        var outcome = new IntakeOutcome();
+        IReadOnlyList<IncomingFile> files;
         var ct = http.RequestAborted;
         if (http.Request.HasFormContentType)
         {
@@ -169,11 +170,7 @@ public static class InvoiceApi
                 return Error(400, ApiError.TooManyFiles, $"Eine Anfrage nimmt höchstens {MaxFilesPerRequest} Dateien. Teile sie auf oder sende ein ZIP.");
             }
 
-            foreach (var file in form.Files)
-            {
-                await using var content = file.OpenReadStream();
-                outcome.Add(await intake.AddAsync(file.FileName, content, InvoiceSource.Api, detail, ct));
-            }
+            files = [.. form.Files.Select(f => new IncomingFile(f.FileName, f.OpenReadStream))];
         }
         else
         {
@@ -187,9 +184,10 @@ public static class InvoiceApi
             http.Request.EnableBuffering(1024 * 1024, UploadLimits.Upload);
             await http.Request.Body.CopyToAsync(Stream.Null, ct);
             http.Request.Body.Position = 0;
-            outcome.Add(await intake.AddAsync(Path.GetFileName(Uri.UnescapeDataString(name)), http.Request.Body, InvoiceSource.Api, detail, ct));
+            files = [new IncomingFile(Path.GetFileName(Uri.UnescapeDataString(name)), () => http.Request.Body)];
         }
 
+        var outcome = await intake.AddAllAsync(files, InvoiceSource.Api, detail);
         counts.Invalidate();
         if (outcome.Added.Count > 0)
         {
@@ -198,8 +196,9 @@ public static class InvoiceApi
 
         var body = new
         {
-            code = outcome.Added.Count > 0 ? null : ApiError.NothingTaken,
-            message = outcome.Added.Count > 0 ? null : "Keine der Dateien ließ sich aufnehmen.",
+            code = outcome.Fault is not null ? ApiError.StorageUnavailable : outcome.Added.Count > 0 ? null : ApiError.NothingTaken,
+            message = outcome.Fault is { } fault ? $"{fault} Sende die Dateien aus „notTaken“ später noch einmal."
+                : outcome.Added.Count > 0 ? null : "Keine der Dateien ließ sich aufnehmen.",
             documents = outcome.Added.Select(a => new
             {
                 id = a.Document.Id,
@@ -209,8 +208,9 @@ public static class InvoiceApi
                 url = $"/api/v1/invoices/{a.Document.Id}",
             }),
             problems = outcome.Problems,
+            notTaken = outcome.NotTaken,
         };
-        return Results.Json(body, Json, statusCode: outcome.Added.Count > 0 ? 202 : 422);
+        return Results.Json(body, Json, statusCode: outcome.Fault is not null ? 503 : outcome.Added.Count > 0 ? 202 : 422);
     }
 
     /// <summary>The documents, newest first: since a moment of receipt, by processing state, at most 500.</summary>
@@ -309,6 +309,7 @@ public static class InvoiceApi
         errors = d.ErrorCount,
         warnings = d.WarningCount,
         needsReview = d.NeedsReview,
+        duplicateOf = d.DuplicateOfId,
         xrechnungReady = d.XRechnungReady,
         format = d.FormatSummary ?? d.FormatCode,
         invoiceNumber = d.InvoiceNumber,

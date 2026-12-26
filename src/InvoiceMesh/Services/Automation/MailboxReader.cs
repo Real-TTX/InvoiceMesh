@@ -22,6 +22,7 @@ public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader
     private static readonly string[] Pictures = [".png", ".jpg", ".jpeg", ".tif", ".tiff"];
 
     /// <summary>Takes the unread mails in, one after the other, and adds what came of each to <paramref name="outcome"/>. Throws when the mailbox itself fails.</summary>
+    /// <remarks>It ends without a word when <see cref="IntakeOutcome.Fault"/> is set: then InvoiceMesh itself takes nothing at the moment, and every mail stays unread where it is.</remarks>
     public async Task FetchAsync(IntakeSource source, IntakeService intake, IntakeOutcome outcome, CancellationToken ct)
     {
         using var client = await ConnectAsync(source, ct);
@@ -38,8 +39,13 @@ public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader
             var envelope = heads.GetValueOrDefault(uid)?.Envelope;
             var subject = envelope?.Subject ?? "";
             var from = envelope?.From.Mailboxes.FirstOrDefault()?.Address ?? "unbekannt";
-            var result = await intake.TakeAsync(source, $"{folder.UidValidity}:{uid.Id}", subject, from, one => TakeAsync(source, folder, uid, subject, from, one, ct), ct);
+            var result = await intake.TakeAsync(source, $"{folder.UidValidity}:{uid.Id}", subject, from, (one, into) => TakeAsync(source, folder, uid, subject, from, one, into, ct), ct);
             outcome.Add(result.Outcome);
+            if (outcome.Fault is not null)
+            {
+                break;
+            }
+
             if (result.State == IntakeState.Retry)
             {
                 if (!client.IsConnected || !client.IsAuthenticated)
@@ -64,9 +70,8 @@ public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader
         await client.DisconnectAsync(true, ct);
     }
 
-    private static async Task<IntakeOutcome> TakeAsync(IntakeSource source, IMailFolder folder, UniqueId uid, string subject, string from, IntakeService intake, CancellationToken ct)
+    private static async Task TakeAsync(IntakeSource source, IMailFolder folder, UniqueId uid, string subject, string from, IntakeService intake, IntakeOutcome outcome, CancellationToken ct)
     {
-        var outcome = new IntakeOutcome();
         var message = await folder.GetMessageAsync(uid, ct);
         var sent = message.Date == DateTimeOffset.MinValue ? "" : $", gesendet {Fmt.Moment(message.Date.UtcDateTime)}";
         var detail = $"{source.Name}: von {from}, „{subject}“{sent}";
@@ -80,10 +85,8 @@ public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader
         {
             using var buffer = new MemoryStream();
             await part.Content!.DecodeToAsync(buffer, ct);
-            outcome.Add(await intake.AddAsync(part.FileName ?? "anhang", buffer.ToArray(), InvoiceSource.Mail, detail, ct));
+            await intake.AddAsync(outcome, part.FileName ?? "anhang", buffer.ToArray(), InvoiceSource.Mail, detail, ct);
         }
-
-        return outcome;
     }
 
     public async Task<(bool Ok, string Message)> CheckAsync(IntakeSource source, CancellationToken ct)
@@ -160,6 +163,7 @@ public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader
 
     private async Task<ImapClient> ConnectAsync(IntakeSource source, CancellationToken ct)
     {
+        var password = secrets.Require(source.PasswordProtected, "Das Passwort des Postfachs ist nicht mehr lesbar. Gib es im Eingang neu ein.");
         var client = new ImapClient { Timeout = 60_000 };
         try
         {
@@ -170,7 +174,7 @@ public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader
                 _ => SecureSocketOptions.None,
             };
             await client.ConnectAsync(source.Host ?? "", source.Port, security, ct);
-            await client.AuthenticateAsync(source.UserName ?? "", secrets.Unprotect(source.PasswordProtected), ct);
+            await client.AuthenticateAsync(source.UserName ?? "", password, ct);
             return client;
         }
         catch
