@@ -163,7 +163,7 @@ public sealed class ProcessingTests : IClassFixture<AppFixture>
         var previews = await Task.WhenAll(PreviewAsync(doc.Id), PreviewAsync(doc.Id), PreviewAsync(doc.Id));
 
         Assert.All(previews, p => Assert.Equal(1, Assert.Single(p.Pages).Number));
-        Assert.Equal(1520, previews[0].Pages[0].Height);
+        Assert.InRange(previews[0].Pages[0].Height, 1520, 1560); // with the text recognition the page may be turned by a fraction of a degree
         Assert.Equal(before + 1, reader.Jobs);
         await PreviewAsync(doc.Id);
         Assert.Equal(before + 1, reader.Jobs);

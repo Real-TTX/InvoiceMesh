@@ -50,6 +50,9 @@ public sealed class InvoiceReader(SpecificationRegistry registry, IOcrEngine? oc
 
     public const string XsdValid = "XSD-VALID";
 
+    /// <summary>The code of the message about an XML that is something else than an invoice.</summary>
+    public const string XmlIsNoInvoice = "XML-NOT-INVOICE";
+
     /// <summary>Reads a file. With <paramref name="recognize"/> false a scan is not recognised, which takes minutes, but only reported (<see cref="ExtractionResult.NeedsRecognition"/>).</summary>
     public async Task<ExtractionResult> ReadAsync(byte[] bytes, string fileName, CancellationToken ct = default, bool recognize = true)
     {
@@ -168,8 +171,8 @@ public sealed class InvoiceReader(SpecificationRegistry registry, IOcrEngine? oc
         switch (classification.Syntax)
         {
             case InvoiceSyntax.OtherXml:
-                messages.Add(new ExtractionMessage(MessageSeverity.Error, "XML-NOT-INVOICE",
-                    $"Das XML (Wurzelelement „{root.Name.LocalName}“) ist keine Rechnung in UBL oder CII. Seine Werte lassen sich als eigene Felder übernehmen."));
+                messages.Add(new ExtractionMessage(MessageSeverity.Error, XmlIsNoInvoice,
+                    $"Diese XML-Datei („{root.Name.LocalName}“) ist keine Rechnung in UBL oder CII."));
                 break;
             case InvoiceSyntax.CiiZugferdV1:
                 messages.Add(new ExtractionMessage(MessageSeverity.Warning, "ZUGFERD-V1", insidePdf

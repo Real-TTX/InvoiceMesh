@@ -132,4 +132,22 @@ public sealed class PipelineTests : IClassFixture<AppFixture>
         Assert.Contains("beschädigt oder unvollständig", doc.ProcessingError);
         Assert.Equal(ValidationStatus.Invalid, doc.ValidationStatus);
     }
+
+    [DatabaseFact]
+    public async Task An_xml_that_is_no_invoice_says_that_and_not_what_an_invoice_would_need()
+    {
+        await _app.EnsureAdminAsync();
+        var id = await _app.WithScopeAsync(async sp => (await sp.GetRequiredService<InvoiceService>().AddAsync("<catalog><book id=\"1\"><title>Mesh</title></book></catalog>"u8.ToArray(), "buch.xml")).Document.Id);
+        var (doc, _) = await _app.ProcessedAsync(id);
+        Assert.Equal((ProcessingStatus.Processed, ValidationStatus.Invalid, 1, false), (doc.ProcessingStatus, doc.ValidationStatus, doc.ErrorCount, doc.XRechnungReady));
+
+        // Somebody who writes in a value has an invoice in mind, and is told what else it needs.
+        doc = await _app.WithScopeAsync(async sp =>
+        {
+            var service = sp.GetRequiredService<InvoiceService>();
+            await service.CorrectAsync(await sp.GetRequiredService<ImDbContext>().Invoice.FirstAsync(i => i.Id == id), CorrectionScope.Source, new Dictionary<string, string?> { ["BT-1"] = "R-1" }, null, null);
+            return await sp.GetRequiredService<ImDbContext>().Invoice.AsNoTracking().FirstAsync(i => i.Id == id);
+        });
+        Assert.True(doc.ErrorCount > 1);
+    }
 }

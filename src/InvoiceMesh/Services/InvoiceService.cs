@@ -414,7 +414,9 @@ public sealed class InvoiceService(
             report.Findings.Add(new Finding(m.Code, StructuredValidator.SeverityOf(m.Severity), scope, m.Text));
         }
 
-        var readable = doc.Method is not (null or nameof(ExtractionMethod.None));
+        // An XML that is something else has nothing an invoice has to say: that is the one thing to tell. Its values can still be fields of the user, and a person may write in what is missing.
+        var isOther = electronic is null && doc.Method == nameof(ExtractionMethod.Xml) && parts.Messages.Any(m => m.Code == InvoiceReader.XmlIsNoInvoice) && !corrected.All().Any();
+        var readable = !isOther && doc.Method is not (null or nameof(ExtractionMethod.None));
         if (readable)
         {
             report.Checks.Add(new CheckRun(CheckScope.Extraction, electronic is not null ? "Strukturierte Daten auslesen" : $"Text auslesen ({MethodLabel(Enum.Parse<ExtractionMethod>(doc.Method!))})", 1, true));
@@ -440,7 +442,9 @@ public sealed class InvoiceService(
         if (revision is not null)
         {
             var mapping = CoreJson.Deserialize<RevisionReport>(revision.ReportJson);
-            foreach (var f in mapping.Fields)
+            // What the file itself is called and is does not count as a value of it.
+            var isEmpty = isOther && !mapping.Fields.Any(f => f.Status is (FieldStatus.Mapped or FieldStatus.Conflict or FieldStatus.Invalid or FieldStatus.Manual) && f.Source?.StartsWith("meta:", StringComparison.Ordinal) != true);
+            foreach (var f in isEmpty ? [] : mapping.Fields)
             {
                 if (f.Status == FieldStatus.Invalid)
                 {
@@ -448,7 +452,7 @@ public sealed class InvoiceService(
                 }
                 else if (f.Required && f.Value is null)
                 {
-                    report.Findings.Add(new Finding("SCHEMA-REQUIRED", Severity.Error, CheckScope.Schema, $"{f.GroupLabel} · {f.FieldLabel}{ItemText(f)} ist ein Pflichtfeld und hat keinen Wert. {f.Message}".Trim(), f.Address));
+                    report.Findings.Add(new Finding("SCHEMA-REQUIRED", Severity.Error, CheckScope.Schema, $"{f.GroupLabel} · {f.FieldLabel}{ItemText(f)} ist ein Pflichtfeld{(f.Status == FieldStatus.NotMapped ? ", aber es ist nicht festgelegt, woher der Wert kommt" : " und hat keinen Wert")}.", f.Address));
                 }
                 else if (f.Status == FieldStatus.Conflict)
                 {
