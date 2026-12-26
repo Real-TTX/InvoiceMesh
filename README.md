@@ -49,7 +49,7 @@ That correction is stored next to the original, which is never touched.
   - a folder on a **NAS share** (SMB, nothing to mount);
   - an **e-mail mailbox** (IMAP): the attachments of unread mails, then the mail is moved away.
 - A **REST API** with keys for other systems: deliver invoices, then fetch state, data, report, XRechnung and files.
-- **Planned exports**: an export on a schedule, delivered into a folder, onto the NAS or to a **webhook**.
+- **Automatic exports**: an export on a schedule, delivered into a folder, onto the NAS or to a **webhook**.
 - Every document keeps **where it came from**: uploaded by whom, which mail, which folder, which API key, which ZIP.
 
 **Normalising**
@@ -116,59 +116,54 @@ The interface is in German.
 
 ## Screenshots
 
-### Invoices and what happened to them
+### Invoices
 
-| All invoices | One invoice |
+| All invoices | One invoice: the original beside its values |
 |---|---|
-| ![The list with format, amount and state](docs/images/belege.png) | ![An invoice with its processing steps](docs/images/beleg.png) |
+| ![The list with format, amount and state](docs/images/belege.png) | ![A scan and what was read from it](docs/images/beleg.png) |
 
-Every invoice shows its steps: format detected, read, normalised, validated, XRechnung, PDF. It also shows what is
-left to do.
+A click on a value shows where it stands on the page. What is wrong or was read with doubt stands on top, in one
+sentence each.
 
-### Original, hybrid and scan
-
-| ZUGFeRD/Factur-X: a PDF with embedded XML | A scan, read by OCR |
+| ZUGFeRD/Factur-X: a PDF with its XML inside | A PDF without any data, read from its text |
 |---|---|
-| ![The original PDF and why the format was detected](docs/images/original-hybrid.png) | ![A scan with the recognised text](docs/images/scan-ocr.png) |
+| ![A French invoice as a hybrid PDF](docs/images/original-hybrid.png) | ![A German invoice read from its text layer](docs/images/scan-ocr.png) |
 
-The sidebar explains the detection: which syntax, which specification identifier (BT-24), which profile, and the
-evidence behind each.
+### Your data and the check
 
-### Sources next to the result, and the validation report
-
-| Sources ↔ normalised data | Validation report |
+| The invoice in your fields | The check |
 |---|---|
-| ![Every target field with its sources and the result](docs/images/vergleich.png) | ![Findings and the checks that ran](docs/images/validierung.png) |
+| ![The values of an invoice in the fields the user chose](docs/images/vergleich.png) | ![What is wrong, whether an XRechnung is possible, and what was checked](docs/images/validierung.png) |
 
 ### Corrections and history
 
-| Correcting extracted data | Events, corrections, revisions |
+| Correcting a value | What happened |
 |---|---|
-| ![The correction form with the source of every value](docs/images/correct.png) | ![The history of an invoice](docs/images/history.png) |
+| ![A wrong total, corrected beside the page](docs/images/correct.png) | ![The history of an invoice](docs/images/history.png) |
 
-A correction only stores what you changed. Next to each field you see where the extracted value came from and how
-sure the reader was. Every change produces a new revision, and older ones stay readable.
+A correction only stores what you changed, with who, when and why, and can be taken back. The original stays as it is, and
+earlier states of the data stay readable.
 
 ### Fields and sources
 
-| Fields | A field and its source | Preview before activating |
+| My fields | A field and its source | Trying them on real invoices |
 |---|---|---|
-| ![Groups and fields of the schema](docs/images/schema.png) | ![Sources, transforms, condition and the source catalogue](docs/images/mapping-regel.png) | ![The result on a sample invoice and a test run](docs/images/mapping-vorschau.png) |
+| ![Groups and fields, each with the value of a real invoice](docs/images/schema.png) | ![Where the value of a field comes from, and the result](docs/images/mapping-regel.png) | ![A real invoice in the fields, and what is not in any field yet](docs/images/mapping-vorschau.png) |
 
 ### Generated files, exports and share links
 
-| Files of an invoice | An export | A share link, opened without an account |
+| The outputs of an invoice | An export | A share link, opened without an account |
 |---|---|---|
-| ![Original, XRechnung, PDF view and report](docs/images/files.png) | ![A CSV export, one row per line item](docs/images/export.png) | ![The share page](docs/images/share.png) |
+| ![XRechnung, PDF view, data, report and original, with a preview](docs/images/files.png) | ![An export with its first rows](docs/images/export.png) | ![The share page](docs/images/share.png) |
 
 ### Invoices that come by themselves, exports that go by themselves
 
-| Intake: folders and mailboxes | A mailbox | A planned export | API keys |
+| Intake: folders and mailboxes | A mailbox | An automatic export | API keys |
 |---|---|---|---|
 | ![The intake sources with their last result](docs/images/intake.png) | ![An IMAP mailbox as an intake source](docs/images/intake-mail.png) | ![A daily CSV export into a folder](docs/images/exportplan.png) | ![API keys and how to call the API](docs/images/apikeys.png) |
 
 A scanner drops PDFs into a folder, suppliers mail to rechnungen@…, an ERP posts files to the API: all of them end up as
-documents like an upload, and each one shows where it came from. Planned exports hand the result on without anybody
+documents like an upload, and each one shows where it came from. Automatic exports hand the result on without anybody
 clicking.
 
 ### Backups to the NAS
@@ -179,9 +174,9 @@ clicking.
 
 ### Dark theme and phones
 
-| Dark | Phone: invoices | Phone: one invoice | Phone: a mapping rule |
+| Dark | Phone: invoices | Phone: one invoice | Phone: my fields |
 |---|---|---|---|
-| ![The data view in the dark theme](docs/images/dark-data.png) | ![The invoice list on a phone](docs/images/mobile-invoices.png) | ![An invoice on a phone](docs/images/mobil-beleg.png) | ![A mapping rule on a phone](docs/images/mobile-rule.png) |
+| ![An invoice in the dark theme](docs/images/dark-data.png) | ![The invoice list on a phone](docs/images/mobile-invoices.png) | ![An invoice on a phone](docs/images/mobil-beleg.png) | ![The list of fields on a phone](docs/images/mobile-rule.png) |
 
 ## Quick start
 
@@ -247,8 +242,8 @@ docker compose up -d
 
 1. Open **http://localhost:2308**. The first visitor becomes the **administrator**; there is no default password. If others can
    reach the address before you, set `INVOICEMESH_SETUP_CODE` in `.env`: then the page asks for that code.
-2. To try it out, go to *Einstellungen › System › Beispieldaten anlegen*. This creates seven invoices and processes
-   them like an upload:
+2. To try it out, click *Beispielbelege anlegen* on the start page of an empty installation. This creates seven invoices and
+   processes them like an upload:
    - an XRechnung, a Factur-X PDF and a Peppol credit note;
    - a text PDF and a scan;
    - a broken XRechnung and a file that is no invoice at all.
@@ -346,9 +341,9 @@ Under *Einstellungen › Eingänge* you add the places invoices come from. Each 
   curl -H "Authorization: Bearer im_…" https://invoices.example.com/api/v1/invoices/42/normalized
   ```
 
-**Getting data out:** *Einstellungen › Geplante Exporte* runs an export (JSON, CSV or XML from *Exporte*) on a schedule.
+**Getting data out:** *Exporte › Automatisch* runs an export (JSON, CSV or XML) on a schedule.
 
-- It takes the invoices that are new since the last run, or those of the last N days.
+- It takes the invoices that are new or were changed since the last run, or those of the last N days.
 - The file goes into a folder, onto the NAS, or to a webhook as an HTTP POST, with an optional header such as
   `Authorization`.
 
@@ -411,7 +406,6 @@ The **settings menu** (*Einstellungen*, bottom left) holds the administration:
 | **Freigaben** | All share links, with the option to revoke them |
 | **Verarbeitung** | OCR languages, automatic XRechnung and PDF, which XRechnung syntax, the tolerance for totals, the maximum upload size, whether a file is taken twice |
 | **Eingänge** | Folders, NAS shares and mailboxes invoices come from by themselves |
-| **Geplante Exporte** | Exports on a schedule, delivered into a folder, onto the NAS or to a webhook |
 | **API** | Keys for other systems, and how to call the API |
 | **Speicher** | Where originals and generated files live |
 | **Sicherung** | Targets, plans, restoring |
@@ -450,11 +444,11 @@ More on operations (processing, a manual KoSIT check) is in [docs/OPERATIONS.md]
 ## How it works
 
 ```
-File ──► Detect ──────► Read ─────────────────► Corrections ───► Mapping ──────► Target schema (JSON/CSV/XML)
+File ──► Detect ──────► Read ─────────────────► Corrections ───► Sources ──────► Your fields (JSON/CSV/XML)
          type, syntax,  XML: raw fields + EN 16931  (laid over,       version n      version m
          standard,      PDF: text layer             never overwritten)
          profile,       scan/image: OCR                    │
-         version                                           ├──► Validation (EN 16931, XRechnung, Peppol, schema)
+         version                                           ├──► Validation (EN 16931, XRechnung, Peppol, your rules)
                                                            └──► XRechnung (UBL/CII), PDF view, report
 ```
 
@@ -465,8 +459,8 @@ extension:
 - the rules check it;
 - the XRechnung is written from it.
 
-Your target schema is separate from it and is filled through mappings. So a schema of your own can never break
-XRechnung conformance, and the XRechnung never depends on your schema.
+Your own fields are separate from it and are filled from it. So nothing you change there can break an XRechnung, and an
+XRechnung never depends on your fields.
 
 ## Development
 
@@ -482,14 +476,15 @@ Tests:
 ```powershell
 dotnet build InvoiceMesh.slnx
 $env:INVOICEMESH_TEST_DB="Host=localhost;Port=12308;Username=postgres;Password=invoicemesh"; dotnet test InvoiceMesh.slnx
-cd tests/e2e; npm install; node flow.js http://localhost:2308    # browser run with Edge; SHOTS=<folder> for screenshots, MOBILE=1
+cd tests/e2e; npm install; node flow.js http://localhost:2308    # the way through the app in a browser; SHOTS=<folder>, MOBILE=1, TABLET=1
 ```
 
 - **Unit tests** need nothing. They cover the readers, text extraction, mapping, transforms, the rules, the
   XRechnung round trip and the exports.
 - **Integration tests** need the PostgreSQL of the development stack.
 - **NAS tests** need a Samba server (`INVOICEMESH_TEST_SMB`), the **mailbox test** a mail server (`INVOICEMESH_TEST_IMAP`,
-  GreenMail). The CI starts both.
+  GreenMail). The CI starts both, and sends a browser through the finished image in three widths.
+- The pictures in this file: `node tools/screenshots.js http://localhost:2308` against an empty test stack.
 
 ## How it is built
 

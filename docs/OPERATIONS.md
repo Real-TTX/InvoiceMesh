@@ -92,7 +92,7 @@ the database does not answer; `degraded` (200) names what does not work. The ima
 
 *Einstellungen › Eingänge*: places documents come from by themselves. Each one is looked at every N minutes (1 to 1440); *Jetzt abholen* runs it at once,
 *Prüfen* tries the settings. What is found is taken in exactly like an upload; a ZIP is unpacked (up to 500 files, each within the upload limit, macOS and
-Windows leftovers skipped), and every document keeps where it came from (`Source`, `SourceDetail`: shown on the *Original* tab and in the API).
+Windows leftovers skipped), and every document keeps where it came from (`Source`, `SourceDetail`: shown on the page of the original and in the API).
 
 - **Folder**: a path relative to `/data` (default `eingang`) or a folder mounted into the container. The container runs as UID 1654: the folder must be
   writable for it, because taken files are moved away.
@@ -110,9 +110,9 @@ Windows leftovers skipped), and every document keeps where it came from (`Source
   and then set aside (files to `fehler`, mails read and flagged in the mailbox); the ones after it are taken in all the same.
 - Each run writes its result to the list (*Ergebnis*); runs that took something in or failed go to the activity log.
 
-## Planned exports
+## Automatic exports
 
-*Einstellungen › Geplante Exporte*: an export profile (*Exporte › Profile*: format, schema, fields) that runs on a schedule (as backups: hourly, daily, weekly,
+*Exporte › Automatisch* (for administrators): an export profile (*Exporte › Profile*: format, schema, fields) that runs on a schedule (as backups: hourly, daily, weekly,
 monthly) and delivers its file.
 
 - *Which documents*: **new and changed since the last run** (the default), **new ones only**, or **the last N days** every time. What was delivered is written down
@@ -230,4 +230,4 @@ docker run --rm -v "$PWD:/k" -w /k eclipse-temurin:21-jre java -jar validator-1.
   tests as containers in the network of the dev stack (see CLAUDE.md).
 - The mailbox tests need a mail server that takes any sign-in (`INVOICEMESH_TEST_IMAP=localhost;imap=3143;smtp=3025`), for example
   `docker run -d -p 3025:3025 -p 3143:3143 -e GREENMAIL_OPTS="-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled" greenmail/standalone:2.1.3`.
-- `cd tests/e2e && npm install && node flow.js http://localhost:2308`: the way through the app in Playwright's headless shell (`SHOTS=<folder>`, `MOBILE=1`).
+- `cd tests/e2e && npm install && node flow.js http://localhost:2308`: the way through the app in Playwright's headless shell (`SHOTS=<folder>`, `MOBILE=1`, `TABLET=1`).
