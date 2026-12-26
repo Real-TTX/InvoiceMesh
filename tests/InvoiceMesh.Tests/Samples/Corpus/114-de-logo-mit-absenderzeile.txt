@@ -1,0 +1,42 @@
+
+Kaiserstraße 88 · 24143 Kiel
+Backstube Wendt AG                                           Rechnungsnummer:   NK-7044
+Holstenstraße 88                                             Datum:             04.12.2026
+24103 Kiel                                                   Kundennummer:      K-5512
+
+Rechnung
+
+Pos   Beschreibung                                  Menge   Einheit   Einzelpreis    Gesamtpreis
+1     Wartung Kühlraum                                  1   Psch.          340,00         340,00
+2     Kältemittel R290, Nachfüllung                   2,5   kg              48,00         120,00
+
+                                                               Summe netto                460,00
+                                                               19 % USt. auf 460,00        87,40
+                                                               Rechnungsbetrag in EUR     547,40
+
+Kaiserstraße 88, 24143 Kiel      IBAN DE39 9999 9999 0012 3456 78
+Tel. 0431 555 0190               BIC TESTDE21KIL
+USt-IdNr. DE987654321
+%%
+BT-1 = NK-7044
+BT-2 = 2026-12-04
+BT-3 = 380
+BT-5 = EUR
+BT-31 = DE987654321
+BT-35 = Kaiserstraße 88
+BT-37 = Kiel
+BT-38 = 24143
+BT-42 = 0431 555 0190
+BT-44 = Backstube Wendt AG
+BT-50 = Holstenstraße 88
+BT-52 = Kiel
+BT-53 = 24103
+BT-84 = DE39999999990012345678
+BT-86 = TESTDE21KIL
+BT-109 = 460
+BT-110 = 87.4
+BT-112 = 547.4
+BT-115 = 547.4
+% 19 | 460 | 87.4
+> 1 | Wartung Kühlraum | 1 | LS | 340 | | 340
+> 2 | Kältemittel R290, Nachfüllung | 2.5 | KGM | 48 | | 120

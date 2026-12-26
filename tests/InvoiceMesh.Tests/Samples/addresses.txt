@@ -1,0 +1,817 @@
+# Addresses of many countries, made up without a look at the reader: the lines, then "=" name | street | postcode.
+# "-" in the place of the name: it is only in the picture of the logo. "?" in the place of a value: the reader leaves it empty, and that is right as well; a wrong value is not.
+
+Unter den Eichen 14a
+12203 Berlin
+= - | Unter den Eichen 14a | 12203
+
+Am Alten Güterbahnhof 3-7
+76137 Karlsruhe
+= - | Am Alten Güterbahnhof 3-7 | 76137
+
+INDUSTRIESTR. 22
+63607 WÄCHTERSBACH
+= - | INDUSTRIESTR. 22 | 63607
+
+Q7, 24
+68161 Mannheim
+= - | Q7, 24 | 68161
+
+Jungfernstieg 41
+20354 Hamburg
+= - | Jungfernstieg 41 | 20354
+
+Postfach 11 04 62
+40504 Düsseldorf
+= - | Postfach 11 04 62 | 40504
+
+Brink 9
+31737 Rinteln
+= - | Brink 9 | 31737
+
+Gewerbepark Süd 12
+Halle 4, Tor C
+86899 Landsberg am Lech
+= - | Gewerbepark Süd 12 | 86899
+
+Kleine Klausstraße 5 · 06108 Halle (Saale)
+= - | Kleine Klausstraße 5 | 06108
+
+Hinterm Deich 27, 25761 Büsum
+= - | Hinterm Deich 27 | 25761
+
+Oberhuber 2
+83555 Gars am Inn
+= - | Oberhuber 2 | 83555
+
+Straße des 17. Juni 118
+10623 Berlin
+= - | Straße des 17. Juni 118 | 10623
+
+Domshof
+28195 Bremen
+= - | ? | 28195
+
+Dr.-Hans-Kapfinger-Str. 16 b
+94032 Passau
+= - | Dr.-Hans-Kapfinger-Str. 16 b | 94032
+
+Haus Nr. 38
+54619 Üttfeld
+= - | Haus Nr. 38 | 54619
+
+Rittergut 1
+OT Kleinzschocher
+04229 Leipzig
+= - | Rittergut 1 | 04229
+
+Schwarzer Bär 6
+30449 Hannover
+= - | Schwarzer Bär 6 | 30449
+
+Sandtorkai 74/76
+5. OG
+20457 Hamburg
+= - | Sandtorkai 74/76 | 20457
+
+Zum Goldenen Pflug 1
+49716 Meppen
+= - | Zum Goldenen Pflug 1 | 49716
+
+Auf der Höh 11 1/2
+91207 Lauf a.d. Pegnitz
+= - | Auf der Höh 11 1/2 | 91207
+
+Siemens-Technopark 8
+91052 Erlangen
+= - | Siemens-Technopark 8 | 91052
+
+Eiermarkt 4 c
+Hinterhaus
+38100 Braunschweig
+= - | Eiermarkt 4 c | 38100
+
+IM GEWERBEGEBIET 19 - 23
+D-56751 POLCH
+= - | IM GEWERBEGEBIET 19 - 23 | 56751
+
+Hausgemeinschaft Lindenstraße 14
+Lindenstraße 14
+50674 Köln
+= Hausgemeinschaft Lindenstraße 14 | Lindenstraße 14 | 50674
+
+WEG Am Mühlbach 3-9
+Bahnhofstr. 51
+79312 Emmendingen
+= WEG Am Mühlbach 3-9 | Bahnhofstr. 51 | 79312
+
+Gasthof Zur Alten Post
+Marktplatz 2
+97357 Prichsenstadt
+= Gasthof Zur Alten Post | Marktplatz 2 | 97357
+
+Grundschule Am Weinberg
+Am Weinberg 1
+34117 Kassel
+= Grundschule Am Weinberg | Am Weinberg 1 | 34117
+
+Apotheke am Ring
+Hohenzollernring 88
+50672 Köln
+= Apotheke am Ring | Hohenzollernring 88 | 50672
+
+Kantstraße 12
+Kantstraße 12
+10623 Berlin
+= ? | Kantstraße 12 | 10623
+
+Bäckerei Steinweg
+Lange Reihe 30
+26789 Leer
+= Bäckerei Steinweg | Lange Reihe 30 | 26789
+
+Studio 54 Nord
+Schanzenstr. 36
+51063 Köln
+= Studio 54 Nord | Schanzenstr. 36 | 51063
+
+Jörg Birkenweg
+Ziegelei 5
+27243 Harpstedt
+= Jörg Birkenweg | Ziegelei 5 | 27243
+
+Stadtverwaltung Meiningen
+Schlossplatz 1
+98617 Meiningen
+= Stadtverwaltung Meiningen | Schlossplatz 1 | 98617
+
+Finanzamt Pirna
+Emil-Schlegel-Str. 11
+01796 Pirna
+= Finanzamt Pirna | Emil-Schlegel-Str. 11 | 01796
+
+Werkhof 7
+Am Kanal 16
+48429 Rheine
+= Werkhof 7 | Am Kanal 16 | 48429
+
+Buchhandlung Schillerplatz
+Schillerplatz 8
+55116 Mainz
+= Buchhandlung Schillerplatz | Schillerplatz 8 | 55116
+
+Kfz-Werkstatt Talstraße
+Talstr. 103a
+66119 Saarbrücken
+= Kfz-Werkstatt Talstraße | Talstr. 103a | 66119
+
+Hof Wiesengrund
+Dorfstraße 4
+OT Neu Kosenow
+17398 Ducherow
+= Hof Wiesengrund | Dorfstraße 4 | 17398
+
+1a Reifen Kowalke
+An der B 73 Nr. 12
+21614 Buxtehude
+= 1a Reifen Kowalke | An der B 73 Nr. 12 | 21614
+
+Café Am Markt
+Am Markt 10, 23966 Wismar
+= Café Am Markt | Am Markt 10 | 23966
+
+Mariahilfer Straße 12/3/4
+1070 Wien
+= - | Mariahilfer Straße 12/3/4 | 1070
+
+Untergreith 27
+8443 Gleinstätten
+= - | Untergreith 27 | 8443
+
+Graben 19, Stiege 2, Top 11
+1010 Wien
+= - | Graben 19, Stiege 2, Top 11 | 1010
+
+Franz-Josefs-Kai 33
+A-1010 Wien
+= - | Franz-Josefs-Kai 33 | 1010
+
+Gewerbezone Ost 6
+Objekt B
+6300 Wörgl
+= - | ? | 6300
+
+Rennweg 46-50/2 · 1030 Wien
+= - | Rennweg 46-50/2 | 1030
+
+Gasthaus Zur Linde
+Dorf 41
+6883 Au
+= Gasthaus Zur Linde | Dorf 41 | 6883
+
+Volksschule Kirchengasse
+Kirchengasse 7
+4600 Wels
+= Volksschule Kirchengasse | Kirchengasse 7 | 4600
+
+Marktgemeinde Gratkorn
+Dr.-Karl-Renner-Straße 47
+8101 Gratkorn
+= Marktgemeinde Gratkorn | Dr.-Karl-Renner-Straße 47 | 8101
+
+Maria Hochleitner
+Moosham 8a
+4943 Geinberg
+= Maria Hochleitner | Moosham 8a | 4943
+
+Limmatquai 78
+8001 Zürich
+= - | Limmatquai 78 | 8001
+
+Rue du Grand-Pré 64bis
+1202 Genève
+= - | Rue du Grand-Pré 64bis | 1202
+
+12, chemin des Vignes
+1009 Pully
+= - | 12, chemin des Vignes | 1009
+
+Via Cantonale 18
+Stabile Centro Nord
+6928 Manno
+= - | Via Cantonale 18 | 6928
+
+Hinterdorf
+9043 Trogen
+= - | ? | 9043
+
+Case postale 215
+2001 Neuchâtel 1
+= - | Case postale 215 | 2001
+
+Restaurant Bahnhöfli
+Bahnhofstrasse 1
+3507 Biglen
+= Restaurant Bahnhöfli | Bahnhofstrasse 1 | 3507
+
+Stockwerkeigentümer Rebhalde 5
+Rebhalde 5
+6340 Baar
+= Stockwerkeigentümer Rebhalde 5 | Rebhalde 5 | 6340
+
+Schreinerei Oberfeld
+Oberfeld 3
+6037 Root
+= Schreinerei Oberfeld | Oberfeld 3 | 6037
+
+Steueramt Winterthur
+Pionierstrasse 7
+8403 Winterthur
+= Steueramt Winterthur | Pionierstrasse 7 | 8403
+
+14 bis rue des Tanneurs
+37000 Tours
+= - | 14 bis rue des Tanneurs | 37000
+
+ZA DES QUATRE CHEMINS
+85500 LES HERBIERS
+= - | ZA DES QUATRE CHEMINS | 85500
+
+3, quai de la Fosse · 44000 Nantes
+= - | 3, quai de la Fosse | 44000
+
+Le Bourg
+24220 Saint-Cyprien
+= - | ? | 24220
+
+Lieu-dit La Croix Blanche
+47340 Laroque-Timbaut
+= - | Lieu-dit La Croix Blanche | 47340
+
+128-132 Bd de la Villette
+Bâtiment C - 4e étage
+75019 Paris
+= - | 128-132 Bd de la Villette | 75019
+
+BP 40127
+67703 SAVERNE CEDEX
+= - | BP 40127 | 67703
+
+27 Montée de la Grande Côte, 69001 Lyon
+= - | 27 Montée de la Grande Côte | 69001
+
+Parc d'activités du Vert Galant
+9 allée des Érables
+95310 Saint-Ouen-l'Aumône
+= - | 9 allée des Érables | 95310
+
+6 Cours Mirabeau
+13100 Aix-en-Provence
+= - | 6 Cours Mirabeau | 13100
+
+Via Giuseppe Garibaldi, 45/A
+20121 Milano (MI)
+= - | Via Giuseppe Garibaldi, 45/A | 20121
+
+C.so Vittorio Emanuele II 118
+10121 TORINO TO
+= - | C.so Vittorio Emanuele II 118 | 10121
+
+Loc. Pian dei Mori snc
+53018 Sovicille (SI)
+= - | Loc. Pian dei Mori snc | 53018
+
+Fondamenta delle Zattere 1392
+30123 Venezia
+= - | Fondamenta delle Zattere 1392 | 30123
+
+Dorsoduro 3246
+30123 Venezia VE
+= - | Dorsoduro 3246 | 30123
+
+S.S. 16 Adriatica km 812+300
+70043 Monopoli (BA)
+= - | S.S. 16 Adriatica km 812+300 | 70043
+
+Piazza dei Martiri, 7 – 40121 Bologna
+= - | Piazza dei Martiri, 7 | 40121
+
+VIA DELL'ARTIGIANATO 22
+Zona Industriale Nord
+31033 CASTELFRANCO VENETO TV
+= - | VIA DELL'ARTIGIANATO 22 | 31033
+
+C/ Mayor, 23, 2º izq.
+28013 Madrid
+= - | C/ Mayor, 23, 2º izq. | 28013
+
+Pol. Ind. Can Salvatella, nave 14
+08210 Barberà del Vallès
+= - | Pol. Ind. Can Salvatella, nave 14 | 08210
+
+Rambla de Catalunya 88-90
+Planta 3, Puerta B
+08008 Barcelona
+= - | Rambla de Catalunya 88-90 | 08008
+
+APDO. DE CORREOS 317
+03580 L'ALFÀS DEL PI
+= - | APDO. DE CORREOS 317 | 03580
+
+Cuesta del Rosario, s/n · 41004 Sevilla
+= - | Cuesta del Rosario, s/n | 41004
+
+Avda. Reyes Católicos 5 bajo
+18009 Granada
+= - | Avda. Reyes Católicos 5 bajo | 18009
+
+Rua das Flores, n.º 112 - 1.º Esq.
+4050-262 Porto
+= - | Rua das Flores, n.º 112 - 1.º Esq. | 4050-262
+
+Largo do Carmo 18
+1200-092 Lisboa
+= - | Largo do Carmo 18 | 1200-092
+
+Zona Industrial da Varziela, Lote 7
+Árvore
+4480-109 Vila do Conde
+= - | Zona Industrial da Varziela, Lote 7 | 4480-109
+
+EN 125, KM 98
+8135-160 ALMANCIL
+= - | EN 125, KM 98 | 8135-160
+
+Chaussée de Waterloo 1151
+1180 Bruxelles
+= - | Chaussée de Waterloo 1151 | 1180
+
+Rue du Pont d'Avroy 34 bte 5
+4000 Liège
+= - | Rue du Pont d'Avroy 34 bte 5 | 4000
+
+Clos des Peupliers, 9B, B-1348 Louvain-la-Neuve
+= - | Clos des Peupliers, 9B | 1348
+
+ZONING INDUSTRIEL DE JUMET
+Première Rue 11
+6040 JUMET
+= - | Première Rue 11 | 6040
+
+Ch. de la Colline 12
+1007 Lausanne
+= - | Ch. de la Colline 12 | 1007
+
+En Budron H 14
+1052 Le Mont-sur-Lausanne
+= - | En Budron H 14 | 1052
+
+Riva Caccia 1a
+Casella postale 2204
+6900 Lugano
+= - | Riva Caccia 1a | 6900
+
+Syndicat des copropriétaires 18 rue Pasteur
+18 rue Pasteur
+33000 Bordeaux
+= Syndicat des copropriétaires 18 rue Pasteur | 18 rue Pasteur | 33000
+
+Boulangerie de la Place
+2 place du Marché
+14600 Honfleur
+= Boulangerie de la Place | 2 place du Marché | 14600
+
+Le 27
+27 rue Sainte-Catherine
+45000 Orléans
+= Le 27 | 27 rue Sainte-Catherine | 45000
+
+Auberge du Vieux Quai
+Quai Vauban
+66190 Collioure
+= Auberge du Vieux Quai | Quai Vauban | 66190
+
+Bernadette Lachaume
+Impasse du Lavoir
+21200 Beaune
+= Bernadette Lachaume | Impasse du Lavoir | 21200
+
+MAIRIE DE VALMORIN
+1 PLACE DE LA MAIRIE
+63120 COURPIÈRE
+= MAIRIE DE VALMORIN | 1 PLACE DE LA MAIRIE | 63120
+
+École de la rue Buffon
+41 rue Buffon
+21000 Dijon
+= École de la rue Buffon | 41 rue Buffon | 21000
+
+Condominio Via Mazzini 16
+Via Mazzini 16
+37121 Verona (VR)
+= Condominio Via Mazzini 16 | Via Mazzini 16 | 37121
+
+Osteria Porta Vecchia
+Vicolo Stretto 3
+06121 Perugia PG
+= Osteria Porta Vecchia | Vicolo Stretto 3 | 06121
+
+Bottega di Via Larga
+Via Larga, 31
+50122 Firenze
+= Bottega di Via Larga | Via Larga, 31 | 50122
+
+Corso Como Fiori
+Viale Monza 204
+20128 Milano
+= Corso Como Fiori | Viale Monza 204 | 20128
+
+Istituto Comprensivo Statale n. 5
+Salita San Francesco 8
+89125 Reggio Calabria
+= Istituto Comprensivo Statale n. 5 | Salita San Francesco 8 | 89125
+
+Comunidad de Propietarios Calle Alcalá 211
+Calle Alcalá, 211
+28028 Madrid
+= Comunidad de Propietarios Calle Alcalá 211 | Calle Alcalá, 211 | 28028
+
+Plaza Nueva 6
+C/ Bidebarrieta 10
+48005 Bilbao
+= ? | C/ Bidebarrieta 10 | 48005
+
+Mesón El Camino
+Travesía de la Fuente, 1
+09003 Burgos
+= Mesón El Camino | Travesía de la Fuente, 1 | 09003
+
+AYUNTAMIENTO DE VILLASECA DEL RÍO
+PLAZA DE ESPAÑA, S/N
+45260 VILLASECA DE LA SAGRA
+= AYUNTAMIENTO DE VILLASECA DEL RÍO | PLAZA DE ESPAÑA, S/N | 45260
+
+Condomínio Rua do Sol 40
+Rua do Sol 40
+3000-396 Coimbra
+= Condomínio Rua do Sol 40 | Rua do Sol 40 | 3000-396
+
+Farmácia do Largo
+Travessa da Misericórdia, 4 r/c
+7000-654 Évora
+= Farmácia do Largo | Travessa da Misericórdia, 4 r/c | 7000-654
+
+Joaquim Ribeira Calçada
+Calçada do Combro 57
+1200-111 Lisboa
+= Joaquim Ribeira Calçada | Calçada do Combro 57 | 1200-111
+
+ACP Résidence Avenue Louise 402
+Avenue Louise 402
+1050 Ixelles
+= ACP Résidence Avenue Louise 402 | Avenue Louise 402 | 1050
+
+Taverne du Vieux Chemin
+Vieux Chemin de Namur 3
+5100 Jambes
+= Taverne du Vieux Chemin | Vieux Chemin de Namur 3 | 5100
+
+Studio 1040
+Rue Froissart 77
+1040 Etterbeek
+= Studio 1040 | Rue Froissart 77 | 1040
+
+PPE Rue du Midi 9
+Rue du Midi 9
+2000 Neuchâtel
+= PPE Rue du Midi 9 | Rue du Midi 9 | 2000
+
+Café de la Gare
+Pl. de la Gare 2
+1950 Sion
+= Café de la Gare | Pl. de la Gare 2 | 1950
+
+Grotto Al Ponte
+Strada Cantonale
+6675 Cevio
+= Grotto Al Ponte | Strada Cantonale | 6675
+
+14-16 Tanner's Yard
+Leeds
+LS11 9RT
+= - | 14-16 Tanner's Yard | LS11 9RT
+
+Unit 7B Brackmill Trading Estate
+Moulton Park
+NORTHAMPTON
+NN3 6AQ
+= - | Unit 7B Brackmill Trading Estate | NN3 6AQ
+
+The Shambles
+York
+YO1 7LX
+= - | ? | YO1 7LX
+
+3rd Floor, Calder House
+221 Cheapside
+London EC2V 6BJ
+= - | 221 Cheapside | EC2V 6BJ
+
+The Old Mill Lane Inn
+2 Mill Lane
+Hebden Bridge
+HX7 8EU
+= The Old Mill Lane Inn | 2 Mill Lane | HX7 8EU
+
+48 High Street Dental
+48 High St
+Kirkcaldy
+KY1 1LU
+= 48 High Street Dental | 48 High St | KY1 1LU
+
+27 Usher's Quay
+Dublin 8
+D08 X2V6
+= - | 27 Usher's Quay | D08 X2V6
+
+Ballymount Industrial Estate
+Walkinstown
+Dublin 12
+D12 HK57
+= - | Ballymount Industrial Estate | D12 HK57
+
+9A THE DIAMOND
+DONEGAL
+F94 P3C8
+= - | 9A THE DIAMOND | F94 P3C8
+
+Scoil Bhóthar na Trá
+Dr. Mannix Road
+Galway
+H91 T6WN
+= Scoil Bhóthar na Trá | Dr. Mannix Road | H91 T6WN
+
+Quinlan & Daughter
+Main Street
+Kenmare
+V93 R2D4
+= Quinlan & Daughter | Main Street | V93 R2D4
+
+No. 12 Patrick Street
+12 St. Patrick's Street
+Cork
+T12 W7K9
+= No. 12 Patrick Street | 12 St. Patrick's Street | T12 W7K9
+
+1408 NW 23rd Ave
+Suite 310
+Portland, OR 97210
+= - | 1408 NW 23rd Ave | 97210
+
+P.O. Box 48817
+Tulsa, OK 74148-0817
+= - | P.O. Box 48817 | 74148-0817
+
+W6240 COUNTY RD KK
+APPLETON WI 54915
+= - | ? | 54915
+
+705 Broadway, Nashville, TN 37203
+= - | 705 Broadway | 37203
+
+Fifth & Main
+501 Main St
+Evansville, IN 47708
+= Fifth & Main | 501 Main St | 47708
+
+1890 Provisions
+77 Old Post Rd
+Rhinebeck, NY 12572
+= 1890 Provisions | 77 Old Post Rd | 12572
+
+Kromme Nieuwegracht 41 bis
+3512 HE Utrecht
+= - | Kromme Nieuwegracht 41 bis | 3512 HE
+
+'t Zand 18-a
+1811 KL Alkmaar
+= - | 't Zand 18-a | 1811 KL
+
+Postbus 2093
+5600 CB EINDHOVEN
+= - | Postbus 2093 | 5600 CB
+
+Burg. van der Feltzlaan 112 · 7391 AK Twello
+= - | Burg. van der Feltzlaan 112 | 7391 AK
+
+VvE Lindengracht 80-96
+Lindengracht 80
+1015 KK Amsterdam
+= VvE Lindengracht 80-96 | Lindengracht 80 | 1015 KK
+
+Bakkerij Om de Hoek
+Achter de Hoven 5
+8933 AG Leeuwarden
+= Bakkerij Om de Hoek | Achter de Hoven 5 | 8933 AG
+
+Kouter 7 bus 201
+9000 Gent
+= - | Kouter 7 bus 201 | 9000
+
+Industriezone Mechelen-Noord
+Blarenberglaan 23C
+B-2800 Mechelen
+= - | Blarenberglaan 23C | 2800
+
+STWG. OP AALST 414
+9200 DENDERMONDE
+= - | STWG. OP AALST 414 | 9200
+
+Residentie Zeedijk
+Zeedijk 158
+8400 Oostende
+= Residentie Zeedijk | Zeedijk 158 | 8400
+
+Vrije Basisschool De Kerkstraat
+Kerkstraat 22-24
+3200 Aarschot
+= Vrije Basisschool De Kerkstraat | Kerkstraat 22-24 | 3200
+
+Peeters Joris
+Hoogveld 9
+2350 Vosselaar
+= Peeters Joris | Hoogveld 9 | 2350
+
+Gl. Kongevej 137, 2. tv.
+1850 Frederiksberg C
+= - | Gl. Kongevej 137, 2. tv. | 1850
+
+Nytorv 3
+9000 Aalborg
+= - | Nytorv 3 | 9000
+
+Bag Haverne 28
+Postboks 115
+4600 Køge
+= - | Bag Haverne 28 | 4600
+
+Sdr. Havnegade 40-44, DK-6000 Kolding
+= - | Sdr. Havnegade 40-44 | 6000
+
+E/F Strandvejen 211
+Strandvejen 211
+2900 Hellerup
+= E/F Strandvejen 211 | Strandvejen 211 | 2900
+
+Nr. 5 Bistro
+Skolegade 5
+6700 Esbjerg
+= Nr. 5 Bistro | Skolegade 5 | 6700
+
+Norra Hamngatan 18 B
+411 06 Göteborg
+= - | Norra Hamngatan 18 B | 411 06
+
+Box 3067
+169 03 SOLNA
+= - | Box 3067 | 169 03
+
+Slakthusområdet, Hus 9
+Fållan 12
+121 62 Johanneshov
+= - | Fållan 12 | 121 62
+
+Brf Tallbacken 4
+Tallbacksvägen 4 A
+756 45 Uppsala
+= Brf Tallbacken 4 | Tallbacksvägen 4 A | 756 45
+
+Gästgivaregården
+Storgatan 1
+341 30 Ljungby
+= Gästgivaregården | Storgatan 1 | 341 30
+
+Miljöförvaltningen
+Bergsgatan 17
+214 22 Malmö
+= Miljöförvaltningen | Bergsgatan 17 | 214 22
+
+Dronning Eufemias gate 16
+0191 Oslo
+= - | Dronning Eufemias gate 16 | 0191
+
+Bryggen 31
+5003 BERGEN
+= - | Bryggen 31 | 5003
+
+Postboks 484 Sentrum
+7405 Trondheim
+= - | Postboks 484 Sentrum | 7405
+
+Sameiet Kirkeveien 64
+Kirkeveien 64 C
+0364 Oslo
+= Sameiet Kirkeveien 64 | Kirkeveien 64 C | 0364
+
+Rørlegger Tveit
+Øvre Holmegate 11
+4006 Stavanger
+= Rørlegger Tveit | Øvre Holmegate 11 | 4006
+
+Storgata Blomster
+Storgt. 92A
+9008 Tromsø
+= Storgata Blomster | Storgt. 92A | 9008
+
+ul. Ks. J. Popiełuszki 19/21 lok. 8
+01-595 Warszawa
+= - | ul. Ks. J. Popiełuszki 19/21 lok. 8 | 01-595
+
+RYNEK GŁÓWNY 34
+31-010 KRAKÓW
+= - | RYNEK GŁÓWNY 34 | 31-010
+
+Os. Bolesława Chrobrego 14C
+60-681 Poznań
+= - | Os. Bolesława Chrobrego 14C | 60-681
+
+al. 3 Maja 9, 76-200 Słupsk
+= - | al. 3 Maja 9 | 76-200
+
+Wspólnota Mieszkaniowa Długa 27
+ul. Długa 27
+80-827 Gdańsk
+= Wspólnota Mieszkaniowa Długa 27 | ul. Długa 27 | 80-827
+
+Karczma Pod Lipami
+Zakopiańska 103
+34-400 Nowy Targ
+= Karczma Pod Lipami | Zakopiańska 103 | 34-400
+
+nám. Svobody 702/9
+602 00 Brno
+= - | nám. Svobody 702/9 | 602 00
+
+Na Příkopě 988/31
+Staré Město
+110 00 Praha 1
+= - | Na Příkopě 988/31 | 110 00
+
+č.p. 87
+679 13 Sloup
+= - | č.p. 87 | 679 13
+
+Základní škola Komenského 420
+Komenského 420/16
+500 03 Hradec Králové
+= Základní škola Komenského 420 | Komenského 420/16 | 500 03
+
+Hostinec U Tří lip
+U Lip 5
+370 07 České Budějovice
+= Hostinec U Tří lip | U Lip 5 | 370 07
+
+Bc. Radek Vondrouš
+tř. 1. máje 38a
+779 00 Olomouc
+= Bc. Radek Vondrouš | tř. 1. máje 38a | 779 00

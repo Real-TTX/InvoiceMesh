@@ -1,0 +1,42 @@
+                                                             FACTURE
+12, rue des Lilas                                            N° FA-000912
+35000 Rennes                                                 du 04/12/2026
+02 98 55 50 44
+
+Destinataire
+Hôtel du Parc SAS
+3 bis avenue des Tilleuls
+74000 Annecy
+
+Libellé                                  Quantité   Prix unitaire HT    Total HT
+Rosier grimpant, conteneur 4 L                 10              16,50      165,00
+Terreau plantation 50 L                        10               7,50       75,00
+
+Total HT                                                                  240,00
+TVA 10 %                                                                   24,00
+Total TTC                                                                 264,00 €
+
+Merci de régler sous 30 jours.
+SIRET 999 999 999 00023 – TVA FR98765432109
+%%
+BT-1 = FA-000912
+BT-2 = 2026-12-04
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Merci de régler sous 30 jours.
+BT-31 = FR98765432109
+BT-35 = 12, rue des Lilas
+BT-37 = Rennes
+BT-38 = 35000
+BT-42 = 02 98 55 50 44
+BT-44 = Hôtel du Parc SAS
+BT-50 = 3 bis avenue des Tilleuls
+BT-52 = Annecy
+BT-53 = 74000
+BT-109 = 240
+BT-110 = 24
+BT-112 = 264
+BT-115 = 264
+% 10 | 240 | 24
+> 1 | Rosier grimpant, conteneur 4 L | 10 | | 16.5 | | 165
+> 2 | Terreau plantation 50 L | 10 | | 7.5 | | 75

@@ -1,0 +1,49 @@
+
+Lindenallee 7
+80331 München
+Tel. 089 555 01 20
+
+Rechnungsempfänger
+Hansen & Söhne KG
+Am Markt 3
+24103 Kiel
+
+Rechnung
+Rechnungsnummer: RE-2026-118
+Rechnungsdatum: 01.12.2026
+
+Pos   Bezeichnung                  Menge       Einzelpreis        Betrag
+1     Kopierpapier A4             10 Stk            4,50 €       45,00 €
+2     Aktenordner                  2 Stk           27,50 €       55,00 €
+
+Nettobetrag                                                     100,00 €
+zzgl. 19 % MwSt.                                                 19,00 €
+Gesamtbetrag                                                    119,00 €
+
+Zahlbar bis 31.12.2026
+IBAN: DE28 1000 0000 9876 5432 10
+USt-IdNr.: DE 123 456 789
+%%
+BT-1 = RE-2026-118
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-31
+BT-20 = Zahlbar bis 31.12.2026
+BT-31 = DE123456789
+BT-35 = Lindenallee 7
+BT-37 = München
+BT-38 = 80331
+BT-42 = 089 555 01 20
+BT-44 = Hansen & Söhne KG
+BT-50 = Am Markt 3
+BT-52 = Kiel
+BT-53 = 24103
+BT-84 = DE28100000009876543210
+BT-109 = 100
+BT-110 = 19
+BT-112 = 119
+BT-115 = 119
+% 19 | 100 | 19
+> 1 | Kopierpapier A4 | 10 | H87 | 4.5 | | 45
+> 2 | Aktenordner | 2 | H87 | 27.5 | | 55

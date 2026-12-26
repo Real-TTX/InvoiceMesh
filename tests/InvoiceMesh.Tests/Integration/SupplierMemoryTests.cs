@@ -22,7 +22,7 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
     private static partial Regex Inputs { get; }
 
     /// <summary>A supplier of its own for every test, so that none completes the documents of another one.</summary>
-    private sealed record Sender(string Name, string VatId, string Account = "DE75 5121 0800 1245 1261 99", string Buyer = "Hansen & Söhne KG", string BuyerStreet = "Am Markt 3", string BuyerLabel = "Rechnungsempfänger\n", string Place = "80331 München", string Unit = " Stk", string Note = "")
+    private sealed record Sender(string Name, string VatId, string Account = "DE75 5121 0800 1245 1261 99", string Buyer = "Hansen & Söhne KG", string BuyerStreet = "Am Markt 3", string BuyerLabel = "Rechnungsempfänger\n", string Place = "80331 München", string Unit = " Stk", string Note = "", bool HasAddress = true)
     {
         private static readonly string[] Names = "Ahorn Birke Coden Distel Efeu Farn Ginster Hasel Iris Jasmin Kiefer Linde Mohn Nelke Olive Primel Quitte Rose Salbei Tanne Ulme Veilchen Weide Zeder Akazie Buche Dahlie Erle Fichte Goldregen Hopfen Kastanie Lavendel Melisse Narzisse Pappel Raps Schlehe Tulpe Wacholder Zypresse Arnika Borretsch Calla Eibe Lupine Malve Minze Mistel Robinie Sanddorn Thymian Vergissmeinnicht Zitrone Enzian Hibiskus".Split(' ');
 
@@ -51,7 +51,7 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
             return $"DE {digits[..3]} {digits[3..6]} {digits[6..]}";
         }
 
-        public string Paper(string number) => $"{(Name.Length == 0 ? "" : $"{Name}\nLindenallee 7\n{Place}\n")}{BuyerLabel}{Buyer}\n{BuyerStreet}\n24103 Kiel\nRechnungsnummer: {number}\nRechnungsdatum: 01.12.2026\nZahlbar bis: 31.12.2026\n"
+        public string Paper(string number) => $"{(Name.Length == 0 ? "" : $"{Name}\n")}{(HasAddress ? $"Lindenallee 7\n{Place}\n" : "")}{BuyerLabel}{Buyer}\n{BuyerStreet}\n24103 Kiel\nRechnungsnummer: {number}\nRechnungsdatum: 01.12.2026\nZahlbar bis: 31.12.2026\n"
             + $"Pos   Bezeichnung   Menge   Einzelpreis   Betrag\n1   Kopierpapier   10{Unit}   4,50 €   45,00 €\n2   Ordner   2{Unit}   27,50 €   55,00 €\n3   Locher   1{Unit}   20,00 €   20,00 €\n"
             + $"Nettobetrag   120,00 €\nzzgl. 19 % MwSt.   22,80 €\nGesamtbetrag   142,80 €\nIBAN: {Account}\n{(VatId.Length == 0 ? "" : $"USt-IdNr.: {VatId}")}{Note}";
     }
@@ -127,7 +127,7 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
     {
         var id = await AddAsync(sender);
         await FillFormAsync(client, id, answers);
-        if (sender.Name.Length == 0)
+        if (!sender.HasAddress)
         {
             await FillFormAsync(client, id, answers); // without any address the form asks for its parts once there is a street
         }
@@ -1083,12 +1083,35 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
         Assert.DoesNotContain("Vorschlag nicht übernommen", await AppFixture.TextAsync(client, $"/Invoices/History?id={id}"), StringComparison.Ordinal);
     }
 
+    /// <summary>The usual letterhead: the name is a picture, street and city are text.</summary>
+    [DatabaseFact]
+    public async Task A_name_that_is_only_in_the_logo_is_entered_once()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        var logo = sender with { Name = "" };
+        var id = await AddAsync(logo);
+        var read = await LoadAsync(id);
+        Assert.Equal((false, null, "Lindenallee 7", "80331", sender.Buyer), (read.Doc.XRechnungReady, read.Doc.SellerName, read.Extracted.Get("BT-35"), read.Extracted.Get("BT-38"), read.Extracted.Get("BT-44")));
+        var asked = await ProposalsAsync(id);
+        Assert.Equal((true, null), (asked.TryGetValue("BT-27", out var proposal), proposal));
+        Assert.DoesNotContain("BT-35", asked.Keys);
+
+        var first = await FilledByHandAsync(client, logo, new(Answers) { ["BT-27"] = sender.Name });
+        Assert.Equal((sender.Name, "Lindenallee 7"), (first.Doc.SellerName, first.Corrected.Get("BT-35")));
+
+        var second = await LoadAsync(await AddAsync(logo));
+        Assert.Equal((true, sender.Name), (second.Doc.XRechnungReady, second.Doc.SellerName));
+        Assert.Contains(FilledIn(second), c => c.Key == "BT-27" && c.Reason == SupplierMemory.Reason);
+        await UntilAsync(async () => (await LoadAsync(id)).Doc.XRechnungReady);
+    }
+
     [DatabaseFact]
     public async Task An_invoice_without_a_name_follows_the_one_it_was_completed_from()
     {
         using var client = await SignInAsync();
         var sender = Sender.New();
-        var nameless = sender with { Name = "" };
+        var nameless = sender with { Name = "", HasAddress = false };
         var first = await FilledByHandAsync(client, nameless, new(Answers) { ["BT-27"] = sender.Name, ["BT-35"] = "Lindenallee 7", ["BT-37"] = "München", ["BT-38"] = "80331", ["BT-40"] = "DE" });
         Assert.False(first.Extracted.Has("BT-27"));
         var taken = await AddAsync(nameless);
@@ -1105,7 +1128,7 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
     {
         using var client = await SignInAsync();
         var sender = Sender.New();
-        var nameless = sender with { Name = "" };
+        var nameless = sender with { Name = "", HasAddress = false };
         await EditAsync(await AddAsync(nameless), ("BT-27", sender.Name));
         var first = await FilledByHandAsync(client, nameless, new(Answers) { ["BT-27"] = sender.Name, ["BT-35"] = "Lindenallee 7", ["BT-37"] = "München", ["BT-38"] = "80331", ["BT-40"] = "DE" });
         var taken = await AddAsync(nameless);

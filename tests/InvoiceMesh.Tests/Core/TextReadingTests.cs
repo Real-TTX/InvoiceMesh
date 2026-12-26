@@ -543,4 +543,424 @@ public class TextReadingTests
 
     [Fact]
     public void Nothing_read_from_text_is_called_sure() => Assert.All(Read(Samples.Text("paper-de.txt")).Uncertain(), v => Assert.NotEqual(Confidence.High, v.Value.Confidence));
+
+    // ------------------------------------------------------------------------------------------------------------ streets and names
+
+    [Theory]
+    [InlineData("Lindenallee 7", TextStreets.Kind.Street)]
+    [InlineData("Hafenstr.12", TextStreets.Kind.Street)]
+    [InlineData("LINDENALLEE 7", TextStreets.Kind.Street)]
+    [InlineData("Bad Nauheimer Straße 12-14", TextStreets.Kind.Street)]
+    [InlineData("Karl-Marx-Allee 5a", TextStreets.Kind.Street)]
+    [InlineData("Dr.-Külz-Ring 40/12", TextStreets.Kind.Street)]
+    [InlineData("An der alten Mühle 3", TextStreets.Kind.Street)]
+    [InlineData("Unter den Linden 5", TextStreets.Kind.Street)]
+    [InlineData("Große Bleichen 21", TextStreets.Kind.Street)]
+    [InlineData("Alte Dorfstraße Nr. 3", TextStreets.Kind.Street)]
+    [InlineData("Lindenallee 7, Hinterhaus", TextStreets.Kind.Street)]
+    [InlineData("Gewerbepark Nord", TextStreets.Kind.Street)]
+    [InlineData("12, rue de la Paix", TextStreets.Kind.Street)]
+    [InlineData("c/ Mayor 5", TextStreets.Kind.Street)]
+    [InlineData("88 Harbor Dr SE", TextStreets.Kind.Street)]
+    [InlineData("Unit 4, Mill Lane", TextStreets.Kind.Street)]
+    [InlineData("Molenstraat 7", TextStreets.Kind.Street)]
+    [InlineData("Storgatan 19", TextStreets.Kind.Street)]
+    [InlineData("ul. Polna 22/4", TextStreets.Kind.Street)]
+    [InlineData("Postfach 10 20 30", TextStreets.Kind.PostBox)]
+    [InlineData("P.O. Box 77", TextStreets.Kind.PostBox)]
+    [InlineData("Hinterhaus", TextStreets.Kind.Addition)]
+    [InlineData("2. OG links", TextStreets.Kind.Addition)]
+    [InlineData("Dorfstraße", TextStreets.Kind.Perhaps)]
+    [InlineData("Am Anger", TextStreets.Kind.Perhaps)]
+    [InlineData("School Road", TextStreets.Kind.Perhaps)]
+    [InlineData("Lände 7", TextStreets.Kind.Perhaps)]
+    [InlineData("Hansen Seidenweg 12", TextStreets.Kind.Perhaps)]
+    [InlineData("WEG Lindenallee 7", TextStreets.Kind.None)]
+    [InlineData("Stockwerkeigentümer Seidenweg 12", TextStreets.Kind.None)]
+    [InlineData("Hausgemeinschaft Hauptstraße 5", TextStreets.Kind.None)]
+    [InlineData("Kita Am Ring 5", TextStreets.Kind.None)]
+    [InlineData("Zum Goldenen Hirsch", TextStreets.Kind.None)]
+    [InlineData("Straßenbau Wegener GmbH", TextStreets.Kind.None)]
+    [InlineData("Lindenweg Apotheke", TextStreets.Kind.None)]
+    [InlineData("Studio 54", TextStreets.Kind.None)]
+    [InlineData("Allee-Center Verwaltung", TextStreets.Kind.None)]
+    [InlineData("c/o Hausverwaltung Sorglos", TextStreets.Kind.None)]
+    [InlineData("Petra Ring", TextStreets.Kind.Perhaps)]
+    [InlineData("Galerie Nord, Lindenallee 7", TextStreets.Kind.None)]
+    [InlineData("Straße der Einheit 5", TextStreets.Kind.Street)]
+    [InlineData("Lindenallee 7 Hinterhaus", TextStreets.Kind.Street)]
+    [InlineData("Hafenstr. 12 Gebäude C", TextStreets.Kind.Street)]
+    [InlineData("Straße des 17. Juni 118", TextStreets.Kind.Street)]
+    [InlineData("Top 11", TextStreets.Kind.Addition)]
+    [InlineData("Halle 4 Tor C", TextStreets.Kind.Addition)]
+    [InlineData("Top Reinigung", TextStreets.Kind.None)]
+    [InlineData("Tor Hansen", TextStreets.Kind.None)]
+    [InlineData("Block House", TextStreets.Kind.None)]
+    [InlineData("Riva Costruzioni snc", TextStreets.Kind.Perhaps)]
+    [InlineData("Clos des Peupliers, 9B", TextStreets.Kind.Street)]
+    [InlineData("al. Jana Pawła II 7", TextStreets.Kind.Street)]
+    [InlineData("Alejandro García López", TextStreets.Kind.None)]
+    [InlineData("Placido Conti", TextStreets.Kind.None)]
+    [InlineData("Claudia Rosenberg", TextStreets.Kind.None)]
+    [InlineData("Gemeinde Schönberg", TextStreets.Kind.None)]
+    [InlineData("Emma Green", TextStreets.Kind.None)]
+    [InlineData("Arbeiten in der Lindenallee 7", TextStreets.Kind.None)]
+    public void A_line_is_a_street_a_name_or_something_beside_a_street(string line, object kind)
+        => Assert.Equal(kind, TextStreets.KindOf(line));
+
+    [Theory]
+    [InlineData("Lindenallee 7\n80331 München", "Lindenallee 7", null)]
+    [InlineData("Lindenallee 7, 80331 München", "Lindenallee 7", null)]
+    [InlineData("Lindenallee 7 · 80331 München", "Lindenallee 7", null)]
+    [InlineData("Lindenallee 7\nHinterhaus\n80331 München", "Lindenallee 7", "Hinterhaus")]
+    [InlineData("Hinterhaus\nLindenallee 7\n80331 München", "Lindenallee 7", "Hinterhaus")]
+    [InlineData("Lindenallee 7\nPostfach 12 34\n80331 München", "Lindenallee 7", "Postfach 12 34")]
+    [InlineData("Dorfstraße\n80331 München", "Dorfstraße", null)]
+    [InlineData("Lände 7\n80331 München", "Lände 7", null)]
+    public void The_street_of_a_seller_whose_name_is_a_picture_is_no_name(string address, string street, string? addition)
+    {
+        var d = Read($"{address}\nTel. 089 555 01 20\n\nRechnungsempfänger\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\nRechnungsnummer: RE-1\nRechnungsdatum: 03.12.2026\n\n{Sums}USt-IdNr. DE123456789");
+
+        Is(d, "BT-27", null);
+        Is(d, "BT-35", street);
+        Is(d, "BT-36", addition);
+        Is(d, "BT-38", "80331");
+        Is(d, "BT-44", "Backstube Wendt AG");
+        Is(d, "BT-50", "Holstenstraße 88");
+    }
+
+    [Theory]
+    [InlineData("Penny Lane\nLindenallee 7\n", "Penny Lane", null)]
+    [InlineData("Autohaus 24\nLindenallee 7\n", "Autohaus 24", null)]
+    [InlineData("Petra Ring\nLindenallee 7\n2. OG\n", "Petra Ring", "2. OG")]
+    [InlineData("Muster GmbH\nPostfach 12 34\nLindenallee 7\n", "Muster GmbH", "Postfach 12 34")]
+    [InlineData("WEG Lindenallee 7\nLindenallee 7\n", "WEG Lindenallee 7", null)]
+    public void A_name_that_looks_like_a_street_stays_a_name(string above, string name, string? addition)
+    {
+        var d = Read($"{above}80331 München\nTel. 089 555 01 20\n\nRechnungsempfänger\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\nRechnungsnummer: RE-1\n\n{Sums}USt-IdNr. DE123456789");
+
+        Is(d, "BT-27", name);
+        Is(d, "BT-35", "Lindenallee 7");
+        Is(d, "BT-36", addition);
+    }
+
+    [Theory]
+    [InlineData("Bauvorhaben:\nLindenallee 7\n80331 München")]
+    [InlineData("Baustelle\nLindenallee 7\n80331 München")]
+    [InlineData("Bauvorhaben Lindenallee 7, 80331 München")]
+    [InlineData("Arbeiten in der Lindenallee 7, 80331 München")]
+    [InlineData("Leistungsort: Lindenallee 7")]
+    [InlineData("Lieferung an: Lindenallee 7")]
+    public void The_place_of_the_work_is_neither_the_seller_nor_a_name(string place)
+    {
+        var d = Read($"Rechnung RE-1\n\nKunde:\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\n{place}\n\n{Sums}USt-IdNr. DE123456789");
+
+        Assert.All(["BT-27", "BT-35", "BT-38", "BT-70"], id => Assert.Null(d.Get(id)));
+        Is(d, "BT-44", "Backstube Wendt AG");
+    }
+
+    /// <summary>One of the addresses in Samples/addresses.txt.</summary>
+    private sealed record Address(List<string> Lines, string Name, string Street, string PostCode);
+
+    private static List<Address> Addresses()
+        => [.. File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Samples", "addresses.txt")).ReplaceLineEndings("\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries).Where(b => !b.StartsWith('#')).Select(b =>
+        {
+            var lines = b.Trim().Split('\n').ToList();
+            var said = lines[^1][2..].Split(" | ");
+            return new Address(lines[..^1], said[0], said[1], said[2]);
+        })];
+
+    [Fact]
+    public void The_street_is_never_the_name_of_the_seller_in_any_country()
+    {
+        var addresses = Addresses();
+        var problems = new List<string>();
+        foreach (var a in addresses)
+        {
+            var d = Read($"{string.Join('\n', a.Lines)}\nTel. 089 555 01 20\n\nRechnungsempfänger\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\nRechnungsnummer: RE-1\n\n{Sums}USt-IdNr. DE123456789");
+            Check(a, "BT-27", a.Name, d);
+            Check(a, "BT-35", a.Street, d);
+            Check(a, "BT-38", a.PostCode, d);
+            Check(a, "BT-44", "Backstube Wendt AG", d);
+        }
+
+        Assert.True(addresses.Count >= 180);
+        Assert.True(problems.Count == 0, string.Join('\n', problems));
+
+        void Check(Address a, string id, string expected, SemanticDocument d)
+        {
+            var isRight = d.Get(id) is { } value ? value == expected : expected is "-" or "?" || a.Street == "?";
+            if (!isRight)
+            {
+                problems.Add($"{string.Join(" / ", a.Lines)}: {id} expected \"{expected}\", read \"{d.Get(id)}\"");
+            }
+        }
+    }
+
+    /// <summary>The name of a customer is always there as text. So a line that only has the form of a street is read as the name when a post office box stands below it, but as a doubt.</summary>
+    [Fact]
+    public void The_street_is_never_the_name_of_the_customer_in_any_country()
+    {
+        var problems = new List<string>();
+        foreach (var a in Addresses().Where(a => a.Street != "?"))
+        {
+            var d = Read($"Muster GmbH\nGerberweg 12\n04229 Leipzig\n\nKunde:\n{string.Join('\n', a.Lines)}\n\nRechnungsnummer: RE-1\n\n{Sums}USt-IdNr. DE123456789");
+            if (d.Value("BT-44") is { Confidence: Confidence.Low } name && name.Value == a.Street && TextStreets.KindOf(a.Street) == TextStreets.Kind.None && TextStreets.KindOf(a.Lines[^2]) == TextStreets.Kind.PostBox)
+            {
+                continue;
+            }
+
+            if (d.Get("BT-27") != "Muster GmbH" || d.Get("BT-50") != a.Street || d.Get("BT-53") != a.PostCode || (d.Get("BT-44") ?? "-") != a.Name && a.Name != "?")
+            {
+                problems.Add($"{string.Join(" / ", a.Lines)}: read \"{d.Get("BT-44")}\", \"{d.Get("BT-50")}\", {d.Get("BT-53")}, seller \"{d.Get("BT-27")}\"");
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join('\n', problems));
+    }
+
+    [Theory]
+    [InlineData("Bauvorhaben:     Lindenallee 7, 80331 München")]
+    [InlineData("Objektadresse:\nLindenallee 7, 80331 München")]
+    [InlineData("Einsatzort:\nLindenallee 7\n80331 München")]
+    [InlineData("Lindenallee 7, 80331 München")]
+    [InlineData("Reparatur vom 03.12.2026\nLindenallee 7\n80331 München")]
+    [InlineData("Einsatzort:     Holstenstraße 88, 24103 Kiel")]
+    [InlineData("Verbrauchsstelle: Altendorfer Tor 6, EG rechts, 37574 Einbeck")]
+    public void A_seller_with_a_name_is_not_replaced_by_the_place_of_the_work(string place)
+    {
+        var d = Read($"Birkental Elektro GmbH\nGewerbepark 9\n22113 Oststeinbek\n\nRechnung an:\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\n{place}\n\nRechnungsnummer: RE-1\n\n{Sums}");
+
+        Is(d, "BT-27", "Birkental Elektro GmbH");
+        Is(d, "BT-35", "Gewerbepark 9");
+        Is(d, "BT-44", "Backstube Wendt AG");
+        Is(d, "BT-50", "Holstenstraße 88");
+    }
+
+    [Fact]
+    public void The_place_of_the_work_does_not_change_who_is_the_seller()
+    {
+        foreach (var telephone in new[] { "", "Tel. 040 555 01 20\n" })
+        {
+            var d = Read($"Birkental Elektro GmbH\nGewerbepark 9\n22113 Oststeinbek\n{telephone}\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\nRechnungsnummer: RE-1\n\nEinsatzort:     Holstenstraße 88, 24103 Kiel\n\n{Sums}USt-IdNr. DE123456789");
+
+            Assert.Equal(("Birkental Elektro GmbH", "Backstube Wendt AG"), (d.Get("BT-27"), d.Get("BT-44")));
+            Assert.Equal(telephone.Length > 0 ? Confidence.Medium : Confidence.Low, d.Value("BT-27")!.Confidence);
+        }
+    }
+
+    [Theory]
+    [InlineData("Reparatur vom 03.12.2026\nLindenallee 7\n80331 München")]
+    [InlineData("Wir berechnen für die Arbeiten im Objekt\nLindenallee 7\n80331 München")]
+    [InlineData("Lindenallee 7, 80331 München")]
+    public void A_place_nobody_names_is_not_the_address_of_a_seller_that_is_not_there(string place)
+    {
+        var d = Read($"Rechnung RE-1\n\nKunde:\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\n{place}\n\n{Sums}USt-IdNr. DE123456789");
+
+        Assert.All(["BT-27", "BT-35", "BT-37", "BT-38"], id => Assert.Null(d.Get(id)));
+        Is(d, "BT-44", "Backstube Wendt AG");
+    }
+
+    [Fact]
+    public void The_seller_with_the_tax_id_in_the_foot_keeps_its_name_when_a_branch_stands_at_the_top()
+    {
+        var d = Read($"Gerberweg 12 · 04229 Leipzig · Tel. 0341 555 01 20\n\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\nRechnungsnummer: RE-1\n\n{Sums}\nMuster GmbH · Hauptstraße 1 · 04109 Leipzig\nUSt-IdNr. DE123456789");
+
+        Assert.Equal(("Muster GmbH", "Hauptstraße 1", "Backstube Wendt AG"), (d.Get("BT-27"), d.Get("BT-35"), d.Get("BT-44")));
+    }
+
+    [Fact]
+    public void The_address_in_the_foot_is_that_of_the_seller_also_without_a_name()
+    {
+        var d = Read($"Rechnung RE-1\n\nKunde:\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\n{Sums}\nHausanschrift\nGerberweg 12\n04229 Leipzig");
+
+        Is(d, "BT-27", null);
+        Is(d, "BT-35", "Gerberweg 12", Confidence.Low);
+        Is(d, "BT-38", "04229", Confidence.Low);
+        Is(d, "BT-44", "Backstube Wendt AG");
+    }
+
+    [Theory]
+    [InlineData("\nBackstube Wendt AG                     Tel. 0341 555 01 20")]
+    [InlineData("\n\nBackstube Wendt AG")]
+    public void A_label_with_an_address_below_it_is_not_that_of_the_cell_beside_it(string below)
+    {
+        var d = Read($"Rechnungsempfänger:                    Muster GmbH, Gerberweg 12, 04229 Leipzig{below}\nHolstenstraße 88\n24103 Kiel\n\nRechnungsnummer: RE-1\n\n{Sums}USt-IdNr. DE123456789");
+
+        Is(d, "BT-27", "Muster GmbH");
+        Is(d, "BT-35", "Gerberweg 12");
+        Is(d, "BT-44", "Backstube Wendt AG");
+        Is(d, "BT-50", "Holstenstraße 88");
+    }
+
+    [Theory]
+    [InlineData("Lindenallee 7 Hinterhaus\n3. OG links\n10999 Berlin", "Lindenallee 7 Hinterhaus", "3. OG links")]
+    [InlineData("Hafenstr. 12 Gebäude C\nPostfach 10 20 30\n80331 München", "Hafenstr. 12 Gebäude C", "Postfach 10 20 30")]
+    public void A_street_with_its_building_in_one_line_is_no_name(string address, string street, string addition)
+    {
+        var d = Read($"{address}\nTel. 030 555 01 20\n\nKunde:\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\nRechnungsnummer: RE-1\n\n{Sums}USt-IdNr. DE123456789");
+
+        Is(d, "BT-27", null);
+        Is(d, "BT-35", street);
+        Is(d, "BT-36", addition);
+    }
+
+    [Theory]
+    [InlineData("Petra Damm\n24103 Kiel", "Petra Damm", null)]
+    [InlineData("John Lane\nLudlow SY8 1XX", "John Lane", null)]
+    [InlineData("Peter Steinweg\n24103 Kiel", "Peter Steinweg", null)]
+    [InlineData("Jan van der Laan\nPostbus 2093\n5600 CB Eindhoven", "Jan van der Laan", "Postbus 2093")]
+    [InlineData("John Lane\nRose Cottage\nLudlow SY8 1XX", "John Lane", "Rose Cottage")]
+    [InlineData("Kulturhaus 7\nPostfach 12 34\n55116 Mainz", "Kulturhaus 7", "Postfach 12 34")]
+    [InlineData("Feuerwehr Mainz 1951\n55116 Mainz", "Feuerwehr Mainz 1951", null)]
+    public void A_customer_with_a_name_like_a_street_keeps_it_as_a_doubt(string address, string name, string? street)
+    {
+        foreach (var head in new[] { "Muster GmbH\nGerberweg 12\n04229 Leipzig\n\nKunde:\n", "Muster GmbH · Gerberweg 12 · 04229 Leipzig\n\n" })
+        {
+            var d = Read($"{head}{address}\n\nRechnungsnummer: RE-1\n\n{Sums}");
+
+            Is(d, "BT-27", "Muster GmbH");
+            Is(d, "BT-44", name, Confidence.Low);
+            Is(d, "BT-50", street);
+        }
+    }
+
+    [Theory]
+    [InlineData("Sportverein Mainz 05\nPostfach 12 34\n55116 Mainz", "Sportverein Mainz 05", "Postfach 12 34")]
+    [InlineData("Grupo Desportivo Os Unidos 1951\n4700-123 Braga", "Grupo Desportivo Os Unidos 1951", null)]
+    [InlineData("Brf Kungsparken 7\nBox 3042\n400 10 Göteborg", "Brf Kungsparken 7", "Box 3042")]
+    [InlineData("The Steak House, 14 Harbour Road, Leeds LS2 8JT", "The Steak House", "14 Harbour Road")]
+    [InlineData("The Steak House\nLeeds LS2 8JT", "The Steak House", null)]
+    [InlineData("Mr Smith\n14 Harbour Road\nLeeds LS2 8JT", "Mr Smith", "14 Harbour Road")]
+    public void The_address_of_a_customer_begins_with_the_name(string address, string name, string? street)
+    {
+        var d = Read($"Muster GmbH\nGerberweg 12\n04229 Leipzig\n\nBill to:\n{address}\n\nInvoice number: RE-1\n\n{Sums}");
+
+        Is(d, "BT-27", "Muster GmbH");
+        Is(d, "BT-44", name);
+        Is(d, "BT-50", street);
+    }
+
+    [Theory]
+    [InlineData("Madame Coco\n12 rue des Lilas\n69003 Lyon", "Madame Coco", "12 rue des Lilas")]
+    [InlineData("Mr Plumber\n12 Mill Lane\nLeeds LS1 4AB", "Mr Plumber", "12 Mill Lane")]
+    [InlineData("Studio 47 · Querstraße 47 · 04103 Leipzig", "Studio 47", "Querstraße 47")]
+    [InlineData("Sportunion 1952 Haselbruck, Sportplatzweg 2, 4850 Timelkam", "Sportunion 1952 Haselbruck", "Sportplatzweg 2")]
+    public void A_seller_keeps_its_name_as_it_is_printed(string address, string name, string street)
+    {
+        var d = Read($"{address}\n\nKunde:\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\nRechnungsnummer: RE-1\n\n{Sums}");
+
+        Is(d, "BT-27", name);
+        Is(d, "BT-35", street);
+        Is(d, "BT-44", "Backstube Wendt AG");
+    }
+
+    [Theory]
+    [InlineData("Postfach 10 20 30 · 04205 Leipzig · Tel. 0341 555 01 20")]
+    [InlineData("From: 14 Harbour Road, Leeds LS2 8JT\nTo: 82 Station Road, York YO24 1AB")]
+    [InlineData("Van: Rotterdam          Naar: Duisburg")]
+    public void The_letterhead_with_a_name_is_the_seller_whatever_stands_below(string line)
+    {
+        foreach (var head in new[] { "Muster GmbH\nGerberweg 12\n04229 Leipzig\n\nKunde:\n", "Muster GmbH · Gerberweg 12 · 04229 Leipzig\n\n" })
+        {
+            var d = Read($"{head}Backstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\nRechnungsnummer: RE-1\n\n{Sums}\n{line}\nUSt-IdNr. DE123456789");
+
+            Assert.Equal(("Muster GmbH", "Gerberweg 12", "04229"), (d.Get("BT-27"), d.Get("BT-35"), d.Get("BT-38")));
+            Assert.Equal(("Backstube Wendt AG", "Holstenstraße 88"), (d.Get("BT-44"), d.Get("BT-50")));
+        }
+    }
+
+    [Theory]
+    [InlineData("Zwembad De Waterlelie\nT.a.v. mevrouw I. Roelofs\nSportlaan 4\n7041 HK 's-Heerenberg", "Zwembad De Waterlelie", "Sportlaan 4", "7041 HK")]
+    [InlineData("Andelsforeningen Solbakken\nAtt.: Mette Krogh\nSkovvej 18\n5230 Odense M", "Andelsforeningen Solbakken", "Skovvej 18", "5230")]
+    [InlineData("Egregio Signor\nFabio Ceresa\nFrazione Piano 12\n6672 Gordevio", "Fabio Ceresa", "Frazione Piano 12", "6672")]
+    [InlineData("Madame Hélène Courcelle\n4 rue des Lilas\n69003 Lyon", "Hélène Courcelle", "4 rue des Lilas", "69003")]
+    public void Salutations_and_attention_lines_of_other_countries_are_no_names(string address, string name, string street, string postCode)
+    {
+        var d = Read($"Muster GmbH\nGerberweg 12\n04229 Leipzig\n\nKunde:\n{address}\n\nRechnungsnummer: RE-1\n\n{Sums}");
+
+        Assert.Equal((name, street, postCode), (d.Get("BT-44"), d.Get("BT-50"), d.Get("BT-53")));
+    }
+
+    [Fact]
+    public void The_label_of_the_other_column_says_nothing_about_an_address()
+    {
+        var d = Read("Muster GmbH\n                                   Rechnungsempfänger:\nLindenallee 7\n                                   Backstube Wendt AG\n80331 München\n                                   Holstenstraße 88\n                                   24103 Kiel\n\nRechnungsnummer: RE-1\n\n" + Sums);
+
+        Is(d, "BT-27", "Muster GmbH");
+        Is(d, "BT-35", "Lindenallee 7");
+        Is(d, "BT-44", "Backstube Wendt AG");
+        Is(d, "BT-50", "Holstenstraße 88");
+    }
+
+    [Theory]
+    [InlineData("Gemeinde Schönberg\n24217 Schönberg", "Gemeinde Schönberg", null, null)]
+    [InlineData("Claudia Rosenberg\n79100 Freiburg", "Claudia Rosenberg", null, null)]
+    [InlineData("Freiwillige Feuerwehr Schönberg\n24217 Schönberg", "Freiwillige Feuerwehr Schönberg", null, null)]
+    [InlineData("Erbengemeinschaft Wendt\nLindenallee 7\nc/o Hausverwaltung Sorglos\nOberdorf 12\n24103 Kiel", "Erbengemeinschaft Wendt", "Oberdorf 12", null)]
+    [InlineData("Backstube Wendt AG\nPostfach 12 34\nOberdorf 12\n24103 Kiel", "Backstube Wendt AG", "Oberdorf 12", "Postfach 12 34")]
+    [InlineData("TSV Neuhausen 1898\nPostfach 12 34\n73765 Neuhausen", "TSV Neuhausen 1898", "Postfach 12 34", null)]
+    [InlineData("Sport 2000\nMarktplatz\n28195 Bremen", "Sport 2000", "Marktplatz", null)]
+    [InlineData("Top Reinigung\nLindenallee 7\n80331 München", "Top Reinigung", "Lindenallee 7", null)]
+    [InlineData("Riva Costruzioni snc\nVia Roma 5\n20121 Milano", "Riva Costruzioni snc", "Via Roma 5", null)]
+    public void The_street_of_a_customer_is_the_one_above_the_city(string address, string name, string? street, string? addition)
+    {
+        var d = Read($"Muster GmbH\nGerberweg 12\n04229 Leipzig\n\nKunde:\n{address}\n\nRechnungsnummer: RE-1\n\n{Sums}");
+
+        Is(d, "BT-27", "Muster GmbH");
+        Is(d, "BT-44", name);
+        Is(d, "BT-50", street);
+        Is(d, "BT-51", addition);
+    }
+
+    [Theory]
+    [InlineData("Claudia Rosenberg · Oberdorf 12 · 79100 Freiburg", "Claudia Rosenberg", "Oberdorf 12")]
+    [InlineData("Emma Green, Mill Lane, Ludlow SY8 1XX", "Emma Green", "Mill Lane")]
+    [InlineData("Alejandro García López\nGran Vía 12\n28013 Madrid", "Alejandro García López", "Gran Vía 12")]
+    [InlineData("Straße der Einheit 5\nHinterhaus\n01067 Dresden", null, "Straße der Einheit 5")]
+    public void The_line_of_a_sender_keeps_its_name(string sender, string? name, string street)
+    {
+        var d = Read($"{sender}\n\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\nRechnungsnummer: RE-1\n\n{Sums}");
+
+        Assert.Equal((name, street), (d.Get("BT-27"), d.Get("BT-35")));
+        Assert.Equal("Backstube Wendt AG", d.Get("BT-44"));
+    }
+
+    /// <summary>Every line is the address of another house: the text must not be searched again for each of them.</summary>
+    [Fact]
+    public void Thousands_of_houses_do_not_keep_the_reader_busy()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Read(string.Join('\n', Enumerable.Range(0, 12_000).Select(i => $"{string.Concat(i.ToString("D5", System.Globalization.CultureInfo.InvariantCulture).Select(c => (char)('a' + c - '0'))).ToUpperInvariant()} House, Mill Lane, Leeds LS1 4AB")));
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
+    }
+
+    [Fact]
+    public void The_first_line_is_no_name_when_it_is_a_street_without_a_city()
+    {
+        Is(Read("Lindenallee 7\n\nRechnungsnummer: RE-1\n\n" + Sums), "BT-27", null);
+        Is(Read("Lände 7\n\nRechnungsnummer: RE-1\n\n" + Sums), "BT-27", null);
+        Is(Read("Seite 1 von 2\n\nRechnungsnummer: RE-1\n\n" + Sums), "BT-27", null);
+        Is(Read("Kräuterhof Sonnwald\n\nRechnungsnummer: RE-1\n\n" + Sums), "BT-27", "Kräuterhof Sonnwald", Confidence.Low);
+    }
+
+    [Fact]
+    public void A_name_far_from_its_address_is_a_guess_and_the_address_is_read_as_well()
+    {
+        var d = Read($"Kräuterhof Sonnwald\n\nLindenallee 7\n80331 München\nTel. 089 555 01 20\n\nKunde:\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n\n{Sums}USt-IdNr. DE123456789");
+
+        Is(d, "BT-27", "Kräuterhof Sonnwald", Confidence.Low);
+        Is(d, "BT-35", "Lindenallee 7");
+    }
+
+    [Fact]
+    public void A_label_in_a_cell_of_its_own_says_whose_address_stands_beside_it()
+    {
+        var d = Read($"Birkental Elektro GmbH\nGewerbepark 9\n22113 Oststeinbek\n\nRechnung an:     Backstube Wendt AG, Holstenstraße 88, 24103 Kiel\nRechnungsnummer: RE-1\n\n{Sums}");
+
+        Is(d, "BT-27", "Birkental Elektro GmbH");
+        Is(d, "BT-44", "Backstube Wendt AG");
+        Is(d, "BT-50", "Holstenstraße 88");
+    }
 }

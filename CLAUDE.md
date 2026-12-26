@@ -36,7 +36,7 @@ three widths, and publishes only then.
 - `Formats/`: `DetectedFormat` (kind, syntax, standard, profile, version, evidence), `Specifications` (identifiers of BT-24; own ones come from the settings).
 - `Extraction/`: `InvoiceReader` (XML, XML inside a PDF, PDF text, OCR through `IOcrEngine`), `XmlInvoiceReader` (raw fields + model), `HybridCheck` (number and total of the XML against the pages),
   `PdfContent`, `Archives` (ZIP), `TextLines` (what stands below each other begins at the same character) and `TextInvoiceExtractor`: `TextPage` rows and cells → `TextItems` lines →
-  `TextSums` totals → `TextParties` addresses → `TextHead` number, dates, bank, currency.
+  `TextSums` totals → `TextParties` addresses (`TextStreets`: which line is the street) → `TextHead` number, dates, bank, currency.
 - `Xml/`: `XPathLite` (the paths of the catalog), `XmlSchemas` (the official XSDs in `Xsd/`), `XPath/` an XPath 2.0 subset and `Schematron` that run the official rules.
 - `Validation/`: `StructuredValidator` (XML: XSD, then `Official/OfficialRules` = the unchanged Schematron files of CEN and KoSIT; they alone decide), `SemanticValidator` (paper: what can be asked of
   it; XML: the same rules in better words, plausibility), `RuleTexts` (every rule in a German sentence), `CodeLists`, `Findings`.
@@ -77,7 +77,7 @@ three widths, and publishes only then.
   value is worse than a missing one. Totals of paper that do not add up are a warning that names the row nobody could assign (`SemanticDocument.Unassigned`); a credit note with minus amounts
   (`PLAUS-CREDIT`) makes no XRechnung until a person changed it. A message about one value carries its `Key`, so it goes when that value is corrected. Every pass over a text is bounded,
   and `TEXT-LIMIT` says what was left out. Change the reader only with the corpus (`Samples/Corpus/*.txt`, `TextCorpusTests`): add the invoice that was read wrongly with everything a person reads
-  from it, and no other one may get worse.
+  from it, and no other one may get worse. The name of a company is often only in the picture of its logo: then its address is read and the name stays empty, never the street, and never the other company.
 - **The official rules decide** whether an electronic invoice is valid. The Schematron files are never edited; a new release of CEN or KoSIT replaces them (see the README beside them). They have a time limit
   (`OfficialRules.Limit`, `RULES-TOO-LARGE`). `InvoiceService.Rules` names their state: raise its last number when our own checks change, and `RulesUpdateWorker` validates what is there again.
 - **Processing ≠ validation**: `ProcessingStatus` and `ValidationStatus` are separate columns and separate pills.

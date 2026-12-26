@@ -1,0 +1,39 @@
+Rechnung 26-0077 vom 07.12.2026
+
+Kunde:
+Zimmerei Balkenau OHG
+Sägewerkstraße 6
+38667 Bad Harzburg
+
+Bauvorhaben:
+Lindenallee 7
+80331 München
+
+Pos   Leistung                     Menge       Einzelpreis        Betrag
+1     Gerüst aufstellen            1 Stk          400,00 €      400,00 €
+2     Gerüst, 4 Wochen             4 Wochen        50,00 €      200,00 €
+
+Nettobetrag                                                     600,00 €
+zzgl. 19 % MwSt.                                                114,00 €
+Gesamtbetrag                                                    714,00 €
+
+IBAN: DE28 1000 0000 9876 5432 10
+USt-IdNr.: DE 123 456 789
+%%
+BT-1 = 26-0077
+BT-2 = 2026-12-07
+BT-3 = 380
+BT-5 = EUR
+BT-31 = DE123456789
+BT-44 = Zimmerei Balkenau OHG
+BT-50 = Sägewerkstraße 6
+BT-52 = Bad Harzburg
+BT-53 = 38667
+BT-84 = DE28100000009876543210
+BT-109 = 600
+BT-110 = 114
+BT-112 = 714
+BT-115 = 714
+% 19 | 600 | 114
+> 1 | Gerüst aufstellen | 1 | H87 | 400 | | 400
+> 2 | Gerüst, 4 Wochen | 4 | WEE | 50 | | 200

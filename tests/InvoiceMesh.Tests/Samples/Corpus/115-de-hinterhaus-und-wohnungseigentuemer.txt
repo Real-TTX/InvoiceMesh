@@ -1,0 +1,51 @@
+Tischlerei Eichblatt GmbH
+Gerberweg 12
+Hinterhaus
+04229 Leipzig
+Telefon: 0341 555 0133
+
+Rechnungsempfänger
+WEG Lindenallee 7
+Lindenallee 7
+2. OG
+04109 Leipzig
+
+Rechnung
+Rechnungsnummer: 26-0912
+Rechnungsdatum: 03.12.2026
+
+Pos   Leistung                     Menge       Einzelpreis        Betrag
+1     Haustür einstellen           2 Std.          58,00 €      116,00 €
+2     Türschließer                 1 Stk           84,00 €       84,00 €
+
+Nettobetrag                                                     200,00 €
+zzgl. 19 % MwSt.                                                 38,00 €
+Gesamtbetrag                                                    238,00 €
+
+IBAN: DE28 1000 0000 9876 5432 10
+Steuernummer: 232/123/45678
+%%
+BT-1 = 26-0912
+BT-2 = 2026-12-03
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Tischlerei Eichblatt GmbH
+BT-32 = 232/123/45678
+BT-35 = Gerberweg 12
+BT-36 = Hinterhaus
+BT-37 = Leipzig
+BT-38 = 04229
+BT-42 = 0341 555 0133
+BT-44 = WEG Lindenallee 7
+BT-50 = Lindenallee 7
+BT-51 = 2. OG
+BT-52 = Leipzig
+BT-53 = 04109
+BT-84 = DE28100000009876543210
+BT-109 = 200
+BT-110 = 38
+BT-112 = 238
+BT-115 = 238
+% 19 | 200 | 38
+> 1 | Haustür einstellen | 2 | HUR | 58 | | 116
+> 2 | Türschließer | 1 | H87 | 84 | | 84

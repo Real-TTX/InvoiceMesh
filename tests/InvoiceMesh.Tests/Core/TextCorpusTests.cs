@@ -75,19 +75,73 @@ public partial class TextCorpusTests(ITestOutputHelper output)
         Assert.True(wrong <= 1 && right >= 0.99 * (right + wrong + missing), line);
     }
 
+    /// <summary>
+    /// The name of a company is often only in the picture of its letterhead. Every invoice of the corpus is read without the name of the seller, and without that of the buyer: no street takes the place of
+    /// the name, the address stays where it belongs, and the other company is not taken for the one without a name.
+    /// </summary>
+    [Theory]
+    [InlineData(Form.Printed)]
+    [InlineData(Form.Flat)]
+    [InlineData(Form.Pdf)]
+    public void A_company_without_a_name_keeps_its_address(Form form)
+    {
+        var problems = new List<string>();
+        var checkedInvoices = 0;
+        foreach (var name in Files)
+        {
+            var expected = Load(name);
+            foreach (var (term, terms) in new[] { ("BT-27", (string[])["BT-35", "BT-36", "BT-37", "BT-38", "BT-40"]), ("BT-44", ["BT-50", "BT-51", "BT-52", "BT-53", "BT-55"]) })
+            {
+                if (expected.Values.GetValueOrDefault(term) is not { } company || !expected.Values.ContainsKey(terms[3]))
+                {
+                    continue;
+                }
+
+                if (term == "BT-44" && TextStreets.IsNameOfHouse(expected.Values.GetValueOrDefault("BT-50") ?? ""))
+                {
+                    continue; // "Castle House" below "Bill to:" is the name of the customer, as far as anybody can tell
+                }
+
+                checkedInvoices++;
+                var doc = TextInvoiceExtractor.Extract(Of(expected.Text.Replace(company, new string(' ', company.Length), StringComparison.Ordinal), form), expected.Ocr).Semantic;
+                foreach (var value in new[] { "BT-27", "BT-44" }.Select(doc.Value).OfType<SemanticValue>().Where(v => TextStreets.KindOf(v.Value) != TextStreets.Kind.None))
+                {
+                    problems.Add($"{name} without {term}: the street \"{value.Value}\" is read as a name");
+                }
+
+                var other = term == "BT-27" ? "BT-44" : "BT-27";
+                foreach (var key in terms.Append(other).Where(k => doc.Get(k) != expected.Values.GetValueOrDefault(k)))
+                {
+                    // without columns and blank lines two addresses side by side cannot be told apart
+                    if (form != Form.Flat || doc.Value(key) is { Confidence: not Confidence.Low })
+                    {
+                        problems.Add($"{name} without {term}: {key} expected \"{expected.Values.GetValueOrDefault(key)}\", read \"{doc.Get(key)}\"");
+                    }
+                }
+            }
+        }
+
+        Assert.True(checkedInvoices > 200);
+        Assert.True(problems.Count == 0, string.Join('\n', problems));
+    }
+
+    [Fact]
+    public void Every_street_of_the_corpus_is_known_as_one_and_no_name_is()
+    {
+        foreach (var values in Files.Select(f => Load(f).Values))
+        {
+            Assert.All(new[] { "BT-35", "BT-50" }.Select(values.GetValueOrDefault).OfType<string>(), s => Assert.True(TextStreets.CanBeStreet(s), s));
+            Assert.All(new[] { "BT-27", "BT-44" }.Select(values.GetValueOrDefault).OfType<string>(), s => Assert.True(TextStreets.KindOf(s) == TextStreets.Kind.None, s));
+        }
+    }
+
     private static string Explain(string name, Score score)
         => $"{name}: {score.Right} right" + string.Concat(score.Wrong.Select(w => "\n  WRONG   " + w)) + string.Concat(score.Missing.Select(m => "\n  MISSING " + m));
 
     private static Score Compare(string name, Form form)
     {
         var expected = Load(name);
-        var text = form switch
-        {
-            Form.Flat => WideGap().Replace(string.Join('\n', expected.Text.Split('\n').Where(l => l.Trim().Length > 0).Select(l => l.Trim())), "   "),
-            Form.Pdf => PdfContent.Read(PaperPdf.Of(expected.Text)).Text,
-            _ => expected.Text,
-        };
-        var doc = TextInvoiceExtractor.Extract(text, expected.Ocr).Semantic;
+        var doc = TextInvoiceExtractor.Extract(Of(expected.Text, form), expected.Ocr).Semantic;
         var read = doc.All().ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
 
         var (right, sure) = (0, 0);
@@ -119,6 +173,13 @@ public partial class TextCorpusTests(ITestOutputHelper output)
 
         return new Score(right, wrong, missing, sure);
     }
+
+    private static string Of(string text, Form form) => form switch
+    {
+        Form.Flat => WideGap().Replace(string.Join('\n', text.Split('\n').Where(l => l.Trim().Length > 0).Select(l => l.Trim())), "   "),
+        Form.Pdf => PdfContent.Read(PaperPdf.Of(text)).Text,
+        _ => text,
+    };
 
     private static bool Same(string expected, string read)
         => expected == read || decimal.TryParse(expected, System.Globalization.CultureInfo.InvariantCulture, out var a) && SemanticDocument.ParseDecimal(read) is { } b && a == b && !expected.StartsWith('0');

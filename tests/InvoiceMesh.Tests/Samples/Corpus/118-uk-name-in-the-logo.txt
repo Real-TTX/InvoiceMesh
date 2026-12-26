@@ -1,0 +1,42 @@
+
+Beacon House, 40 Weavers Way, Halifax HX1 5QW
+Telephone 01422 555 0166
+
+SALES INVOICE
+
+Customer                                    Invoice number     SI-004502
+Fernhill Primary School                     Date               8 December 2026
+School Road                                 Due date           7 January 2027
+Kendal LA9 4AA
+
+Code      Description                        Quantity     Price       Net
+PI-031    Lens mount, black                        10     17.25    172.50
+PI-044    Lens cloth                               10      2.75     27.50
+
+                                             Goods net            200.00
+                                             VAT 20%               40.00
+                                             Grand total GBP      240.00
+
+VAT No. GB 123 4567 89
+%%
+BT-1 = SI-004502
+BT-2 = 2026-12-08
+BT-3 = 380
+BT-5 = GBP
+BT-9 = 2027-01-07
+BT-31 = GB123456789
+BT-35 = Beacon House, 40 Weavers Way
+BT-37 = Halifax
+BT-38 = HX1 5QW
+BT-42 = 01422 555 0166
+BT-44 = Fernhill Primary School
+BT-50 = School Road
+BT-52 = Kendal
+BT-53 = LA9 4AA
+BT-109 = 200
+BT-110 = 40
+BT-112 = 240
+BT-115 = 240
+% 20 | 200 | 40
+> 1 | Lens mount, black | 10 | | 17.25 | | 172.5 | | PI-031
+> 2 | Lens cloth | 10 | | 2.75 | | 27.5 | | PI-044
