@@ -45,7 +45,7 @@ public sealed class IndexModel(IntakeService intake) : PageModelBase
             Filters =
             [
                 new FilterSpec<IntakeSource>("art", "Art", ListBuilder.EnumOptions<IntakeKind>(Of), (q, v) => q.Where(s => s.Kind == Enum.Parse<IntakeKind>(v))),
-                new FilterSpec<IntakeSource>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Ausgeschaltet"), new("fehler", "Zuletzt fehlgeschlagen")],
+                new FilterSpec<IntakeSource>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Aus"), new("fehler", "Zuletzt fehlgeschlagen")],
                     (q, v) => v switch { "aus" => q.Where(s => !s.IsEnabled), "fehler" => q.Where(s => !s.LastRunOk), _ => q.Where(s => s.IsEnabled) }),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<IntakeSource>, bool, IOrderedQueryable<IntakeSource>>)>

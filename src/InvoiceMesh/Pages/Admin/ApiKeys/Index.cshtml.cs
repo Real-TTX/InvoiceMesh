@@ -41,7 +41,7 @@ public sealed class IndexModel(ApiKeyService keys, TimeProvider clock) : PageMod
             Search = (q, text) => q.Where(k => EF.Functions.ILike(k.Name, Like.Contains(text)) || EF.Functions.ILike(k.KeyPrefix, Like.Contains(text))),
             Filters =
             [
-                new FilterSpec<ApiKey>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Ausgeschaltet oder abgelaufen")],
+                new FilterSpec<ApiKey>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Aus oder abgelaufen")],
                     (q, v) => v == "aus" ? q.Where(k => !k.IsEnabled || k.ExpiresDate <= now) : q.Where(k => k.IsEnabled && (k.ExpiresDate == null || k.ExpiresDate > now))),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<ApiKey>, bool, IOrderedQueryable<ApiKey>>)>

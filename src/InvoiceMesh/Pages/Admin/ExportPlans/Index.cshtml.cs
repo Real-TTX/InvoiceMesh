@@ -47,7 +47,7 @@ public sealed class IndexModel(ExportPlanService plans) : PageModelBase
             Filters =
             [
                 new FilterSpec<ExportPlan>("ziel", "Ziel", ListBuilder.EnumOptions<DeliveryKind>(Of), (q, v) => q.Where(p => p.Delivery == Enum.Parse<DeliveryKind>(v))),
-                new FilterSpec<ExportPlan>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Ausgeschaltet"), new("fehler", "Zuletzt fehlgeschlagen")],
+                new FilterSpec<ExportPlan>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Aus"), new("fehler", "Zuletzt fehlgeschlagen")],
                     (q, v) => v switch { "aus" => q.Where(p => !p.IsEnabled), "fehler" => q.Where(p => !p.LastRunOk), _ => q.Where(p => p.IsEnabled) }),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<ExportPlan>, bool, IOrderedQueryable<ExportPlan>>)>
