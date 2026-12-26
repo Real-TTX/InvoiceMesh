@@ -8,7 +8,8 @@
 
 /* ---- The list of the documents: the bar for what is ticked stays in sight below the list, its actions on the left ---- */
 .im-pick { display: none; order: 1; }
-.im-bulk { order: 4; position: sticky; bottom: 0; z-index: 3; box-shadow: var(--mat-shadow-2); }
+/* the colour of the bar lets the rows shine through, and here it lies over them */
+.im-bulk { order: 4; position: sticky; bottom: 0; z-index: 3; box-shadow: var(--mat-shadow-2); background: linear-gradient(var(--mat-accent-soft-strong), var(--mat-accent-soft-strong)), var(--mat-surface); }
 .im-bulk .mat-bulk__count { margin-right: var(--mat-space-2); }
 @media screen and (max-width: 720px) {
   .im-pick { display: inline-flex; align-self: flex-start; }
