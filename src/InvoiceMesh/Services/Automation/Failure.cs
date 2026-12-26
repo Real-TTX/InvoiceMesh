@@ -5,6 +5,7 @@ using InvoiceMesh.Storage;
 using MailKit;
 using MailKit.Security;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace InvoiceMesh.Services.Automation;
 
@@ -13,12 +14,39 @@ namespace InvoiceMesh.Services.Automation;
 /// </summary>
 public static class Failure
 {
+    /// <summary>
+    /// The sentence when InvoiceMesh itself cannot go on because its storage or its database takes nothing at the moment, null when it is anything else. Such a failure says nothing about
+    /// the file or the mail that was just being taken in: that one stays where it is and is taken when the installation works again.
+    /// </summary>
+    public static string? OfInstallation(Exception ex)
+    {
+        for (var e = ex; e is not null; e = e.InnerException)
+        {
+            switch (e)
+            {
+                case StorageFaultException:
+                    return e.Message;
+                case PostgresException { SqlState: PostgresErrorCodes.DiskFull }:
+                    return "Die Datenbank von InvoiceMesh hat keinen Platz mehr.";
+                case PostgresException postgres when IsAway(postgres.SqlState):
+                case NpgsqlException and not PostgresException:
+                    return "Die Datenbank von InvoiceMesh ist nicht erreichbar.";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The database refuses everybody (it starts, it stops, it has no room, the sign-in is not valid any more), and not this one statement.</summary>
+    private static bool IsAway(string state)
+        => state[..2] is "08" or "28" or "3D" or "53" or "57" or "58" || state == PostgresErrorCodes.ReadOnlySqlTransaction;
+
     /// <summary>The message for a person. <paramref name="server"/> is the server that was asked, <paramref name="port"/> its port.</summary>
     public static string Of(Exception ex, string? server = null, int? port = null)
     {
         var name = string.IsNullOrWhiteSpace(server) ? null : server.Trim();
         var who = name is null ? "Der Server" : $"„{name}“";
-        return ex switch
+        return OfInstallation(ex) ?? ex switch
         {
             StorageException or DefinitionException or InvoiceException or DeliveryException => ex.Message,
             SslHandshakeException ssl => Certificate(ssl, name, who, port),
@@ -37,7 +65,7 @@ public static class Failure
             DirectoryNotFoundException => "Den Ordner gibt es nicht. Prüfe den Pfad.",
             IOException io when (io.HResult & 0xFFFF) is 32 or 33 => "Die Datei ist noch in einem anderen Programm geöffnet.",
             IOException => "Die Datei lässt sich nicht lesen oder schreiben.",
-            DbUpdateException or Npgsql.NpgsqlException => "Das Ergebnis ließ sich nicht speichern. Es wird noch einmal versucht.",
+            DbUpdateException or NpgsqlException => "Das Ergebnis ließ sich nicht speichern. Es wird noch einmal versucht.",
             UriFormatException => "Das ist keine gültige Adresse.",
             _ => $"Ein unerwarteter Fehler ist aufgetreten: {ex.Message}",
         };

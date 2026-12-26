@@ -14,9 +14,9 @@ public sealed class StorageSettings(ConfigStore config, SecretProtector secrets,
 
     public StorageConfig Current => config.Current.Storage;
 
-    public bool HasPassword => !string.IsNullOrEmpty(Current.PasswordProtected);
+    public bool HasPassword => secrets.Holds(Current.PasswordProtected);
 
-    private string PasswordOf(NasAccess nas) => string.IsNullOrEmpty(nas.Password) ? secrets.Unprotect(Current.PasswordProtected) : nas.Password;
+    private string PasswordOf(NasAccess nas) => string.IsNullOrEmpty(nas.Password) ? secrets.Require(Current.PasswordProtected, FileStoreService.UnreadablePassword) : nas.Password;
 
     /// <summary>
     /// Tries a NAS: connects, writes a small file and removes it. Without the name of a share the answer names the ones there are, so that nobody has to guess.

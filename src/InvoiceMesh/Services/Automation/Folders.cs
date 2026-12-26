@@ -19,7 +19,8 @@ public interface IFileFolder
 
     Task<byte[]> ReadAsync(string name, CancellationToken ct = default);
 
-    Task WriteAsync(string name, byte[] bytes, CancellationToken ct = default);
+    /// <summary>Writes a new file and returns its name. A file that is there already is never replaced: then the new one is called "export-2.csv" (<see cref="FreeName"/>).</summary>
+    Task<string> WriteAsync(string name, byte[] bytes, CancellationToken ct = default);
 
     /// <summary>Moves a file into a folder below this one (made when missing).</summary>
     Task MoveAsync(string name, string subFolder, string newName, CancellationToken ct = default);
@@ -59,13 +60,35 @@ public sealed class LocalFolder(string path, bool own = false) : IFileFolder
 
     public Task<byte[]> ReadAsync(string name, CancellationToken ct = default) => File.ReadAllBytesAsync(PathOf(name), ct);
 
-    public async Task WriteAsync(string name, byte[] bytes, CancellationToken ct = default)
+    public async Task<string> WriteAsync(string name, byte[] bytes, CancellationToken ct = default)
     {
         Ensure();
-        var target = PathOf(name);
-        var partial = target + ".partial";
-        await File.WriteAllBytesAsync(partial, bytes, ct);
-        File.Move(partial, target, overwrite: true);
+        var partial = $"{PathOf(name)}.{Guid.NewGuid().ToString("N")[..8]}.partial";
+        try
+        {
+            await File.WriteAllBytesAsync(partial, bytes, ct);
+            foreach (var free in FreeName.Of(name))
+            {
+                var target = PathOf(free);
+                try
+                {
+                    File.Move(partial, target, overwrite: false);
+                    return free;
+                }
+                catch (IOException) when (File.Exists(target) || Directory.Exists(target))
+                {
+                    // taken: the next name
+                }
+            }
+        }
+        catch
+        {
+            LocalFileStore.RemoveQuietly(partial);
+            throw;
+        }
+
+        LocalFileStore.RemoveQuietly(partial);
+        throw new StorageException($"Unter „{name}“ liegen dort schon zu viele Dateien.");
     }
 
     public Task MoveAsync(string name, string subFolder, string newName, CancellationToken ct = default)
@@ -128,7 +151,7 @@ public sealed class SmbFolder(SmbShare share, string description) : IFileFolder
         return buffer.ToArray();
     }
 
-    public Task WriteAsync(string name, byte[] bytes, CancellationToken ct = default) => share.WriteAsync(Checked(name), new MemoryStream(bytes), ct);
+    public Task<string> WriteAsync(string name, byte[] bytes, CancellationToken ct = default) => share.WriteNewAsync(Checked(name), new MemoryStream(bytes), ct);
 
     public Task MoveAsync(string name, string subFolder, string newName, CancellationToken ct = default)
         => share.MoveAsync(Checked(name), $"{Checked(subFolder)}/{Checked(newName)}", ct);
@@ -149,11 +172,11 @@ public sealed class SmbFolder(SmbShare share, string description) : IFileFolder
 public sealed class FolderFactory(ConfigStore config, SecretProtector secrets)
 {
     public IFileFolder For(IntakeSource s) => s.Kind == IntakeKind.Smb
-        ? Smb(s.Host, s.Share, s.Path, s.Domain, s.UserName, s.PasswordProtected)
+        ? Smb(s.Host, s.Share, s.Path, s.Domain, s.UserName, secrets.Require(s.PasswordProtected, "Das Passwort für das NAS ist nicht mehr lesbar. Gib es im Eingang neu ein."))
         : Local(s.Path, "eingang");
 
     public IFileFolder For(ExportPlan p) => p.Delivery == DeliveryKind.Smb
-        ? Smb(p.Host, p.Share, p.Path, p.Domain, p.UserName, p.PasswordProtected)
+        ? Smb(p.Host, p.Share, p.Path, p.Domain, p.UserName, secrets.Require(p.PasswordProtected, "Das Passwort für das NAS ist nicht mehr lesbar. Gib es im Plan neu ein."))
         : Local(p.Path, "exporte");
 
     /// <summary>The answer to "Prüfen" for a folder that can be used.</summary>
@@ -166,8 +189,8 @@ public sealed class FolderFactory(ConfigStore config, SecretProtector secrets)
         _ => string.IsNullOrWhiteSpace(path) ? "eingang" : path,
     };
 
-    private IFileFolder Smb(string? host, string? share, string path, string? domain, string? user, string? password)
-        => new SmbFolder(new SmbShare(new SmbOptions(host ?? "", share ?? "", path, domain, user, secrets.Unprotect(password))), $"\\\\{host}\\{share}\\{path}".TrimEnd('\\'));
+    private static SmbFolder Smb(string? host, string? share, string path, string? domain, string? user, string password)
+        => new(new SmbShare(new SmbOptions(host ?? "", share ?? "", path, domain, user, password)), $"\\\\{host}\\{share}\\{path}".TrimEnd('\\'));
 
     /// <summary>A relative folder is inside the data volume.</summary>
     private LocalFolder Local(string path, string fallback)

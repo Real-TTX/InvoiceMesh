@@ -46,7 +46,7 @@ public sealed class EditModel(BackupCatalog catalog, SecretProtector secrets, Ac
     /// <summary>What "Prüfen" found out.</summary>
     public (bool Ok, string Message)? Check { get; private set; }
 
-    public bool HasPassword => !string.IsNullOrEmpty(Target?.PasswordProtected);
+    public bool HasPassword => secrets.Holds(Target?.PasswordProtected);
 
     public async Task<IActionResult> OnGetAsync()
     {

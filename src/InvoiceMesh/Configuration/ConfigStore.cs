@@ -143,21 +143,42 @@ public sealed class SecretProtector(IDataProtectionProvider provider)
 
     public string Protect(string plain) => string.IsNullOrEmpty(plain) ? "" : _protector.Protect(plain);
 
-    /// <summary>Returns an empty string for an empty or damaged value (for example after the key ring was lost).</summary>
-    public string Unprotect(string? protectedValue)
+    /// <summary>
+    /// Returns an empty string for an empty or damaged value (for example after the key ring was lost). What goes to another system (a password, the value of a header) is read with
+    /// <see cref="Require"/> instead: nobody signs in with an empty password because the real one was lost.
+    /// </summary>
+    public string Unprotect(string? protectedValue) => TryUnprotect(protectedValue, out var plain) ? plain : "";
+
+    /// <summary>The value of a setting; empty when none is stored.</summary>
+    /// <param name="unreadable">What a person has to do when a value is stored that cannot be read any more.</param>
+    /// <exception cref="SecretException">A value is stored, but it cannot be read any more.</exception>
+    public string Require(string? protectedValue, string unreadable) => TryUnprotect(protectedValue, out var plain) ? plain : throw new SecretException(unreadable);
+
+    /// <summary>A value is stored and can be read: a form may offer to keep it.</summary>
+    public bool Holds(string? protectedValue) => TryUnprotect(protectedValue, out var plain) && plain.Length > 0;
+
+    private bool TryUnprotect(string? protectedValue, out string plain)
     {
+        plain = "";
         if (string.IsNullOrEmpty(protectedValue))
         {
-            return "";
+            return true;
         }
 
         try
         {
-            return _protector.Unprotect(protectedValue);
+            plain = _protector.Unprotect(protectedValue);
+            return true;
         }
         catch (System.Security.Cryptography.CryptographicException)
         {
-            return "";
+            return false;
         }
     }
 }
+
+/// <summary>
+/// A stored password or value cannot be read any more: the keys it was protected with are gone (a new data volume, a backup restored without the keys). Only a person can help, by
+/// entering it again; the message says where.
+/// </summary>
+public sealed class SecretException(string message) : Storage.StorageException(message);
