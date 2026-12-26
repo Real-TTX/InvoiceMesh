@@ -24,7 +24,7 @@ public sealed class VersionsModel(DefinitionEditor editor, DefinitionPreview pre
         Table = TableModel.Of("versions", "Versionen", states,
         [
             (new TableColumn("Seit", Primary: true), s => Ui.NameWithSub(Fmt.Moment(s.Date), $"/Schemas/Version?id={Id}&stand={s.Date.Ticks.ToString(CultureInfo.InvariantCulture)}", s.Note)),
-            (new TableColumn("Was sich änderte"), s => Ui.Text(Summary(s))),
+            (new TableColumn("Was sich änderte"), s => Summary(s) == s.Note ? Ui.None() : Ui.Text(Summary(s))),
             (new TableColumn("Von", HideOnPhone: true), s => s.By is null ? Ui.None() : Ui.Text(s.By)),
             (new TableColumn("Status"), s => s.IsCurrent ? Labels.Pill(VersionState.Active) : Ui.None()),
         ]) with { EmptyTitle = "Noch keine Version", EmptyText = "Eine Version entsteht, wenn du die Felder aktivierst.", EmptyIcon = "history" };

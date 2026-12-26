@@ -46,7 +46,8 @@ public sealed class ButtonsTagHelper : TagHelper
         }
 
         sb.Append(extra);
-        if (DeleteUrl is not null)
+        // Razor hands over "" for a null in an attribute: without an address there is nothing to delete, and a button would save the form.
+        if (!string.IsNullOrEmpty(DeleteUrl))
         {
             sb.Append("<span class=\"mat-btn-row__spacer\"></span>");
             sb.Append("<button type=\"submit\" formnovalidate formaction=\"").Append(WebUtility.HtmlEncode(DeleteUrl)).Append("\" class=\"mat-btn mat-btn--danger\"")

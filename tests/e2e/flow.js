@@ -131,6 +131,22 @@ function fail(message) {
     if (button.includes('Test')) await page.dispatchEvent('#Input_Name', 'input'); // the answer goes as soon as something is typed
   }
 
+  const noSideways = async path => {
+    const wide = await page.evaluate(() => { const m = document.querySelector('.mat-main') || document.scrollingElement; return m.scrollWidth - m.clientWidth; });
+    if (wide > 1) fail(`${path} scrolls sideways by ${wide} px at ${width} px`);
+  };
+
+  // a key of the API: the page that shows it once, and the same page later
+  await open('/Admin/ApiKeys/Edit');
+  await page.fill('[name="Input.Name"]', 'Nur zum Test');
+  await submit('form.mat-form button.mat-btn--primary');
+  if (!/^im_/.test(await page.inputValue('#new-key').catch(() => ''))) fail('a new key is not shown');
+  await noSideways('/Admin/ApiKeys/Edit with the new key');
+  await page.reload({ waitUntil: 'load' });
+  await noSideways('/Admin/ApiKeys/Edit of a key');
+  await page.click('form.mat-form button.mat-btn--danger');
+  await submit('.mat-dialog:visible .mat-btn--danger');
+
   // every page that can be reached by a link, one of each kind; the documents one by one
   const seen = new Map();
   const queue = ['/', '/Invoices', '/Invoices/Upload', '/Schemas', '/Mappings', '/Exports', '/Formats', '/About', '/Account/Profile', '/Admin/System'];
@@ -148,8 +164,7 @@ function fail(message) {
     if (seen.has(kind(url)) || /^\/(files|api|s|lib|css|js|img)\//i.test(url.pathname) || /Logout|handler=|external/i.test(path)) continue;
     seen.set(kind(url), path);
     await open(path);
-    const wide = await page.evaluate(() => { const m = document.querySelector('.mat-main') || document.scrollingElement; return m.scrollWidth - m.clientWidth; });
-    if (wide > 1) fail(`${path} scrolls sideways by ${wide} px at ${width} px`);
+    await noSideways(path);
     if (shots) {
       // the shell scrolls inside .mat-main: the viewport is made as tall as the content for a picture of the whole page
       const size = page.viewportSize();

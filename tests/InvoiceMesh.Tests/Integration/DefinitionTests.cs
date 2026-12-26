@@ -309,6 +309,7 @@ public sealed class DefinitionTests(AppFixture app) : IClassFixture<AppFixture>
             // The list new documents get cannot be deleted, so nothing offers it; the page says what to do first.
             var settings = await AppFixture.TextAsync(client, $"/Schemas/Settings?id={schema}");
             Assert.DoesNotContain("handler=Delete", settings);
+            Assert.DoesNotContain("mat-btn--danger", settings);
             Assert.Contains("eine andere Feldliste für neue Belege", settings);
             Assert.Contains("handler=Delete", await AppFixture.TextAsync(client, $"/Schemas/Settings?id={before.Id}"));
         }
