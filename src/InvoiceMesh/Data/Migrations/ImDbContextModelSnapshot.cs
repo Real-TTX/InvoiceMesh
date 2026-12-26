@@ -613,6 +613,9 @@ namespace InvoiceMesh.Data.Migrations
                     b.Property<string>("Check")
                         .HasColumnType("text");
 
+                    b.Property<long?>("CorrectionId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("timestamp with time zone");
 
@@ -821,11 +824,17 @@ namespace InvoiceMesh.Data.Migrations
                     b.Property<long?>("CreateUserId")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("Ended")
+                        .HasColumnType("boolean");
+
                     b.Property<long>("InvoiceId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Key")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Place")
                         .HasColumnType("text");
 
                     b.Property<string>("PreviousValue")
