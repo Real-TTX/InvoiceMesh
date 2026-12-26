@@ -167,9 +167,10 @@ jobs:
           for _ in $(seq 1 60); do curl -sf -m 3 http://localhost:2308/health > /dev/null && break; sleep 1; done
           npm ci --prefix tests/e2e --no-audit --no-fund
           node tests/e2e/flow.js http://localhost:2308 || { docker logs --tail 100 im-e2e; exit 1; }
-          MOBILE=1 node tests/e2e/flow.js http://localhost:2308 & phone=$!
-          TABLET=1 node tests/e2e/flow.js http://localhost:2308 & tablet=$!
-          code=0; wait $phone || code=1; wait $tablet || code=1
+          # One after the other: they add and count entries in the same installation.
+          code=0
+          MOBILE=1 node tests/e2e/flow.js http://localhost:2308 || code=1
+          TABLET=1 node tests/e2e/flow.js http://localhost:2308 || code=1
           [ $code -eq 0 ] || docker logs --tail 100 im-e2e
           docker rm -f im-e2e > /dev/null
           exit $code

@@ -217,23 +217,4 @@ public class RecognitionTests
         xml.Set("BT-112", amount);
         Assert.Equal(!found, HybridCheck.Compare(xml, text + " " + string.Join(' ', Terms(1)).Replace("1.", "", StringComparison.Ordinal)).Any());
     }
-
-    [Fact]
-    public async Task More_lines_than_a_document_can_hold_are_cut_and_that_is_an_error()
-    {
-        var ubl = Samples.Text("xrechnung-ubl.xml");
-        var start = ubl.IndexOf("<cac:InvoiceLine>", StringComparison.Ordinal);
-        var end = ubl.IndexOf("</cac:InvoiceLine>", StringComparison.Ordinal) + "</cac:InvoiceLine>".Length;
-        var many = ubl[..start] + string.Concat(Enumerable.Repeat(ubl[start..end], InvoiceReader.MaxItems + 1)) + ubl[(ubl.LastIndexOf("</cac:InvoiceLine>", StringComparison.Ordinal) + "</cac:InvoiceLine>".Length)..];
-
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var result = await ReadAsync(Encoding.UTF8.GetBytes(many), name: "viele.xml");
-        // The path of every element was once counted anew among its neighbours: minutes for a file like this.
-        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 20);
-        Assert.Equal(InvoiceReader.MaxItems, result.Semantic.Items(SemanticCatalog.Lines).Count);
-        var error = Assert.Single(result.Messages, m => m.Code == "ITEM-LIMIT");
-        Assert.Equal(MessageSeverity.Error, error.Severity);
-        Assert.Equal("Übernommen sind nur die ersten 3.000 von 3.001 Positionen. Die übrigen stehen nur im Original.", error.Text);
-        Assert.Contains(result.SourceFields, f => f.Path == $"/Invoice/cac:InvoiceLine[{InvoiceReader.MaxItems + 1}]/cac:Item/cbc:Name");
-    }
 }

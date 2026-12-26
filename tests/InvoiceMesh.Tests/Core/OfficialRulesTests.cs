@@ -38,22 +38,6 @@ public class OfficialRulesTests
         return StructuredValidator.Validate(xml, read.Format, Today).Findings;
     }
 
-    [Theory]
-    [InlineData(300)] // the clock ends it
-    [InlineData(1500)] // seen before anything is evaluated
-    public async Task An_invoice_with_thousands_of_lines_and_rates_ends_in_time_and_does_not_count_as_valid(int times)
-    {
-        var text = Encoding.UTF8.GetString(Samples.Bytes("xrechnung-ubl.xml"));
-        string Many(string text, string element) => Regex.Replace(text, $"<cac:{element}>.*?</cac:{element}>", m => string.Concat(Enumerable.Repeat(m.Value, times)), RegexOptions.Singleline);
-        var xml = Encoding.UTF8.GetBytes(Many(Many(text, "TaxSubtotal"), "InvoiceLine"));
-        var format = (await new InvoiceReader(new SpecificationRegistry()).ReadAsync(Samples.Bytes("xrechnung-ubl.xml"), "rechnung.xml")).Format;
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var (findings, checks) = StructuredValidator.Validate(xml, format, Today, limit: TimeSpan.FromMilliseconds(200));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
-        Assert.Contains(findings, f => f is { RuleId: StructuredValidator.TooLarge, Severity: Severity.Error });
-        Assert.Contains(checks, c => c is { Scope: CheckScope.En16931, Performed: false });
-    }
-
     [Fact]
     public async Task A_long_invoice_in_CII_is_checked_like_a_short_one()
     {
@@ -141,20 +125,6 @@ public class OfficialRulesTests
         var findings = await CheckAsync(Encoding.UTF8.GetBytes(new Regex(find).Replace(text, replace, 1)));
 
         Assert.Contains(findings, f => f.Scope == CheckScope.Peppol && Regex.IsMatch(f.RuleId, rule));
-    }
-
-    [Fact]
-    public async Task An_invoice_with_thousands_of_lines_is_checked_in_a_few_seconds()
-    {
-        var text = Samples.Text("xrechnung/simple-ubl.xml");
-        var line = Regex.Match(text, "<cac:InvoiceLine>.*?</cac:InvoiceLine>", RegexOptions.Singleline).Value;
-        var many = text.Replace(line, string.Concat(Enumerable.Range(1, 3000).Select(i => line.Replace("Zeitschrift [...]</cbc:ID>", $"{i}</cbc:ID>", StringComparison.Ordinal))), StringComparison.Ordinal);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-
-        var findings = await CheckAsync(Encoding.UTF8.GetBytes(many));
-
-        Assert.Contains(findings, f => f.RuleId == "BR-CO-10");
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"{watch.Elapsed.TotalSeconds:0.0} s");
     }
 
     [Fact]

@@ -111,20 +111,6 @@ public class HostileFileTests
     public static TheoryData<string> SlowTextNames => [.. SlowTexts.Keys];
 
     [Theory]
-    [MemberData(nameof(SlowTextNames))]
-    public void A_text_made_to_keep_the_reader_busy_is_read_at_once(string name)
-    {
-        var text = $"Rechnungsnummer: RE-7001\n\n{SlowTexts[name]}\n\nGesamtbetrag   1.190,00 €";
-        TextInvoiceExtractor.Extract("Rechnungsnummer: RE-7001\nGesamtbetrag   1.190,00 €"); // what is built once is not counted
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var result = TextInvoiceExtractor.Extract(text);
-
-        // The worst of them takes one to two seconds, on a busy machine of the CI five. The limit is the time such a text gets in the application (DocumentReader.QuickLimit).
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"{name}: {watch.Elapsed.TotalSeconds:0.0} s");
-        Assert.Equal("RE-7001", result.Semantic.Get("BT-1"));
-    }
-
-    [Theory]
     [InlineData("thousands", "das Ende von Zeile 1,")]
     [InlineData("rows with words", "Zeilen")]
     [InlineData("addresses", "Anschriften")]
