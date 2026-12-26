@@ -41,6 +41,13 @@ public static partial class SemanticValidator
     }
 
     /// <summary>
+    /// A warning a person has to look at before the document counts as done: the totals of a paper invoice contradict each other, or its lines. Either the reader missed a row or somebody mistyped,
+    /// and which of the two is right only the original says.
+    /// </summary>
+    public static bool NeedsAPerson(Finding finding)
+        => finding is { Severity: Severity.Warning, RuleId: "BR-CO-10" or "BR-CO-14" or "BR-CO-15" or "BR-CO-16" or "BR-DEX-09" or "PLAUS-CREDIT" };
+
+    /// <summary>
     /// A credit note from paper whose amounts are printed with a minus. In an electronic credit note (type 381) the amounts have none: there a minus says that the customer has to pay. Which of the two
     /// is right is not for the program to decide, so there is no XRechnung until a person changed the amounts or the kind. Null when nothing contradicts itself.
     /// </summary>

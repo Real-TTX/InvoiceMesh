@@ -509,7 +509,7 @@ public sealed class InvoiceService(
         doc.ErrorCount = validation.Errors;
         doc.WarningCount = validation.Warnings;
         doc.XRechnungReady = validation.XRechnungReady;
-        doc.NeedsReview = validation.Errors > 0 || corrected.Unsure().Any();
+        doc.NeedsReview = validation.Errors > 0 || corrected.Unsure().Any() || report.Findings.Any(SemanticValidator.NeedsAPerson);
         await db.SaveChangesAsync(ct);
         return validation;
     }
@@ -859,10 +859,10 @@ public sealed class InvoiceService(
     /// <summary>Makes the data, the validation and what is made from them again. The caller has the turn of the document (<see cref="TurnAsync"/>).</summary>
     private async Task RefreshAsync(InvoiceDocument doc, InvoiceExtraction extraction, string reason, long? schemaId, CancellationToken ct, bool withOutputs = true)
     {
-        var (errors, status) = (doc.ErrorCount, doc.ValidationStatus);
+        var (errors, status, contradictions) = (doc.ErrorCount, doc.ValidationStatus, await ContradictionsAsync());
         var revision = await NormalizeAsync(doc, extraction, reason, schemaId, ct);
         await ValidateAsync(doc, extraction, revision, ct);
-        if (doc.ReviewedDate is not null && (doc.ErrorCount > errors || (doc.ValidationStatus == ValidationStatus.Invalid && status != ValidationStatus.Invalid)))
+        if (doc.ReviewedDate is not null && (doc.ErrorCount > errors || (doc.ValidationStatus == ValidationStatus.Invalid && status != ValidationStatus.Invalid) || await ContradictionsAsync() > contradictions))
         {
             // Someone checked it, but not what is wrong now: it is something to do again.
             (doc.ReviewedDate, doc.ReviewedUserId) = (null, null);
@@ -883,6 +883,10 @@ public sealed class InvoiceService(
             doc.ProcessedDate = clock.GetUtcNow().UtcDateTime;
             await db.SaveChangesAsync(ct);
         }
+
+        // Only asked of a document somebody has confirmed.
+        async Task<int> ContradictionsAsync() => doc.ReviewedDate is not null && await db.InvoiceValidation.Where(v => v.Id == doc.CurrentValidationId).Select(v => v.ReportJson).FirstOrDefaultAsync(ct) is { } json
+            ? CoreJson.Deserialize<ValidationReport>(json).Findings.Count(SemanticValidator.NeedsAPerson) : 0;
     }
 
     public async Task MarkReviewedAsync(InvoiceDocument doc, CancellationToken ct = default)
