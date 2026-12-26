@@ -232,11 +232,13 @@ public sealed partial class InvoiceService
             }
         }
 
-        // The kind a person entered for another address would make this one wrong.
-        if (values.Any(v => v.Key is "BT-34" or "BT-49" && document.Get(SupplierTerms.SchemeOf(v.Key)!) is { } entered && !SupplierTerms.IsKindOf(v.Value.Value, entered)))
+        // The kind a person entered for another address would make this one wrong, and so would the kind of another address for one a person entered.
+        if (new[] { "BT-34", "BT-49" }.Any(a => SupplierTerms.SchemeOf(a) is { } s && (values.ContainsKey(a) || values.ContainsKey(s)) && NowOf(a) is { } address && NowOf(s) is { } kind && !SupplierTerms.IsKindOf(address, kind)))
         {
             return [];
         }
+
+        string? NowOf(string key) => values.TryGetValue(key, out var v) ? v.Value : document.Get(key);
 
         return (await CheckAsync(values.ToDictionary(v => v.Key, v => (string?)v.Value.Value, StringComparer.OrdinalIgnoreCase))).Count == 0 ? values : [];
     }

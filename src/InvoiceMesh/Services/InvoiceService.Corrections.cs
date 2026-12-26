@@ -38,6 +38,11 @@ public sealed partial class InvoiceService
     /// <summary>Whether a kind was entered for another address than the one there is now.</summary>
     private static bool IsOfOther(InvoiceCorrection kind, string? address) => kind.Value is not null && (address is null || !SupplierTerms.IsKindOf(address, kind.Value));
 
+    /// <summary>Whether a person put the kind of an address right that was filled in then: it is the kind of that one, not of another one they entered since.</summary>
+    private static bool IsOfFilledIn(InvoiceContext context, InvoiceCorrection kind, string address)
+        => kind.Value is not null && context.Corrections.Where(c => c.Scope == CorrectionScope.Source && c.Key == address && c.Id < kind.Id && c.ActionId != kind.ActionId).MaxBy(c => c.Id)
+            is { FilledFor: not null, Reverted: false, Value: { } filled } && SupplierTerms.IsKindOf(filled, kind.Value);
+
     /// <summary>
     /// For whom a value was filled in before a person changed it: when they take their own back, it may come again, unless a person had taken that away as well.
     /// </summary>

@@ -49,6 +49,12 @@ public sealed class SupplierMemory(SupplierMatch match, InvoiceParties parties, 
             return null;
         }
 
+        // Neither can an address have the kind that was known before it: the one of an e-mail address is none of a number.
+        if (id is "BT-34-scheme" or "BT-49-scheme" && (document.Get(SupplierTerms.OwnerOf(id)!) ?? Remembered(SupplierTerms.Find(SupplierTerms.OwnerOf(id)!)!)?.Value) is { } address && !SupplierTerms.IsKindOf(address, value))
+        {
+            return null;
+        }
+
         return !onlyCertain || (row.IsCertain && SupplierTerms.IsCertain(id, value) && Fits(term)) ? new KnownValue(value, Reason) : null;
     }
 

@@ -889,7 +889,8 @@ public sealed partial class InvoiceService(
         if (correction.Scope == CorrectionScope.Source && await LoadAsync(doc.Id, ct) is { } context)
         {
             // The address of the invoice counts again: its kind, which went with it, comes back, and the kind of the other one goes.
-            if (KindByHand(context.ActiveCorrections(CorrectionScope.Source), correction.Key) is { } kind && (kind is { Value: null, Reason: KindOfOther } || IsOfOther(kind, context.Extracted.Get(correction.Key))))
+            if (KindByHand(context.ActiveCorrections(CorrectionScope.Source), correction.Key) is { } kind && (kind is { Value: null, Reason: KindOfOther } || IsOfOther(kind, context.Extracted.Get(correction.Key)))
+                && !(IsOfFilledIn(context, kind, correction.Key) && await FilledBeforeAsync(correction, ct) is not null))
             {
                 gone.Add(kind);
             }
@@ -908,7 +909,8 @@ public sealed partial class InvoiceService(
 
         await db.SaveChangesAsync(ct);
         var name = correction.Scope == CorrectionScope.Source ? SemanticCatalog.LabelOfKey(correction.Key) : (await definitions.NamesAsync(correction.TargetSchemaId ?? 0, [correction.Key], ct))[0];
-        await EventAsync(doc, "Korrektur zurückgenommen", $"{name}: „{correction.Value}“ gilt nicht mehr.", ct);
+        var with = gone.Skip(1).Where(c => c.Value is not null).Select(c => $" {SemanticCatalog.LabelOfKey(c.Key)}: „{c.Value}“ auch nicht.");
+        await EventAsync(doc, "Korrektur zurückgenommen", $"{name}: „{correction.Value}“ gilt nicht mehr.{string.Concat(with)}", ct);
         var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == doc.CurrentExtractionId, ct);
         await LearnAsync(doc, extraction, [.. gone.Where(c => c is { Scope: CorrectionScope.Source, FilledFor: null }).Select(c => c.Key)], ct);
 

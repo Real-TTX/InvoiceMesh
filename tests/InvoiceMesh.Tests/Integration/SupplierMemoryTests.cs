@@ -1148,6 +1148,52 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
         Assert.Null((await LoadAsync(undone)).Corrected.Get("BT-34-scheme"));
     }
 
+    private Task RevertAsync(long id, string key) => app.WithScopeAsync(async sp =>
+    {
+        var invoices = sp.GetRequiredService<InvoiceService>();
+        var ctx = (await invoices.LoadAsync(id))!;
+        await invoices.RevertCorrectionAsync(ctx.Doc, ctx.ActiveCorrections(CorrectionScope.Source).Single(c => c.Key == key).Id);
+    });
+
+    [DatabaseFact]
+    public async Task The_kind_of_the_address_that_counts_again_is_the_one_it_had()
+    {
+        using var client = await SignInAsync();
+        foreach (var isKindFirst in new[] { true, false })
+        {
+            var sender = Sender.New();
+            await FilledByHandAsync(client, sender, new(Answers) { ["BT-34"] = "4012345000009", ["BT-34-scheme"] = "0088" });
+            var id = await AddAsync(sender);
+            foreach (var isKind in new[] { isKindFirst, !isKindFirst })
+            {
+                await EditAsync(id, isKind ? ("BT-34-scheme", "0204") : ("BT-34", "04011000-12345-03"));
+            }
+
+            await RevertAsync(id, "BT-34");
+            var ctx = await LoadAsync(id);
+
+            // put right at the address that was filled in, it is the kind of that one; entered for the other address it goes with it
+            Assert.Equal((true, "4012345000009", isKindFirst ? "0204" : "0088"), (ctx.Doc.XRechnungReady, ctx.Corrected.Get("BT-34"), ctx.Corrected.Get("BT-34-scheme")));
+            Assert.Equal(!isKindFirst, (await AppFixture.TextAsync(client, $"/Invoices/History?id={id}")).Contains("„0204“ auch nicht.", StringComparison.Ordinal));
+        }
+    }
+
+    [DatabaseFact]
+    public async Task A_number_never_gets_the_kind_of_the_mail_address_before()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        await FilledByHandAsync(client, sender);
+        var id = await AddAsync(sender);
+        await EditAsync(id, ("BT-34", "04011000-12345-03"));
+        await EditAsync(id, ("BT-34-scheme", "0204"));
+        Assert.True((await LoadAsync(id)).Doc.XRechnungReady);
+        await RevertAsync(id, "BT-34-scheme");
+        var ctx = await LoadAsync(id);
+        Assert.Equal((false, null), (ctx.Doc.XRechnungReady, ctx.Corrected.Get("BT-34-scheme")));
+        Assert.Null((await ProposalsAsync(id))["BT-34-scheme"]);
+    }
+
     /// <summary>An invoice of a group of companies as the memory sees it.</summary>
     private static SemanticDocument Read(params (string Key, string Value)[] values)
     {
