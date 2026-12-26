@@ -20,6 +20,10 @@ public enum Confidence
 /// <param name="Source">Where it came from: an XML path, "Text Zeile 12", "Korrektur".</param>
 public sealed record SemanticValue(string Value, Confidence Confidence = Confidence.High, string? Source = null);
 
+/// <summary>An amount between the totals of a paper invoice that the reader could not give a meaning: the reason why the totals do not add up, when they do not.</summary>
+/// <param name="Line">The line of the text ("Text Zeile 12").</param>
+public sealed record UnassignedAmount(int Line, string Words, decimal Amount);
+
 /// <summary>One item of a repeating business group: a line (BG-25), a row of the VAT breakdown (BG-23), an allowance (BG-20), an attachment (BG-24).</summary>
 public sealed class SemanticItem
 {
@@ -101,6 +105,10 @@ public sealed class SemanticDocument
     public Dictionary<string, SemanticValue> Fields { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
     public Dictionary<string, List<SemanticItem>> Groups { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What the reader of a text could not assign; null when there is nothing. No value of the invoice, only a hint for the person who looks for the difference.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<UnassignedAmount>? Unassigned { get; set; }
 
     public string? Get(string id) => Fields.TryGetValue(id, out var v) ? v.Value : null;
 
@@ -201,6 +209,7 @@ public sealed class SemanticDocument
     {
         Fields = new Dictionary<string, SemanticValue>(Fields, StringComparer.OrdinalIgnoreCase),
         Groups = Groups.ToDictionary(g => g.Key, g => g.Value.Select(i => i.Clone()).ToList(), StringComparer.OrdinalIgnoreCase),
+        Unassigned = Unassigned,
     };
 
     /// <summary>
@@ -213,7 +222,7 @@ public sealed class SemanticDocument
         var kept = new Dictionary<string, IReadOnlyList<int>>(StringComparer.OrdinalIgnoreCase);
         var groups = Remaining(Groups, "", kept, out var changed);
         places = kept;
-        return changed ? new SemanticDocument { Fields = Fields, Groups = groups } : this;
+        return changed ? new SemanticDocument { Fields = Fields, Groups = groups, Unassigned = Unassigned } : this;
     }
 
     private static Dictionary<string, List<SemanticItem>> Remaining(Dictionary<string, List<SemanticItem>> groups, string prefix, Dictionary<string, IReadOnlyList<int>> kept, out bool changed)
