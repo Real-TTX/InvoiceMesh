@@ -87,9 +87,9 @@ function fail(message) {
 
   // what is ticked is said, with its buttons in sight, however long the list is; a phone shows the tick boxes first
   await open('/Invoices');
-  const pick = page.locator('[data-pick]');
-  if (await pick.isVisible()) {
-    await pick.click();
+  const choose = page.locator('[data-pick]');
+  if (await choose.isVisible()) {
+    await choose.click();
     await page.click('#invoice-table tbody tr:first-child td.mat-table__primary');
   } else {
     await page.check('#invoice-table tbody tr:first-child input');
