@@ -53,7 +53,7 @@ public sealed class EditModel(DefinitionEditor editor, DefinitionPreview preview
                 var target = SchemaDefinition.Target(g.Key, f.Key);
                 var sources = RuleText.Of(mapping.RulesFor(target));
                 var found = outcomes?[target].FirstOrDefault(o => o.Value is not null);
-                return new FieldRow(f, sources.Length > 0 ? sources : f.DefaultValue is { Length: > 0 } standard ? $"Fester Wert „{standard}“" : "", found is null ? null : SchemaUi.ValueText(f.Type, found.Value), Short(problems[target].FirstOrDefault(), g, f));
+                return new FieldRow(f, sources.Length > 0 ? sources : f.DefaultValue is { Length: > 0 } standard ? $"Fester Wert „{standard}“" : "", found is null ? null : SchemaUi.ValueText(f.Type, found.Value, found.Source), Short(problems[target].FirstOrDefault(), g, f));
             })]))];
         return Page();
     }

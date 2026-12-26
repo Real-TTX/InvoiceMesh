@@ -66,8 +66,13 @@ public sealed class DefinitionService(ImDbContext db, TimeProvider clock)
 
     /// <summary>The schema documents go into when nobody chose another: the default one, as long as it is in force.</summary>
     public async Task<TargetSchema> DefaultSchemaAsync(CancellationToken ct = default)
-        => await db.TargetSchema.Where(s => s.Versions.Any(v => v.State == VersionState.Active)).OrderByDescending(s => s.IsDefault).ThenBy(s => s.Id).FirstOrDefaultAsync(ct)
+        => await ForNewDocuments().FirstOrDefaultAsync(ct)
            ?? throw new DefinitionException("Es sind noch keine Felder aktiv. Aktiviere sie unter „Meine Felder“.");
+
+    /// <summary>The name of the fields new documents get; null while none are in force.</summary>
+    public Task<string?> DefaultNameAsync(CancellationToken ct = default) => ForNewDocuments().Select(s => s.Name).FirstOrDefaultAsync(ct);
+
+    private IQueryable<TargetSchema> ForNewDocuments() => db.TargetSchema.Where(s => s.Versions.Any(v => v.State == VersionState.Active)).OrderByDescending(s => s.IsDefault).ThenBy(s => s.Id);
 
     public Task<TargetSchemaVersion?> ActiveSchemaVersionAsync(long schemaId, CancellationToken ct = default)
         => db.TargetSchemaVersion.Where(v => v.TargetSchemaId == schemaId && v.State == VersionState.Active).OrderByDescending(v => v.Number).FirstOrDefaultAsync(ct);

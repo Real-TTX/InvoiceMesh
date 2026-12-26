@@ -6,7 +6,7 @@
 {
     <form method="post" asp-page-handler="Update" class="mat-alert mat-alert--warning im-draft">
         @Ui.Icon("history")
-        <div class="mat-alert__body"><strong>@Ui.CountNoun(Model.Outdated, "Belege") mit älterem Stand der Felder.</strong></div>
+        <div class="mat-alert__body"><strong>@Ui.CountNoun(Model.Outdated, "Belege") mit einer älteren Version der Felder.</strong></div>
         <button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm">@Ui.Icon("refresh")<span>Jetzt anpassen</span></button>
     </form>
 }

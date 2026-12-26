@@ -36,18 +36,16 @@
         @if (key is not null)
         {
             <dl class="mat-kv im-keyfacts">
-                <dt>Beginnt mit</dt><dd class="mat-mono">@key.KeyPrefix…</dd>
+                <dt>Beginnt mit</dt><dd class="im-keyrow"><span class="mat-mono">@key.KeyPrefix…</span><button type="submit" formnovalidate asp-page-handler="Renew" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary mat-btn--sm" data-confirm="Einen neuen Schlüssel erzeugen? Der alte gilt dann sofort nicht mehr." data-confirm-ok="Neu erzeugen">@Ui.Icon("refresh")<span>Neu erzeugen</span></button></dd>
                 <dt>Angelegt</dt><dd>@Fmt.Moment(key.CreateDate)</dd>
-                <dt>Zuletzt benutzt</dt><dd>@(key.LastUsedDate is null ? "noch nie" : Fmt.Moment(key.LastUsedDate))</dd>
+                <dt>Zuletzt benutzt</dt><dd>@Labels.Last(key.LastUsedDate)</dd>
             </dl>
         }
     </im-card>
 
     @if (key is not null)
     {
-        <mat-buttons save="Speichern" back="/Admin/ApiKeys" delete-handler="Delete" delete-confirm="@($"„{key.Name}“ löschen? Der Schlüssel gilt dann sofort nicht mehr.")">
-            <button type="submit" formnovalidate asp-page-handler="Renew" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary" data-confirm="Einen neuen Schlüssel erzeugen? Der alte gilt dann sofort nicht mehr." data-confirm-ok="Neu erzeugen">@Ui.Icon("refresh")<span>Neu erzeugen</span></button>
-        </mat-buttons>
+        <mat-buttons save="Speichern" back="/Admin/ApiKeys" delete-handler="Delete" delete-confirm="@($"„{key.Name}“ löschen? Der Schlüssel gilt dann sofort nicht mehr.")" />
     }
     else
     {

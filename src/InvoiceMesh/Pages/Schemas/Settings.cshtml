@@ -12,6 +12,7 @@
                 @if (Model.Work.Schema.IsDefault)
                 {
                     <p class="im-okline">@Ui.Icon("check-circle") Neue Belege bekommen diese Felder.</p>
+                    <p class="mat-muted">Zum Löschen wähle zuerst unter <a href="/Schemas">Meine Felder</a> eine andere Feldliste für neue Belege.</p>
                 }
                 else
                 {
@@ -19,7 +20,7 @@
                 }
             </div>
         </im-card>
-        <im-buttons back-href="@Model.EditUrl" delete-url="@($"/Schemas/Settings?id={Model.Id}&handler=Delete")" delete-confirm="@($"„{name}“ mit allen Feldern löschen? Belege behalten ihre Daten im Verlauf.")" />
+        <im-buttons back-href="@Model.EditUrl" delete-url="@(Model.Work.Schema.IsDefault ? null : $"/Schemas/Settings?id={Model.Id}&handler=Delete")" delete-confirm="@($"„{name}“ mit allen Feldern löschen? Belege behalten ihre Daten im Verlauf.")" />
     </form>
     <div class="im-stack">
         <section class="mat-card" aria-labelledby="file-title">

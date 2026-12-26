@@ -1,6 +1,7 @@
 /* Styles of the pages for administration, account, sign-in. Tokens and components come from MatUi, what every page shares is in app.css. */
 
 /* ---- The account: the QR code and the six digits stand in the middle of the card ---- */
+.im-own2fa { justify-self: start; margin-block-start: var(--mat-space-3); }
 .ad-center { display: grid; justify-items: center; text-align: center; }
 .ad-link { margin-top: var(--mat-space-2); overflow-wrap: anywhere; user-select: all; }
 

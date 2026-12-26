@@ -2,27 +2,24 @@
 @using Microsoft.AspNetCore.Mvc.Rendering
 @model InvoiceMesh.Pages.Admin.Backup.Targets.EditModel
 
-<form class="mat-form" method="post" asp-page-handler="" novalidate>
+<form class="mat-form" method="post" asp-page-handler="" data-in-place novalidate>
     <input type="hidden" name="Id" value="@Model.Id" />
     <im-card>
         <im-summary />
-        @if (Model.Check is var (ok, message))
-        {
-            <div class="mat-alert ad-alert mat-alert--@(ok ? "success" : "danger")" role="status">@Ui.Icon(ok ? "check-circle" : "alert")<div class="mat-alert__body">@message</div></div>
-        }
         <div class="mat-form__grid">
             <im-radios for="Input.Kind" label="Art" items="Kinds" full="true" />
             <im-input for="Input.Name" label="Name" required="true" placeholder="Büro-NAS" full="true" />
-            <im-input for="Input.Host" label="NAS" placeholder="nas.local" show-if="Input.Kind" show-value="Smb" required="true" />
+            <im-input for="Input.Host" label="Server" placeholder="nas.local" show-if="Input.Kind" show-value="Smb" required="true" />
             <im-input for="Input.Share" label="Freigabe" placeholder="Sicherungen" show-if="Input.Kind" show-value="Smb" required="true" />
             <im-input for="Input.ShareFolder" label="Ordner in der Freigabe" show-if="Input.Kind" show-value="Smb" full="true" />
             <im-input for="Input.UserName" label="Benutzername" autocomplete="off" show-if="Input.Kind" show-value="Smb" />
             <im-input for="Input.Password" label="Passwort" type="password" autocomplete="new-password" show-if="Input.Kind" show-value="Smb" hint="@(Model.HasPassword ? "Leer lassen, um es zu behalten." : null)" />
-            <im-input for="Input.Domain" label="Domäne (optional)" autocomplete="off" show-if="Input.Kind" show-value="Smb" />
+            <im-input for="Input.Domain" label="Domäne" optional="true" autocomplete="off" show-if="Input.Kind" show-value="Smb" />
             <im-input for="Input.Folder" label="Ordner" placeholder="/backups" show-if="Input.Kind" show-value="Local" full="true" hint="Leer: im Datenordner, auf derselben Platte wie die Belege." />
         </div>
     </im-card>
 
+    <partial name="_Check" model="Model.Check" />
     @if (Model.Target is { } target)
     {
         <im-buttons back-href="/Admin/Backup/Targets" delete-url="@Url.Page("/Admin/Backup/Targets/Edit", "Delete", new { id = Model.Id })" delete-confirm="@($"Das Ziel „{target.Name}“ löschen? Die Sicherungen dort bleiben.")">

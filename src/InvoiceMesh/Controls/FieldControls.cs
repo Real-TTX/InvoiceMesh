@@ -34,6 +34,9 @@ public abstract class BoundFieldTagHelper : TagHelper
     /// <summary>The label gets the star and the control the required attribute. Defaults to the [Required] of the model.</summary>
     public bool? Required { get; set; }
 
+    /// <summary>The label says "(optional)": for a field most people leave empty.</summary>
+    public bool Optional { get; set; }
+
     /// <summary>The field spans the whole width of the form grid.</summary>
     public bool Full { get; set; }
 
@@ -85,6 +88,7 @@ public abstract class BoundFieldTagHelper : TagHelper
             Label = Label ?? For?.Metadata.DisplayName ?? For?.Metadata.PropertyName ?? FieldName,
             Value = Format(For is null ? Value : For.Model),
             Required = IsRequired,
+            Optional = Optional,
             Hint = string.IsNullOrWhiteSpace(Hint) ? null : Hint,
             Full = Full,
             Disabled = Disabled,

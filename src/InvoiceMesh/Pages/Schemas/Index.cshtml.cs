@@ -45,13 +45,12 @@ public sealed class IndexModel(DefinitionLists lists, DefinitionUpdates updates,
         (Toolbar, Pager) = (result.Toolbar, result.Pager);
         Table = TableModel.Of("schema-table", "Feldlisten", await lists.RowsAsync(result.Items, HttpContext.RequestAborted),
         [
-            (new TableColumn("Name"), r => Ui.NameWithSub(r.Schema.Name, $"/Schemas/Edit?id={r.Schema.Id}", r.Schema.Description)),
-            (new TableColumn("Stand"), r => !r.IsActive ? Ui.Pill("Noch nicht aktiv", "warn", "clock") : r.HasDraft ? Ui.Pill("Entwurf", "info", "edit") : Ui.Pill("Aktiv", "ok", "check")),
+            (new TableColumn("Name", Primary: true), r => Ui.NameWithSub(r.Schema.Name, $"/Schemas/Edit?id={r.Schema.Id}", r.Schema.Description)),
+            (new TableColumn("Status"), r => SchemaPage.StatePill(r.IsActive, r.HasDraft)),
             (new TableColumn("Neue Belege"), r => r.Schema.IsDefault ? Ui.Text("bekommen diese Felder") : Ui.None()),
             (new TableColumn("Felder", Numeric: true, HideOnPhone: true), r => Ui.Text(Fmt.Integer(r.Fields))),
             (new TableColumn("Belege", Numeric: true), r => Ui.Text(Fmt.Integer(r.Documents))),
-        ],
-        r => [new RowAction("edit", "Bearbeiten", $"/Schemas/Edit?id={r.Schema.Id}")]) with { EmptyTitle = "Keine Feldliste", EmptyText = "Lege eine an oder ändere die Suche.", EmptyIcon = "columns" };
+        ]) with { EmptyTitle = "Keine Feldliste", EmptyText = "Lege eine an oder ändere die Suche.", EmptyIcon = "columns" };
     }
 
     /// <summary>Brings the documents that were left behind up to date.</summary>

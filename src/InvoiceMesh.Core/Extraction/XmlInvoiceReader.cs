@@ -78,7 +78,7 @@ public static class XmlInvoiceReader
         }
         else if (c.SpecificationId is not null)
         {
-            evidence.Add($"Spezifikationskennung „{c.SpecificationId}“ ist nicht bekannt. Sie kann unter Einstellungen > Formate ergänzt werden.");
+            evidence.Add($"Spezifikationskennung „{c.SpecificationId}“ ist nicht bekannt. Unter Formate kannst du sie ergänzen.");
             standard = "Unbekannt";
             profile = c.SpecificationId;
         }

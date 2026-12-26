@@ -339,7 +339,7 @@ public sealed class DefinitionEditor(ImDbContext db, DefinitionService definitio
         await LockAsync(schemaId, ct);
         if (!await db.TargetSchemaVersion.AnyAsync(v => v.TargetSchemaId == schemaId && v.State == VersionState.Active, ct))
         {
-            throw new DefinitionException("Diese Felder waren noch nie aktiv, es gibt keinen Stand davor.");
+            throw new DefinitionException("Diese Felder waren noch nie aktiv, es gibt keine Version davor.");
         }
 
         await RemoveDraftsAsync(schemaId, ct);
@@ -356,9 +356,10 @@ public sealed class DefinitionEditor(ImDbContext db, DefinitionService definitio
 
     /// <summary>
     /// Puts the draft in force: the fields and the sources of every mapping, in one transaction. Rules of fields that are gone go with them, and what was set by hand for such a field ends;
-    /// corrections and exports follow new technical names. The documents are brought up to date in the background afterwards.
+    /// corrections and exports follow new technical names. The documents are brought up to date in the background afterwards. <paramref name="forNewDocuments"/>: new documents get these
+    /// fields from now on.
     /// </summary>
-    public async Task ActivateAsync(long schemaId, string? note, CancellationToken ct = default)
+    public async Task ActivateAsync(long schemaId, string? note, bool forNewDocuments = false, CancellationToken ct = default)
     {
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
@@ -409,6 +410,11 @@ public sealed class DefinitionEditor(ImDbContext db, DefinitionService definitio
             if (work.Renames.Count > 0)
             {
                 await FollowAsync(schemaId, work.Renames, ct);
+            }
+
+            if (forNewDocuments)
+            {
+                await SetDefaultAsync(schemaId, ct);
             }
 
             await transaction.CommitAsync(ct);
@@ -523,7 +529,7 @@ public sealed class DefinitionEditor(ImDbContext db, DefinitionService definitio
     public async Task<bool> RestoreAsync(long schemaId, DateTime date, CancellationToken ct = default)
     {
         var states = await StatesAsync(schemaId, ct);
-        var state = states.FirstOrDefault(s => s.Date == date) ?? throw new DefinitionException("Diesen Stand gibt es nicht.");
+        var state = states.FirstOrDefault(s => s.Date == date) ?? throw new DefinitionException("Diese Version gibt es nicht.");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockAsync(schemaId, ct);
         await RemoveDraftsAsync(schemaId, ct);
@@ -631,9 +637,14 @@ public sealed class DefinitionEditor(ImDbContext db, DefinitionService definitio
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await SetDefaultAsync(schemaId, ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    private async Task SetDefaultAsync(long schemaId, CancellationToken ct)
+    {
         await db.TargetSchema.Where(s => s.IsDefault && s.Id != schemaId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDefault, false), ct);
         await db.TargetSchema.Where(s => s.Id == schemaId).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDefault, true), ct);
-        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Takes a schema out of use. Its documents go over to the default one; what was made of them before stays in their history.</summary>

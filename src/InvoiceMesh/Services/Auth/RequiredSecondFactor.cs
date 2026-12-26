@@ -13,13 +13,16 @@ public static class RequiredSecondFactor
 {
     private const string SetUpPage = "/Account/Security";
 
+    /// <summary>Whether the person of this request would be asked to set it up.</summary>
+    public static async Task<bool> IsMissingAsync(HttpContext http) => Guid.TryParse(http.User.FindFirstValue(AppClaims.Session), out var token)
+        && await http.RequestServices.GetRequiredService<SessionCache>().GetAsync(token, http.RequestServices.GetRequiredService<ImDbContext>(), http.RequestAborted)
+            is { HasTotp: false, ViaIdentity: false };
+
     public static IApplicationBuilder UseRequiredSecondFactor(this IApplicationBuilder app) => app.Use(async (http, next) =>
     {
         if (!Allowed(http.Request.Path) && http.User.IsInRole(nameof(UserRole.Admin))
             && http.RequestServices.GetRequiredService<ConfigStore>().Current.Security.RequireTotpForAdmins
-            && Guid.TryParse(http.User.FindFirstValue(AppClaims.Session), out var token)
-            && await http.RequestServices.GetRequiredService<SessionCache>().GetAsync(token, http.RequestServices.GetRequiredService<ImDbContext>(), http.RequestAborted)
-                is { HasTotp: false, ViaIdentity: false })
+            && await IsMissingAsync(http))
         {
             if (http.Request.Path.StartsWithSegments("/api"))
             {

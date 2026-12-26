@@ -26,7 +26,7 @@ public sealed class SystemModel(SystemService system, SystemStatusService status
 
     public async Task OnGetAsync()
     {
-        Head("System", null, ("Einstellungen", null), ("System", null));
+        Head("Zustand", null, ("Einstellungen", null), ("Zustand", null));
         var ct = HttpContext.RequestAborted;
         Status = await status.GetAsync(ct);
         Database = await system.GetDatabaseAsync(ct);

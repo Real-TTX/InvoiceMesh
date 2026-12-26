@@ -38,7 +38,7 @@ public sealed class IndexModel(DefinitionLists lists) : PageModelBase
             Filters =
             [
                 new FilterSpec<MappingSet>("schema", "Felder", [.. schemas.Select(s => new FilterOption(s.Id.ToString(CultureInfo.InvariantCulture), s.Name))], (q, v) => long.TryParse(v, CultureInfo.InvariantCulture, out var id) ? q.Where(m => m.TargetSchemaId == id) : q),
-                new FilterSpec<MappingSet>("aktiv", "Zustand", [new("ja", "Eingeschaltet"), new("nein", "Ausgeschaltet")], (q, v) => q.Where(m => m.IsEnabled == (v == "ja"))),
+                new FilterSpec<MappingSet>("aktiv", "Status", [new("ja", "Aktiv"), new("nein", "Aus")], (q, v) => q.Where(m => m.IsEnabled == (v == "ja"))),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<MappingSet>, bool, IOrderedQueryable<MappingSet>>)>
             {
@@ -51,11 +51,11 @@ public sealed class IndexModel(DefinitionLists lists) : PageModelBase
         (Toolbar, Pager) = (result.Toolbar, result.Pager);
         Table = TableModel.Of("mapping-table", "Eigene Quellen je Format", result.Items,
         [
-            (new TableColumn("Name"), m => Ui.NameWithSub(m.Name, $"/Schemas/Edit?id={m.TargetSchemaId}&fuer={m.Id}", DefinitionService.SelectorText(m))),
+            (new TableColumn("Name", Primary: true), m => Ui.NameWithSub(m.Name, $"/Schemas/Edit?id={m.TargetSchemaId}&fuer={m.Id}", DefinitionService.SelectorText(m))),
             (new TableColumn("Felder"), m => Ui.Text(m.TargetSchema!.Name)),
-            (new TableColumn("Zustand"), m => m.IsEnabled ? Ui.Pill("Eingeschaltet", "ok", "check") : Ui.Pill("Aus", "neutral")),
+            (new TableColumn("Status"), m => Labels.Pill(m.IsEnabled ? EntryState.Active : EntryState.Off)),
         ],
-        m => [new RowAction("settings", "Einstellungen", $"/Mappings/Variant?id={m.Id}"), new RowAction("edit", "Quellen bearbeiten", $"/Schemas/Edit?id={m.TargetSchemaId}&fuer={m.Id}")])
+        m => [new RowAction("settings", "Einstellungen", $"/Mappings/Variant?id={m.Id}")])
         with { EmptyTitle = "Keine eigenen Quellen", EmptyText = "Alle Formate nehmen die Quellen, die bei den Feldern stehen.", EmptyIcon = "shuffle" };
     }
 }

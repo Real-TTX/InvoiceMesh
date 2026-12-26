@@ -44,6 +44,18 @@ public static partial class SourceName
         };
     }
 
+    // The codes InvoiceMesh itself writes about a file. The data and the exports keep them; people read the words.
+    private static readonly Dictionary<string, Dictionary<string, string>> Codes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["kind"] = new(StringComparer.OrdinalIgnoreCase) { ["Pdf"] = "PDF", ["Xml"] = "XML", ["Image"] = "Bild", ["Unknown"] = "Unbekannt" },
+        ["syntax"] = new(StringComparer.OrdinalIgnoreCase) { ["Ubl"] = "UBL", ["Cii"] = "CII", ["None"] = "Keine" },
+        ["method"] = new(StringComparer.OrdinalIgnoreCase) { ["Xml"] = "XML", ["EmbeddedXml"] = "Eingebettetes XML", ["PdfText"] = "PDF-Text", ["Ocr"] = "Texterkennung (OCR)", ["None"] = "Nicht gelesen" },
+    };
+
+    /// <summary>The value of a source in words, when InvoiceMesh wrote it as a code: "UBL" for "Ubl" of the syntax, "Texterkennung (OCR)" for "Ocr" of the method. Any other value as it is.</summary>
+    public static string ValueOf(string? reference, string value)
+        => reference is not null && Split(reference) is { Kind: "meta" } source && Codes.TryGetValue(source.Name, out var words) && words.TryGetValue(value, out var word) ? word : value;
+
     /// <summary>The kind of a reference ("bt", "xml") and what follows it.</summary>
     public static (string Kind, string Name) Split(string reference)
     {

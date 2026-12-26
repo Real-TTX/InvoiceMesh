@@ -1,23 +1,20 @@
 @page
 @model InvoiceMesh.Pages.Admin.StorageModel
 
-<form class="mat-form" method="post" asp-page-handler="" novalidate>
+<form class="mat-form" method="post" asp-page-handler="" data-in-place novalidate>
     <im-card>
         <im-summary />
-        @if (Model.Check is var (ok, message))
-        {
-            <div class="mat-alert ad-alert mat-alert--@(ok ? "success" : "danger")" role="status">@Ui.Icon(ok ? "check-circle" : "alert")<div class="mat-alert__body">@message</div></div>
-        }
         <div class="mat-form__grid">
             <im-radios for="Input.Mode" label="Neue Belegdateien ablegen" items="StorageModel.Modes" full="true" />
-            <im-input for="Input.Host" label="NAS" placeholder="nas.local" required="true" show-if="Input.Mode" show-value="Smb" />
+            <im-input for="Input.Host" label="Server" placeholder="nas.local" required="true" show-if="Input.Mode" show-value="Smb" />
             <im-input for="Input.Share" label="Freigabe" placeholder="Rechnungen" required="true" show-if="Input.Mode" show-value="Smb" />
             <im-input for="Input.Folder" label="Ordner in der Freigabe" full="true" show-if="Input.Mode" show-value="Smb" />
             <im-input for="Input.UserName" label="Benutzername" autocomplete="off" show-if="Input.Mode" show-value="Smb" />
             <im-input for="Input.Password" label="Passwort" type="password" autocomplete="new-password" show-if="Input.Mode" show-value="Smb" hint="@(Model.HasPassword ? "Leer lassen, um es zu behalten." : null)" />
-            <im-input for="Input.Domain" label="Domäne (optional)" autocomplete="off" show-if="Input.Mode" show-value="Smb" />
+            <im-input for="Input.Domain" label="Domäne" optional="true" autocomplete="off" show-if="Input.Mode" show-value="Smb" />
         </div>
     </im-card>
+    <partial name="_Check" model="Model.Check" />
     <im-buttons back-href="/">
         <button type="submit" formnovalidate asp-page-handler="Test" class="mat-btn mat-btn--secondary" data-show-if="Input.Mode" data-show-value="Smb">@Ui.Icon("activity")<span>Prüfen</span></button>
     </im-buttons>

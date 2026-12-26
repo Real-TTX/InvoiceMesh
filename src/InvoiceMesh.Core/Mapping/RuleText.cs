@@ -19,7 +19,7 @@ public static class RuleText
 
     /// <summary>"Format ist „UBL“".</summary>
     public static string Of(RuleCondition condition)
-        => $"{SourceName.Of(condition.Source)} {OperatorLabel(condition.Operator)}{(NeedsValue(condition.Operator) ? $" „{condition.Value}“" : "")}";
+        => $"{SourceName.Of(condition.Source)} {OperatorLabel(condition.Operator)}{(NeedsValue(condition.Operator) ? $" „{SourceName.ValueOf(condition.Source, condition.Value ?? "")}“" : "")}";
 
     /// <summary>The sources of a rule: "Rechnungsnummer, sonst Bestellnummer", "Name + Straße", "Fester Wert „EUR“".</summary>
     public static string Sources(MappingRule rule)

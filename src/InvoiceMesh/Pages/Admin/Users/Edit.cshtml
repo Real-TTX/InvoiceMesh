@@ -47,7 +47,7 @@
             </div>
         }
         <dl class="mat-kv">
-            <dt>Letzte Anmeldung</dt><dd>@(account.LastLoginDate is null ? "Noch nie" : Fmt.Moment(account.LastLoginDate))</dd>
+            <dt>Letzte Anmeldung</dt><dd>@Labels.Last(account.LastLoginDate)</dd>
             <dt>Angemeldete Geräte</dt><dd>@Model.Access.Sessions</dd>
             <dt>Zweiter Faktor</dt><dd>@(Model.HasTotp ? Ui.Pill("An", "ok", "check") : Ui.Text("Aus"))</dd>
             @if (Model.Access.Failures > 0)
