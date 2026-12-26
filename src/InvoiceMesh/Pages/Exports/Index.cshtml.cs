@@ -50,6 +50,12 @@ public sealed class IndexModel(ExportService exports, TimeProvider clock) : Page
     /// <summary>How many documents of the choice are left out because they are invalid.</summary>
     public int Invalid { get; private set; }
 
+    /// <summary>How many are left out because the same file came in twice and nobody has decided about it.</summary>
+    public int Doubles { get; private set; }
+
+    /// <summary>There is no document at all yet.</summary>
+    public bool IsEmpty { get; private set; }
+
     /// <summary>What to say when no document fits.</summary>
     public string Nothing { get; private set; } = "Wähle andere Belege.";
 
@@ -154,6 +160,8 @@ public sealed class IndexModel(ExportService exports, TimeProvider clock) : Page
             Preview = await exports.PreviewAsync(Profile.TargetSchemaId, ExportService.Options(Profile), ids, ct);
             Nothing = Scope == ExportScope.New && Profile.LastExportDate is { } since ? $"Seit dem Export am {Fmt.Moment(since)} ist nichts Neues da." : Nothing;
             Invalid = Scope == ExportScope.Selected || !OnlyValid ? 0 : await exports.CountAsync(Choice with { OnlyValid = false }, Profile, ct) - ids.Count;
+            Doubles = await exports.CountAsync(Choice with { WithDoubles = true }, Profile, ct) - ids.Count;
+            IsEmpty = ids.Count == 0 && await exports.CountAsync(new ExportChoice(ExportScope.All, [], OnlyValid: false, WithDoubles: true), Profile, ct) == 0;
         }
         catch (DefinitionException ex)
         {

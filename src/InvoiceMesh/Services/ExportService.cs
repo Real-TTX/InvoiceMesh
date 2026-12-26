@@ -33,7 +33,8 @@ public enum ExportScope
 }
 
 /// <summary>The answer to "which documents": the scope and, for a period, its days.</summary>
-public sealed record ExportChoice(ExportScope Scope, IReadOnlyList<long> Ids, DateOnly? From = null, DateOnly? To = null, bool ByReceipt = false, bool OnlyValid = true);
+/// <param name="WithDoubles">With the files that came in twice and that nobody has decided about; they are left out, so that no invoice is booked two times.</param>
+public sealed record ExportChoice(ExportScope Scope, IReadOnlyList<long> Ids, DateOnly? From = null, DateOnly? To = null, bool ByReceipt = false, bool OnlyValid = true, bool WithDoubles = false);
 
 /// <summary>A document that is not in the file, and why.</summary>
 public sealed record SkippedDocument(long Id, string Name, string Reason);
@@ -125,7 +126,8 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
                 // What a person ticked is exported, whatever its state.
                 return query.Where(i => choice.Ids.Contains(i.Id));
             case ExportScope.New when lastExport is { } last:
-                query = query.Where(i => i.ProcessedDate > last || db.InvoiceCorrection.Any(c => c.InvoiceId == i.Id && c.CreateDate > last));
+                // A double that was left out so far is new on the day a person confirms it.
+                query = query.Where(i => i.ProcessedDate > last || (i.DuplicateOfId != null && i.ReviewedDate > last) || db.InvoiceCorrection.Any(c => c.InvoiceId == i.Id && c.CreateDate > last));
                 break;
             case ExportScope.Done:
                 query = query.Where(DocumentViews.Done);
@@ -151,6 +153,11 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
                 query = choice.From is { } first ? query.Where(i => i.InvoiceDate >= first) : query;
                 query = choice.To is { } until ? query.Where(i => i.InvoiceDate <= until) : query;
                 break;
+        }
+
+        if (!choice.WithDoubles && choice.Scope != ExportScope.Review)
+        {
+            query = query.Where(i => i.DuplicateOfId == null || i.ReviewedDate != null); // the same file came in twice: a person decides first which one counts
         }
 
         return choice.OnlyValid ? query.Where(i => i.ValidationStatus != ValidationStatus.Invalid) : query;
