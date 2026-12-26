@@ -1,0 +1,51 @@
+Sanitär Rohrbach AG                                    Bern, 26. November 2026
+Murtenstrasse 201
+3008 Bern
+Telefon 031 555 01 44
+MWST-Nr. CHE-111.222.333 MWST
+
+                                                       Stockwerkeigentümer Seidenweg 12
+                                                       Seidenweg 12
+                                                       3012 Bern
+
+Rechnung Nr. 20261126-3
+
+Artikel / Arbeit                          Menge    Preis      Total
+
+Boilerentkalkung
+                                              1   280.00     280.00
+inkl. Anfahrt
+
+Sicherheitsventil 1/2"
+                                              2    47.35      94.70
+montiert
+
+Total exkl. MWST                                             374.70
+MWST 8.1%                                                     30.35
+5er-Rundung                                                    0.00
+Total inkl. MWST in CHF                                      405.05
+
+Zahlbar innert 30 Tagen.
+%%
+BT-1 = 20261126-3
+BT-2 = 2026-11-26
+BT-3 = 380
+BT-5 = CHF
+BT-20 = Zahlbar innert 30 Tagen.
+BT-27 = Sanitär Rohrbach AG
+BT-31 = CHE111222333MWST
+BT-35 = Murtenstrasse 201
+BT-37 = Bern
+BT-38 = 3008
+BT-42 = 031 555 01 44
+BT-44 = Stockwerkeigentümer Seidenweg 12
+BT-50 = Seidenweg 12
+BT-52 = Bern
+BT-53 = 3012
+BT-109 = 374.7
+BT-110 = 30.35
+BT-112 = 405.05
+BT-115 = 405.05
+% 8.1 | 374.7 | 30.35
+> 1 | Boilerentkalkung | 1 | | 280 | | 280 | inkl. Anfahrt
+> 2 | Sicherheitsventil 1/2" | 2 | | 47.35 | | 94.7 | montiert

@@ -1,0 +1,55 @@
+Imprimerie Delcourt SAS                                     Facture F26-0777
+8 quai de l'Industrie                                       Date : 01/12/2026
+59000 Lille                                                 Échéance : 31/12/2026
+Tél. 03 20 55 50 77
+
+                                        Client :
+                                        Théâtre du Beffroi
+                                        2 place Rihour
+                                        59000 Lille
+
+Désignation                               Quantité     PU HT     Total HT
+
+Affiches 40 x 60 cm
+                                               300      1,20       360,00
+quadri recto
+
+Programmes 16 pages
+                                              1500      0,85     1 275,00
+piqués, papier 115 g
+
+Frais d'emballage et de port                                       45,00
+Total HT                                                        1 680,00
+TVA 20 %                                                          336,00
+Net à payer                                                     2 016,00 €
+
+Règlement par virement à 30 jours
+IBAN FR76 9999 9000 0101 2345 6789 012
+SIRET 999 999 999 00031 - TVA FR12345678901
+%%
+BT-1 = F26-0777
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-31
+BT-20 = Règlement par virement à 30 jours
+BT-27 = Imprimerie Delcourt SAS
+BT-31 = FR12345678901
+BT-35 = 8 quai de l'Industrie
+BT-37 = Lille
+BT-38 = 59000
+BT-42 = 03 20 55 50 77
+BT-44 = Théâtre du Beffroi
+BT-50 = 2 place Rihour
+BT-52 = Lille
+BT-53 = 59000
+BT-84 = FR7699999000010123456789012
+BT-108 = 45
+BT-109 = 1680
+BT-110 = 336
+BT-112 = 2016
+BT-115 = 2016
+% 20 | 1680 | 336
++ Frais d'emballage et de port | | 45
+> 1 | Affiches 40 x 60 cm | 300 | | 1.2 | | 360 | quadri recto
+> 2 | Programmes 16 pages | 1500 | | 0.85 | | 1275 | piqués, papier 115 g

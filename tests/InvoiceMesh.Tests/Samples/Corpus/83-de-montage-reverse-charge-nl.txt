@@ -1,0 +1,64 @@
+Nordlicht Elektrotechnik GmbH · Kaistraße 40 · 24103 Kiel
+
+Van der Meulen Installaties B.V.
+Industrieweg 118
+5683 CG Best
+Niederlande
+USt-IdNr. NL123456789B01
+
+                                                     Rechnungsnummer     RE-26-1190
+                                                     Rechnungsdatum      04.12.2026
+                                                     Kundennummer        D-30117
+                                                     Leistungszeitraum   23.11.2026 - 27.11.2026
+
+Rechnung
+
+Sehr geehrte Frau van der Meulen,
+
+für die Montage der Schaltanlage in Best berechnen wir:
+
+Pos   Leistung                                Menge   Einh.   E-Preis EUR     Gesamt EUR
+1     Monteurstunden                           38,5   Std           72,00       2.772,00
+2     Fahrtkosten                               640   km             0,55         352,00
+3     Schaltschrank 800 x 2000, vormontiert       1   Stk        4.180,00       4.180,00
+
+                                              Nettobetrag                       7.304,00
+                                              Umsatzsteuer 0 %                      0,00
+                                              Rechnungsbetrag                   7.304,00
+
+Die Steuerschuld geht auf den Leistungsempfänger über (Reverse-Charge-Verfahren).
+Bitte überweisen Sie den Betrag bis zum 18.12.2026.
+
+Nordlicht Elektrotechnik GmbH     Hanse Testbank                        Geschäftsführer: Jens Beispiel
+Kaistraße 40                      IBAN DE39 9999 9999 0012 3456 78      Amtsgericht Kiel HRB 12345
+24103 Kiel                        BIC TESTDEHBXXX                       USt-IdNr. DE141414141
+%%
+BT-1 = RE-26-1190
+BT-2 = 2026-12-04
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-18
+BT-20 = Bitte überweisen Sie den Betrag bis zum 18.12.2026.
+BT-27 = Nordlicht Elektrotechnik GmbH
+BT-31 = DE141414141
+BT-35 = Kaistraße 40
+BT-37 = Kiel
+BT-38 = 24103
+BT-44 = Van der Meulen Installaties B.V.
+BT-48 = NL123456789B01
+BT-50 = Industrieweg 118
+BT-52 = Best
+BT-53 = 5683 CG
+BT-55 = NL
+BT-73 = 2026-11-23
+BT-74 = 2026-11-27
+BT-84 = DE39999999990012345678
+BT-86 = TESTDEHBXXX
+BT-109 = 7304
+BT-110 = 0
+BT-112 = 7304
+BT-115 = 7304
+% 0 | 7304 | 0
+> 1 | Monteurstunden | 38.5 | HUR | 72 | | 2772
+> 2 | Fahrtkosten | 640 | KMT | 0.55 | | 352
+> 3 | Schaltschrank 800 x 2000, vormontiert | 1 | H87 | 4180 | | 4180

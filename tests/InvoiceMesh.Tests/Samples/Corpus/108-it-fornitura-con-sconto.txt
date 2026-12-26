@@ -1,0 +1,56 @@
+CANTINE BORGOROSSO S.R.L.
+Strada del Vino 15 - 53100 Siena (SI)
+Partita IVA IT01234567890
+
+                                              Destinatario:
+                                              Ristorante La Lampara S.a.s.
+                                              Lungomare Dante 3
+                                              57121 Livorno (LI)
+                                              Partita IVA IT98765432109
+
+Fattura nr. 1284 del 18/11/2026
+Vs. ordine: OL-556
+
+Art.      Descrizione                          Qtà      Prezzo     Importo
+CB-01     Chianti Classico 0,75 l               36        9,80      352,80
+CB-07     Vernaccia 0,75 l                      24        7,40      177,60
+
+          Totale merce                                              530,40
+          Sconto 5%                                                 -26,52
+          Trasporto                                                  18,00
+          Imponibile                                                521,88
+          IVA 22%                                                   114,81
+          Totale fattura                                         EUR 636,69
+
+Pagamento a 60 giorni data fattura
+%%
+BT-1 = 1284
+BT-2 = 2026-11-18
+BT-3 = 380
+BT-5 = EUR
+BT-13 = OL-556
+BT-20 = Pagamento a 60 giorni data fattura
+BT-27 = CANTINE BORGOROSSO S.R.L.
+BT-31 = IT01234567890
+BT-35 = Strada del Vino 15
+BT-37 = Siena
+BT-38 = 53100
+BT-39 = SI
+BT-44 = Ristorante La Lampara S.a.s.
+BT-48 = IT98765432109
+BT-50 = Lungomare Dante 3
+BT-52 = Livorno
+BT-53 = 57121
+BT-54 = LI
+BT-106 = 530.4
+BT-107 = 26.52
+BT-108 = 18
+BT-109 = 521.88
+BT-110 = 114.81
+BT-112 = 636.69
+BT-115 = 636.69
+% 22 | 521.88 | 114.81
+- Sconto | 5 | 26.52
++ Trasporto | | 18
+> 1 | Chianti Classico 0,75 l | 36 | | 9.8 | | 352.8 | | CB-01
+> 2 | Vernaccia 0,75 l | 24 | | 7.4 | | 177.6 | | CB-07
