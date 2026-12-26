@@ -48,6 +48,7 @@ That correction is stored next to the original, which is never touched.
   - a **folder** the scanner writes to, mounted into the container;
   - a folder on a **NAS share** (SMB, nothing to mount);
   - an **e-mail mailbox** (IMAP): the attachments of unread mails, then the mail is moved away.
+    The **finished XRechnung goes back into the mailbox**, into a folder of your choice: whoever books the invoices looks at nothing else.
 - A **REST API** with keys for other systems: deliver invoices, then fetch state, data, report, XRechnung and files.
 - **Automatic exports**: an export on a schedule, delivered into a folder, onto the NAS or to a **webhook**.
 - Every document keeps **where it came from**: uploaded by whom, which mail, which folder, which API key, which ZIP.
@@ -163,7 +164,7 @@ earlier states of the data stay readable.
 
 | Intake: folders and mailboxes | A mailbox | An automatic export | API keys |
 |---|---|---|---|
-| ![The intake sources with their last result](docs/images/intake.png) | ![An IMAP mailbox as an intake source](docs/images/intake-mail.png) | ![A daily CSV export into a folder](docs/images/exportplan.png) | ![API keys and how to call the API](docs/images/apikeys.png) |
+| ![The intake sources with their last result](docs/images/intake.png) | ![A mailbox invoices are fetched from, and the folder the finished XRechnungen go back into](docs/images/intake-mail.png) | ![A daily CSV export into a folder](docs/images/exportplan.png) | ![API keys and how to call the API](docs/images/apikeys.png) |
 
 A scanner drops PDFs into a folder, suppliers mail to rechnungen@…, an ERP posts files to the API: all of them end up as
 documents like an upload, and each one shows where it came from. Automatic exports hand the result on without anybody
@@ -337,6 +338,8 @@ Under *Einstellungen › Eingänge* you add the places invoices come from. Each 
   - It takes the PDF, XML and ZIP attachments of unread mails.
   - The mail is then marked as read and moved, e.g. to `Rechnungen/Verarbeitet`.
   - Many providers want an app password for this.
+  - Switch on *Ins Postfach legen*, and every finished XRechnung comes back as a new mail in a folder such as `Processed`:
+    the XRechnung to book, the PDF to look at, and what to check. A document that needs a person first waits, and the start page says so.
 - **Another system** delivers over the API. Make a key under *Einstellungen › API*; it is shown once:
 
   ```bash
@@ -485,8 +488,8 @@ cd tests/e2e; npm install; node flow.js http://localhost:2308    # the way throu
 - **Unit tests** need nothing. They cover the readers, text extraction, mapping, transforms, the rules, the
   XRechnung round trip and the exports.
 - **Integration tests** need the PostgreSQL of the development stack.
-- **NAS tests** need a Samba server (`INVOICEMESH_TEST_SMB`), the **mailbox test** a mail server (`INVOICEMESH_TEST_IMAP`,
-  GreenMail). The CI starts both, and sends a browser through the finished image in three widths.
+- **NAS tests** need a Samba server (`INVOICEMESH_TEST_SMB`), the **mailbox tests** mail servers (`INVOICEMESH_TEST_IMAP`,
+  GreenMail; `INVOICEMESH_TEST_DOVECOT`, Dovecot). The CI starts them, and sends a browser through the finished image in three widths.
 - The pictures in this file: `node tools/screenshots.js http://localhost:2308` against an empty test stack.
 
 ## How it is built

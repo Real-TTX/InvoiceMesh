@@ -23,7 +23,7 @@ dotnet ef migrations add <Name> -p src/InvoiceMesh -s src/InvoiceMesh -o Data/Mi
 Browser scripts use Playwright's headless shell, never Edge or Chrome on Windows (`__launchTarget()` in the scripts). The app shell scrolls inside `.mat-main`: a full-page screenshot
 needs a viewport as tall as the content.
 
-Tests that need more than PostgreSQL are skipped without it: `INVOICEMESH_TEST_IMAP` (GreenMail), `INVOICEMESH_TEST_SMB` (Samba on 445, see docs/OPERATIONS.md), Tesseract and Poppler on the
+Tests that need more than PostgreSQL are skipped without it: `INVOICEMESH_TEST_IMAP` (GreenMail), `INVOICEMESH_TEST_DOVECOT` (Dovecot with `tests/mail/dovecot.conf`), `INVOICEMESH_TEST_SMB` (Samba on 445, see docs/OPERATIONS.md), Tesseract and Poppler on the
 path. The CI has all of them, runs the **KoSIT validator** over the XRechnungen the tests write (`INVOICEMESH_XRECHNUNG_OUT`), builds the image, sends the browser flow through it in
 three widths, and publishes only then.
 
@@ -53,7 +53,8 @@ three widths, and publishes only then.
   opened), `DocumentFindings` (which findings are to be done, and the page for each), `ValuePlaces` (where a value stands on the pages), `FindingText`, `InvoiceWords`, `PreviewService`
   (pages as pictures), `DocumentListService`, `DocumentHistoryService`.
 - `Services/Processing/`: queue, worker (two lanes) and `ReaderHost`: PDFs and pictures are taken apart by a **process of its own** (`dotnet InvoiceMesh.dll --reader`) without settings and secrets.
-- `Services/Automation/`: `IntakeService` (every way in ends in `AddAsync`; folder, NAS, mailbox; `IntakeItem` per file or mail, three tries), `MailProviders`, `ExportPlanService` (folder, NAS, webhook;
+- `Services/Automation/`: `IntakeService` (every way in ends in `AddAsync`; folder, NAS, mailbox; `IntakeItem` per file or mail, three tries), `Mailbox` (connection and folders), `MailFilingService` (finished XRechnungen back into the mailbox: `MailFiling` per document,
+  `MailFilings` = the one definition of what waits, `FilingMail` = the mail), `MailProviders`, `ExportPlanService` (folder, NAS, webhook;
   `ExportDelivery` per document, `ExportPlanRun`), `ApiKeyService`, `AutomationScheduler` (every 30 s), `UploadLimits`, `Failure` (an exception in words).
 - `Services/Auth/`, `Services/Backup/`, `Storage/` (local folder or SMB), `Platform/InvoiceMeshPlatform.cs` (what InvoiceMesh tells the Mat platform), `Api/InvoiceApi.cs` (`/api/v1`; a new address belongs
   into `ApiDescription`, a new failure into `ApiError`).
@@ -93,6 +94,10 @@ three widths, and publishes only then.
   `StorageFaultException`) ends the run and changes nothing; a fault of the **file** counts a try. Nothing that was delivered is replaced (`FreeName`). What is sent uses
   `SecretProtector.Require`, never `Unprotect`. Uploads and the API take several files with `IntakeService.AddAllAsync`; `AutomationStatus` says what failed for start page and health. A document is claimed for processing by one `UPDATE … WHERE Status = Queued`; one whose
   processing was cut off twice is not tried a third time.
+- **Filing into a mailbox**: an invoice that does not get there must stand somewhere a person looks, and none may lie there twice. The mail is only written down after the server took it; its Message-Id
+  (`FilingMail.IdOf`) is how the next run finds it. Two documents of a mail are the same invoice only when it is certain (`HybridCheck.IsTextOf`), and stay the same when one of them is corrected.
+  One document never holds up the others: what goes wrong with its own files counts at its row (`MailFiling.Attempts`), only the mailbox itself ends a run. Mails that lie there are never touched, and
+  `MailboxReader` never takes one of ours in.
 - Files that people send in are hostile until proven otherwise: limits in `UploadLimits` and `InvoiceReader`, no DTD, the reader process, `FileResults.SendAsync` for everything that is sent back.
 
 ## Database

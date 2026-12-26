@@ -60,6 +60,8 @@ const out = path.resolve(process.argv[3] || path.join(__dirname, '..', 'docs', '
   await open('/Admin/Intake/Edit?kind=Mailbox');
   await page.fill('#Input_Address', 'rechnungen@example.com');
   await page.press('#Input_Address', 'Tab');
+  await page.check('#Input_Files', { force: true });
+  await page.evaluate(() => { document.activeElement.blur(); const main = document.querySelector('.mat-main'); main.scrollTop = main.scrollHeight; });
   await shot('intake-mail');
   await open('/Admin/ExportPlans/Edit');
   await fill({ Name: 'Buchhaltung, jeden Morgen' });

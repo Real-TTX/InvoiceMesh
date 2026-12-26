@@ -114,6 +114,22 @@ Windows leftovers skipped), and every document keeps where it came from (`Source
   (made when missing). A mail without a usable attachment is reported in the result of the run and handled the same way. At most 100 mails per run.
   Many providers want an app password for IMAP. The server is filled in from the address: the usual providers are known (`MailProviders`), for an own domain
   `imap.`, `mail.` and the domain itself are asked on port 993. Microsoft 365 and Outlook.com take no password over IMAP: the page says so.
+- **Finished XRechnungen back into the mailbox** (*Ins Postfach legen*, off at first): the XRechnung of every document that came from this mailbox is put there as a new mail, unread, in one
+  folder (e.g. `Processed`, made and subscribed to when missing). Whoever books the invoices needs no account in InvoiceMesh and looks at nothing else.
+  - The mail has the XRechnung (byte for byte as under *Ausgaben*) and the original PDF or picture, or the PDF view when the original was an XML file. Its text names the invoice and what to look at:
+    confirmed by nobody yet, read from a PDF, number or total of PDF and XML differ, an invoice with the same number came before.
+  - Finished means: nothing to do any more, no open double, and an XRechnung that lacks nothing. A PDF usually does not say everything an XRechnung needs: the start page and the page of the mailbox
+    name the documents that wait, and *XRechnung vorbereiten* asks for the rest. Three minutes after the last change of a person the mail goes out by itself.
+  - The XML and the PDF of one mail are one invoice when number and total say so: one mail comes back, and the page of the other document names the one that goes there. The same file from another
+    mail is not put there twice, also after a backup was restored. When document and mail were both deleted (a trial), it comes again.
+  - A correction afterwards puts another mail there (`Geändert: …`). InvoiceMesh never changes, moves or removes a mail in that folder, and never takes its own mails in. One that somebody redirects
+    from there into another mailbox is an invoice like any other.
+  - It counts for all mails that are fetched from then on, also older unread ones. The folder must be another one than the two the intake works with. Switching off the fetching does not end it;
+    switching off the filing ends it for what still waits, and that does not come later when it is switched on again.
+  - What lies there is written down per document (table `MailFiling`); the Message-Id names the file, so a run that was cut off puts nothing there twice. A mail the server refuses is tried again after
+    5 minutes, 30 minutes, 2 hours, then every 6 hours; a mailbox that takes nothing (full, away, password changed) after 5 and 15 minutes, then every hour. The page of the mailbox, the start page of
+    administrators and the health check (`filing`) say so. A mail over 5 MB that did not get through is tried without the original. A document whose own files cannot be read or made counts tries of its
+    own and holds up no other one.
 - **Every file and every mail stands alone** (table `IntakeItem`, shown as *Eingegangen*, the last 300 per source): one that fails is tried in three runs
   and then set aside (files to `fehler`, mails read and flagged in the mailbox); the ones after it are taken in all the same. The list shows how many were set aside, until somebody
   presses *Erledigt* on the page of the intake.
@@ -250,4 +266,6 @@ docker run --rm -v "$PWD:/k" -w /k eclipse-temurin:21-jre java -jar validator-1.
   tests as containers in the network of the dev stack (see CLAUDE.md).
 - The mailbox tests need a mail server that takes any sign-in (`INVOICEMESH_TEST_IMAP=localhost;imap=3143;smtp=3025`), for example
   `docker run -d -p 3025:3025 -p 3143:3143 -e GREENMAIL_OPTS="-Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled" greenmail/standalone:2.1.3`.
+- Some of them need a server whose folders lie below the inbox and whose mailboxes are small (`INVOICEMESH_TEST_DOVECOT=localhost;imap=14143`):
+  `docker run -d -p 14143:143 -v "$PWD/tests/mail/dovecot.conf:/etc/dovecot/dovecot.conf:ro" --tmpfs /srv/mail:uid=1000,gid=1000 dovecot/dovecot:2.3-latest`.
 - `cd tests/e2e && npm install && node flow.js http://localhost:2308`: the way through the app in Playwright's headless shell (`SHOTS=<folder>`, `MOBILE=1`, `TABLET=1`).
