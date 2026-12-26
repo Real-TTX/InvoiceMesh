@@ -16,8 +16,6 @@ public sealed class FailureTests
     [InlineData("53300", "Die Datenbank von InvoiceMesh ist nicht erreichbar.")]
     [InlineData("57P01", "Die Datenbank von InvoiceMesh ist nicht erreichbar.")]
     [InlineData("57P03", "Die Datenbank von InvoiceMesh ist nicht erreichbar.")]
-    [InlineData("28P01", "Die Datenbank von InvoiceMesh ist nicht erreichbar.")]
-    [InlineData("25006", "Die Datenbank von InvoiceMesh ist nicht erreichbar.")]
     [InlineData("23505", null)]
     [InlineData("22021", null)]
     [InlineData("22001", null)]

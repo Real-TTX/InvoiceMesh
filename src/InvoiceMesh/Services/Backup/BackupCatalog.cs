@@ -29,10 +29,13 @@ public sealed record BackupSummary(BackupState State, DateTime? LastGood, Backup
 /// <summary>A backup that lies somewhere: at a target, or in the folder of the safety copies (<see cref="TargetId"/> null).</summary>
 public sealed record StoredBackup(long? TargetId, string Place, string Name, DateTime CreatedUtc, long Size)
 {
+    /// <summary>The name of the plan that made it, when this installation remembers the run.</summary>
+    public string? Plan { get; init; }
+
     public bool IsEncrypted => BackupNames.IsEncrypted(Name);
 
-    /// <summary>The name of the plan as it is in the file name; the pages show it instead of the file name.</summary>
-    public string Label => TargetId is null ? "Vor einer Wiederherstellung" : BackupNames.LabelOf(Name) ?? Name;
+    /// <summary>The plan, as it is called or as the file name writes it; the pages show it instead of the file name.</summary>
+    public string Label => TargetId is null ? "Vor einer Wiederherstellung" : Plan ?? BackupNames.LabelOf(Name) ?? Name;
 }
 
 /// <summary>The backups of all places, and the places that did not answer (with the reason).</summary>
@@ -77,6 +80,17 @@ public sealed class BackupCatalog(ImDbContext db, ConfigStore config, SecretProt
     public static IQueryable<BackupPlan> SearchPlans(IQueryable<BackupPlan> query, string text) => query.Where(p => EF.Functions.ILike(p.Name, Like.Contains(text)));
 
     public Task<BackupPlan?> GetPlanAsync(long id, CancellationToken ct = default) => db.BackupPlan.Include(p => p.Target).FirstOrDefaultAsync(p => p.Id == id, ct);
+
+    /// <summary>Another plan writes to the same target under this name: their files could not be told apart.</summary>
+    public async Task<bool> IsNameTakenAsync(string name, long targetId, long? planId, CancellationToken ct = default)
+        => (await db.BackupPlan.Where(p => p.TargetId == targetId && p.Id != planId).Select(p => p.Name).ToListAsync(ct)).Exists(n => BackupNames.Slug(n) == BackupNames.Slug(name));
+
+    /// <summary>The name a new plan gets when nobody chooses one: "Jede Nacht", then "Jede Nacht 2".</summary>
+    public async Task<string> SuggestNameAsync(string name, CancellationToken ct = default)
+    {
+        var taken = await db.BackupPlan.Select(p => p.Name).ToListAsync(ct);
+        return Enumerable.Range(1, taken.Count + 1).Select(i => i == 1 ? name : $"{name} {i}").First(n => !taken.Exists(t => BackupNames.Slug(t) == BackupNames.Slug(n)));
+    }
 
     /// <summary>Saves a plan and works out when it runs next.</summary>
     /// <param name="passphrase">Null: as it is; empty: the backups are not encrypted (any more); a text: the new password.</param>
@@ -180,7 +194,7 @@ public sealed class BackupCatalog(ImDbContext db, ConfigStore config, SecretProt
         }
         catch (Exception ex) when (ex is StorageException or IOException)
         {
-            return (false, ex.Message);
+            return (false, BackupService.Reason(ex));
         }
     }
 
@@ -197,8 +211,16 @@ public sealed class BackupCatalog(ImDbContext db, ConfigStore config, SecretProt
         var targets = await db.BackupTarget.AsNoTracking().OrderBy(t => t.Name).ToListAsync(ct);
         var answers = await Task.WhenAll(targets.Select(t => ListAsync(t, ct)).Append(SafetyCopiesAsync(ct)));
         return new BackupShelf(
-            [.. answers.SelectMany(a => a.Backups).OrderByDescending(b => b.CreatedUtc)],
+            await WithPlansAsync([.. answers.SelectMany(a => a.Backups).OrderByDescending(b => b.CreatedUtc)], ct),
             [.. answers.Where(a => a.Reason is not null).Select(a => (a.Place, a.Reason!))]);
+    }
+
+    private async Task<List<StoredBackup>> WithPlansAsync(List<StoredBackup> backups, CancellationToken ct)
+    {
+        var names = backups.Where(b => b.TargetId is not null).Select(b => b.Name).ToList();
+        var runs = await db.BackupRun.AsNoTracking().Where(r => r.PlanName != null && names.Contains(r.FileName!)).Select(r => new { r.FileName, r.PlanName }).ToListAsync(ct);
+        var plans = runs.DistinctBy(r => r.FileName).ToDictionary(r => r.FileName!, r => r.PlanName);
+        return [.. backups.Select(b => b with { Plan = plans.GetValueOrDefault(b.Name) })];
     }
 
     private async Task<(string Place, IReadOnlyList<StoredBackup> Backups, string? Reason)> ListAsync(BackupTarget target, CancellationToken ct)
@@ -210,7 +232,7 @@ public sealed class BackupCatalog(ImDbContext db, ConfigStore config, SecretProt
         }
         catch (Exception ex) when (ex is StorageException or IOException or UnauthorizedAccessException or TimeoutException)
         {
-            return (target.Name, [], ex is TimeoutException ? "Das Ziel antwortet nicht." : ex.Message);
+            return (target.Name, [], ex is TimeoutException ? "Das Ziel antwortet nicht." : BackupService.Reason(ex));
         }
     }
 
@@ -233,8 +255,8 @@ public sealed class BackupCatalog(ImDbContext db, ConfigStore config, SecretProt
             return (await SafetyCopiesAsync(ct)).Backups.FirstOrDefault(b => b.Name == name);
         }
 
-        return await db.BackupTarget.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct) is { } target
-            ? (await ListAsync(target, ct)).Backups.FirstOrDefault(b => b.Name == name)
+        return await db.BackupTarget.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct) is { } target && (await ListAsync(target, ct)).Backups.FirstOrDefault(b => b.Name == name) is { } found
+            ? (await WithPlansAsync([found], ct))[0]
             : null;
     }
 

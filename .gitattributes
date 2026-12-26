@@ -11,6 +11,7 @@
 *.docx binary
 *.zip binary
 *.kkbak binary
+*.imbackup binary
 *.woff2 binary
 
 # The official XML schemas stay byte for byte as published (see src/InvoiceMesh.Core/Xsd/README.md).

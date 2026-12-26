@@ -1,0 +1,47 @@
+Musterwerk GmbH
+Hafenstr. 12
+20457 Hamburg
+
+Wiener Bau GmbH
+Praterstr. 1
+1020 Wien
+Österreich
+UID: ATU12345678
+
+Rechnung Nr. 2026-772
+Datum: 01.12.2026
+
+Pos.      Leistung                           Menge Einheit                Einzelpreis           Gesamtpreis
+1         Bauleitung vor Ort                    37,5 Std.                        95,00               3.562,50
+2         Anfahrt                                  2 Stk.                        60,00                 120,00
+                                                              Summe netto                          3.682,50 €
+                                                              USt. 0 %                                  0,00 €
+                                                              Rechnungsbetrag                      3.682,50 €
+
+Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge).
+
+Hanse Testbank · IBAN DE39 9999 9999 0012 3456 78 · USt-IdNr. DE123456789
+%%
+BT-1 = 2026-772
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Musterwerk GmbH
+BT-31 = DE123456789
+BT-35 = Hafenstr. 12
+BT-37 = Hamburg
+BT-38 = 20457
+BT-44 = Wiener Bau GmbH
+BT-48 = ATU12345678
+BT-50 = Praterstr. 1
+BT-52 = Wien
+BT-53 = 1020
+BT-55 = AT
+BT-84 = DE39999999990012345678
+BT-109 = 3682.5
+BT-110 = 0
+BT-112 = 3682.5
+BT-115 = 3682.5
+% 0 | 3682.5 | 0
+> 1 | Bauleitung vor Ort | 37.5 | HUR | 95 | | 3562.5
+> 2 | Anfahrt | 2 | H87 | 60 | | 120

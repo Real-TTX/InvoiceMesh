@@ -30,18 +30,23 @@ public static class TextInvoiceExtractor
         TextHead.ReadCurrency(page, doc);
 
         // The lines first: what stands in the table is no date, no number and no sum of the invoice. Then the sums, which can confirm the lines.
-        var items = TextItems.Read(page, doc);
-        var sums = TextSums.Read(page, doc, items.Rows, items.LastRow, items.Sum);
+        var totals = new TextSums(page, doc);
+        var items = TextItems.Read(page, totals.All());
+        var sums = totals.Read(items.Rows, items.LastRow, items.Sum);
         var confirmed = items.Sum is { } sum && sums.Confirms(sum);
         var gross = !confirmed && sums.HasTax && items.Sum is { } total && total == sums.Gross;
         items.Write(doc, confirmed, gross);
         TextSums.CompleteBreakdown(doc);
 
-        var sumRows = page.Rows.Where(r => r.Numbers.Any(n => n.IsMoney) && TextSums.LabelOf(r.Words(0, r.Numbers.First(n => n.IsMoney).Start)) is { Strength: >= 2 }).Select(r => r.Index).ToHashSet();
+        var sumRows = page.Rows.Where(r => r.IsSum).Select(r => r.Index).ToHashSet();
         var parties = TextParties.Read(page, i => items.Rows.Contains(i) || sumRows.Contains(i));
         parties.Write(doc);
         new TextHead(page, doc, messages, parties, items.Rows.Contains, items.FirstRow).Read(ocrConfidence);
         Report(items, confirmed, gross, messages);
+        if (page.LeftOut.Count > 0)
+        {
+            messages.Add(new ExtractionMessage(MessageSeverity.Warning, "TEXT-LIMIT", $"Nicht ausgewertet sind {string.Join("; ", page.LeftOut)}. Prüfe, ob dort Angaben der Rechnung stehen."));
+        }
 
         if (ocrConfidence is { } c && c < 70)
         {

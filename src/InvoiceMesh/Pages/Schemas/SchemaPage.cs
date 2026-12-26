@@ -1,6 +1,7 @@
 using System.Globalization;
 using InvoiceMesh.Core.Mapping;
 using InvoiceMesh.Core.Schemas;
+using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.UiKit;
 using MatUi.Razor;
@@ -75,8 +76,10 @@ public abstract class SchemaPage(DefinitionEditor editor, DefinitionPreview prev
         return true;
     }
 
-    public static Microsoft.AspNetCore.Html.IHtmlContent StatePill(SchemaWork work)
-        => work.Active is null ? Ui.Pill("Noch nicht aktiv", "warn", "clock") : work.HasDraft ? Ui.Pill("Entwurf", "info", "edit") : Ui.Pill("Aktiv", "ok", "check");
+    public static Microsoft.AspNetCore.Html.IHtmlContent StatePill(SchemaWork work) => StatePill(work.Active is not null, work.HasDraft);
+
+    public static Microsoft.AspNetCore.Html.IHtmlContent StatePill(bool isActive, bool hasDraft)
+        => !isActive ? Ui.Pill("Noch nicht aktiv", "warn", "clock") : Labels.Pill(hasDraft ? VersionState.Draft : VersionState.Active);
 
     /// <summary>Loads the document the fields are tried with, and the choice of others.</summary>
     protected async Task LoadSampleAsync()

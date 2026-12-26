@@ -212,6 +212,17 @@ public sealed class FileStoreService(ConfigStore config, SecretProtector secrets
         await StoreFor(scheme).DeleteAsync(path, ct);
     }
 
+    /// <summary>
+    /// How many files that lie on the NAS nobody would find any more if this were the NAS: none when the newest of them is there as well, because then they were copied. A key names the path only,
+    /// not the NAS.
+    /// </summary>
+    public async Task<int> OutOfReachAsync(SmbShare other, CancellationToken ct = default)
+    {
+        var onNas = db.StoredFile.Where(f => f.StorageKey.StartsWith(SmbScheme + ":"));
+        var newest = await onNas.OrderByDescending(f => f.Id).Select(f => f.StorageKey).FirstOrDefaultAsync(ct);
+        return newest is null || await other.ExistsAsync(Split(newest).Path, ct) ? 0 : await onNas.CountAsync(ct);
+    }
+
     public sealed record MoveResult(int Moved, int Failed, string? FirstError);
 
     /// <summary>

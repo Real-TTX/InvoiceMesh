@@ -28,18 +28,11 @@ public static class Failure
                     return e.Message;
                 case PostgresException { SqlState: PostgresErrorCodes.DiskFull }:
                     return "Die Datenbank von InvoiceMesh hat keinen Platz mehr.";
-                case PostgresException postgres when IsAway(postgres.SqlState):
-                case NpgsqlException and not PostgresException:
-                    return "Die Datenbank von InvoiceMesh ist nicht erreichbar.";
             }
         }
 
-        return null;
+        return DatabaseFault.IsAway(ex) ? "Die Datenbank von InvoiceMesh ist nicht erreichbar." : null;
     }
-
-    /// <summary>The database refuses everybody (it starts, it stops, it has no room, the sign-in is not valid any more), and not this one statement.</summary>
-    private static bool IsAway(string state)
-        => state[..2] is "08" or "28" or "3D" or "53" or "57" or "58" || state == PostgresErrorCodes.ReadOnlySqlTransaction;
 
     /// <summary>The message for a person. <paramref name="server"/> is the server that was asked, <paramref name="port"/> its port.</summary>
     public static string Of(Exception ex, string? server = null, int? port = null)

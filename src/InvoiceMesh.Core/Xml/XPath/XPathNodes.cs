@@ -3,23 +3,38 @@ using System.Xml.Linq;
 
 namespace InvoiceMesh.Core.Xml.XPath;
 
+/// <summary>The rules were not through in the time they had.</summary>
+public sealed class XPathTimeoutException() : Exception("The evaluation took longer than it may.");
+
 /// <summary>
 /// A document with an index of its elements: the rules look for the same few names again and again, and most of them for elements the document does not have. For one document and one thread.
 /// </summary>
 public sealed class XPathDocument
 {
+    private readonly long _deadline;
+    private int _steps;
     private readonly Dictionary<XName, List<XElement>> _byName;
     private readonly Dictionary<PathNode, IReadOnlyList<object>> _found = new(ReferenceEqualityComparer.Instance);
     private Dictionary<XObject, int>? _order;
 
-    public XPathDocument(XDocument document)
+    /// <param name="limit">How long everything that is evaluated against the document may take together: some rules compare every line with every tax rate, and a file can have thousands of both.</param>
+    public XPathDocument(XDocument document, TimeSpan? limit = null)
     {
+        _deadline = limit is { } time ? Environment.TickCount64 + (long)time.TotalMilliseconds : long.MaxValue;
         Document = document;
         All = [.. document.Descendants()];
         _byName = All.GroupBy(e => e.Name).ToDictionary(g => g.Key, g => g.ToList());
     }
 
     public XDocument Document { get; }
+
+    internal void Step()
+    {
+        if ((++_steps & 0xFF) == 0 && Environment.TickCount64 > _deadline)
+        {
+            throw new XPathTimeoutException();
+        }
+    }
 
     internal IReadOnlyList<XElement> All { get; }
 
@@ -59,7 +74,11 @@ internal sealed class XPathContext(XPathDocument document, Func<string, IReadOnl
 
     public IReadOnlyList<object>? Call(string name, IReadOnlyList<IReadOnlyList<object>> arguments) => functions(name, arguments);
 
-    public XPathContext With(object item, int position = 1, int size = 1) => new(document, variables, functions) { Item = item, Position = position, Size = size };
+    public XPathContext With(object item, int position = 1, int size = 1)
+    {
+        document.Step();
+        return new(document, variables, functions) { Item = item, Position = position, Size = size };
+    }
 
     public XPathContext With(string name, IReadOnlyList<object> value) => new(document, n => n == name ? value : variables(n), functions) { Item = Item, Position = Position, Size = Size };
 }

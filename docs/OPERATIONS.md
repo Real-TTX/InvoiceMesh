@@ -24,7 +24,7 @@ environment variables, which win over the file and are never written back:
 | `MAT_PUBLIC_URL` (or `INVOICEMESH__Server__PublicUrl`) | the address people use: in the links that are handed on, and with `https://` every cookie is `Secure` and HSTS is sent |
 | `INVOICEMESH__Server__TrustedProxies` | addresses or networks of the reverse proxies whose `X-Forwarded-*` headers count, separated by commas; default: the private networks |
 | `INVOICEMESH__Server__ForceSecureCookie` | `true`: cookies are `Secure` whatever the request says (only for an installation that is never opened over http) |
-| `INVOICEMESH__Server__TimeZone` | default `Europe/Berlin` |
+| `INVOICEMESH__Server__TimeZone`, or `TZ` | the time zone for dates and plans, default `Europe/Berlin`; an unknown name is written to the log and stands on *Einstellungen › Zustand* |
 | `INVOICEMESH__Security__SignInsPerMinute` / `__SharesPerMinute` / `__ApiRequestsPerMinute` | limits per address (10 / 60 / 120) |
 | `MATIDENTITY_AUTHORITY`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_INTERNAL_URL` | sign-in through MatIdentity; e-mail and password keep working |
 | `MAT_API_KEY`, `MAT_FRAME_ANCESTORS` | the platform contract (`/api`, see below) and the origins that may show InvoiceMesh in a frame |
@@ -48,16 +48,19 @@ system after a document. The compose file limits the web container to 1 GB and P
 
 `GET /api/health` tries the database, the storage (writes a small file), the text recognition, the last backup, and whether an administrator is active. `down` (503) means
 the database does not answer; `degraded` (200) names what does not work. The image checks itself with it. `GET /health` is the short form: 200 or 503 for the database.
-*Einstellungen › System* shows the same to a person.
+The texts are fixed sentences without folders, servers or accounts. *Einstellungen › Zustand* shows the same to a person, with the details.
+
+When the database is away for a while, documents that are being processed wait for it and go on afterwards; nothing has to be started again.
 
 ## Sign-in, sessions, second factor
 
 - Accounts are local (the e-mail address is the sign-in name); with MatIdentity connected, *Mit MatIdentity anmelden* stands beside it.
 - The first visitor becomes the administrator. Set `INVOICEMESH_SETUP_CODE` when the address can be reached by others before that: then the page asks for the code.
 - A session is a row in the database; the cookie only names it. The keys that protect the cookie are in `/data/keys`, so a restart of the container keeps everybody signed in.
-  **Lose `/data/keys` and everybody has to sign in again; saved passwords (NAS) have to be entered again.**
+  **Lose `/data/keys` and everybody has to sign in again; saved passwords (NAS, mailboxes, webhooks) and second factors have to be set up again.**
 - TOTP (RFC 6238): *Mein Konto › Zweiter Faktor*, QR code, ten recovery codes. A code works once. An administrator can remove it. *Einstellungen › Sicherheit* can require it for
-  administrators: who has none is led to it and gets nowhere else.
+  administrators: who has none is led to it and gets nowhere else. It can only become a duty when your own account has one.
+- The app keeps the last pages for reading without a connection. Those of the settings and of the account are never kept.
 - Five wrong passwords from one address lock the account for that address for 15 minutes; the owner can still sign in from elsewhere. Whether the address exists, the password is
   wrong or the account is locked: the answer is the same text.
 - A forgotten password: an administrator makes a link on the page of the user (*Einstellungen › Benutzer*); it works once and for an hour. When nobody can sign in:
@@ -75,18 +78,23 @@ the database does not answer; `degraded` (200) names what does not work. The ima
 *Einstellungen › Sicherung*: a **target** (a folder, or a share of a NAS over SMB on port 445), a **plan** (what, where, when) and the retention.
 
 - *What*: *Alles* (the default: the database, the settings, every original and every generated file, wherever they are stored) or *Ohne Belegdateien*. The file is a ZIP; with a
-  password it is encrypted (AES-GCM, PBKDF2). The drawn pages in `/data/cache` are never part of it: they are made again.
+  password it is encrypted (AES-GCM, PBKDF2), and **only then it holds the keys** of `/data/keys`. Without a password saved passwords and second factors of a backup cannot be used
+  on another installation: sign in with a recovery code there and enter the passwords again. The pages say so before. The drawn pages in `/data/cache` are never part of it: they are made again.
 - A file that is missing in the storage, or is not the one that was stored, does not stop the backup: the run ends *Mit Fehlern*, names the file, and removes no older backups.
 - *When*: hourly (every N hours), daily, weekly (weekday), monthly (day of the month), at a time of day in the time zone of the installation.
   A plan that was missed (the container was off) runs at the next start. A failed run is shown on the overview and tried again (three times, at growing intervals).
-- *Retention*: keep the last N, plus one per day, week and month for a number of them. What is neither is deleted from the target after a successful run.
+- *Retention*: keep the last N, plus one per day, week and month for a number of them. What is neither is deleted from the target after a successful run. A plan only ever deletes files it wrote itself, and the names of plans are
+  unique for a target. A target is checked when it is saved (*Trotzdem speichern* when it is not there at the moment).
 - *Restore* (*Wiederherstellen*): pick a backup or upload a file. First everything is checked: the version, every table, the checksum of every file. A newer version or damaged data is
-  refused and nothing is touched; when single files are damaged, the page names them and they can be left out. Then a safety copy of the present state is made, the files are
-  stored beside the ones that are there, and only then the database is replaced, in one transaction. The sequences of the ids are set again. The safety copies (the last
-  three) are in the same list, so there is a way back.
-- The database password is **not** part of a backup.
+  refused and nothing is touched; when single files are damaged, the page names them and they can be left out. A backup of an **older version** is brought up to
+  date like an installation in an update: its tables are built beside the present ones, the data goes in, and the later migrations run over it. The files are stored beside the ones that are
+  there; then writing is blocked, a safety copy of the present state is made, and everything is swapped in one transaction. A restore that fails changes nothing. The safety copies
+  (the last three) are in the same list, so there is a way back. The keys of the backup come with the data and work without a restart.
+  The database user must be allowed to create a schema (the owner of the database is), and the data needs room twice for a moment.
+- The database password is **not** part of a backup. Files a cut-off backup left in `/data/tmp` are removed at the next start.
 - The NAS: the account needs write access to the share; SMB 2.0.2 to 3.0.2 over TCP 445 (SMBLibrary, there is no port setting).
-  *Einstellungen › Speicher* can also keep the files (originals, generated files) on a NAS and move them over and back.
+  *Einstellungen › Speicher* can also keep the files (originals, generated files) on a NAS and move them over and back. Another NAS, share or folder is refused while files
+  of the documents are missing there: copy them first.
 
 ## Intake: folders, NAS shares, mailboxes
 
@@ -184,7 +192,7 @@ Versions: releases `<major>.<minor>.<build>-<date>` (from `main`), `nightly-<bui
 ## Processing
 
 - An upload stores the original unchanged (SHA-256 in the database) and queues the document. Two lanes work side by side, one document at a time each: XML and PDFs with text in one,
-  what needs the text recognition in the other, so that an XML invoice never waits for a scan. After a restart, and every five minutes, it takes up what was waiting or half done. A
+  what needs the text recognition and XML files over 1 MB in the other, so that an ordinary invoice never waits for a scan. After a restart, and every five minutes, it takes up what was waiting or half done. A
   document whose processing was cut off twice (the application ended over it) is not tried a third time: it is marked as failed, and *Neu auslesen* starts again.
 - PDFs and pictures are taken apart by a process of their own (`dotnet InvoiceMesh.dll --reader`), which gets no settings and no secrets, may use 384 MB for its objects, is the first to
   go when memory runs short, and ends after 30 seconds without work. A file that ends it, whatever is in it, costs that process and gives the document a reason; nothing else.
@@ -197,17 +205,21 @@ Versions: releases `<major>.<minor>.<build>-<date>` (from `main`), `nightly-<bui
   | ZIP | 500 files, 500 MB unpacked | the rest is named and left out |
   | XML | 100 levels, 600 000 elements | failed, with the reason |
   | Entries of a list (invoice lines) | 3000 | the first 3000 are taken over, and that is an error |
-  | Text of a PDF | the first 200 and the last 50 pages | a warning names the others |
+  | Official rules | 60 seconds; invoice lines × tax rates 2 000 000 | an error: the invoice does not count as valid |
+  | Text of a PDF | the first 200 and the last 50 pages, 12 000 rows; 15 seconds in the quick lane, longer ones go to the other | a warning names what was left out |
   | Text recognition | the first 30 and the last 10 scanned pages, 2 minutes for a page, 10 for a document | a warning names the others |
   | Pictures | 250 megapixels (JPEG), 70 (TIFF, some PNG) | failed, with the reason |
 
-- Memory: a scan of ten A4 pages at 300 dpi or a photo of 35 megapixels needs about 300 MB for everything together (application, reader, Tesseract), an invoice with 3000 lines up to 800 MB for a few seconds. 1 GB is enough for one container; when it runs short, the reader or Tesseract goes and the document says so.
+- Memory: a scan of ten A4 pages at 300 dpi or a photo of 35 megapixels needs about 300 MB for everything together (application, reader, Tesseract), an invoice with 3000 lines up to 600 MB for a few seconds. 1 GB is enough for one container; when it runs short, the reader or Tesseract goes and the document says so.
 - The pages that are shown beside the values are drawn when somebody opens a document (of a long one the first 20 and the last 10) and kept in `/data/cache/preview`: 500 MB at most, each
   for 30 days after it was last looked at. The folder is in no backup and may be deleted at any time.
 - Text recognition: Tesseract 5 with `deu eng fra spa ita nld` and Poppler (`pdftoppm`, 300 dpi) are part of the image. A page that lies on its side, upside down or askew (up to 12
   degrees) is straightened before it is read, and shown the same way; the original stays as it is. *Einstellungen › Verarbeitung* chooses the
   languages, whether an XRechnung (and in which syntax) and a readable PDF are made by themselves, the tolerance of the sum checks, the largest file, and whether a file that
   is already there is taken once more or refused.
+- After an update with newer rules the documents that are there are validated again in the background; the history of a document names a result that changed. What a person confirmed stays
+  confirmed.
+- Text of a PDF or scan is read by labels, columns and arithmetic. On a layout nobody has tried before expect about nine of ten values to be right: look at the marked ones and at the totals.
 - New standards, CIUS and versions: *Formate* (stored in `app.json`, no change of the program). They are recognised by the specification identifier (BT-24).
 
 ## Checking an XRechnung with the KoSIT validator

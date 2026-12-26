@@ -33,6 +33,14 @@ internal sealed class TextRow
     /// <summary>The same words stand on other pages, too: the head or the foot of the paper.</summary>
     public bool IsRepeated { get; set; }
 
+    private SumLabel? _label;
+
+    /// <summary>What the words before the first amount say about it; before the number at the end of the row when none is written like an amount.</summary>
+    public SumLabel Label => _label ??= TextSums.LabelOf(Words(0, Numbers.FirstOrDefault(n => n.IsMoney)?.Start ?? (Cells.Count > 1 && IsNumeric(Cells[^1]) ? Cells[^1].Start : Text.Length)));
+
+    /// <summary>An amount stands in the row, and the words before it name a sum of the invoice.</summary>
+    public bool IsSum => Numbers.Any(n => n.IsMoney) && Label.Strength >= 2;
+
     public IEnumerable<TextNumber> NumbersOf(TextCell cell) => Numbers.Where(n => n.Start >= cell.Start && n.Start < cell.End);
 
     /// <summary>The text of a cell without its numbers, currencies and percent signs.</summary>
@@ -91,7 +99,25 @@ internal sealed partial class TextPage
     [GeneratedRegex(@",\s(?:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\s+\d{5}(?:-\d{4})?\b")]
     private static partial Regex StateRegex();
 
+    /// <summary>
+    /// What a text can hold at most. No invoice comes near it: a row of the widest page has some three hundred characters, and one with more numbers than this is a calendar or a statistic, no
+    /// line of an invoice. A text made to keep the reader busy is cut here, and <see cref="LeftOut"/> says so.
+    /// </summary>
+    public const int MaxRowLength = 500;
+
+    public const int MaxNumbers = 24;
+
+    public const int MaxRows = 12_000;
+
+    public const int MaxCharacters = 600_000;
+
     public required IReadOnlyList<TextRow> Rows { get; init; }
+
+    /// <summary>The heads of tables that were looked for, by row; null where there is none.</summary>
+    public Dictionary<int, TextItems.Head?> Heads { get; } = [];
+
+    /// <summary>What was not read because it goes beyond the limits, each as the object of "Nicht ausgewertet sind ...".</summary>
+    public required List<string> LeftOut { get; init; }
 
     /// <summary>The places of the cells say which column they belong to.</summary>
     public required bool HasColumns { get; init; }
@@ -111,37 +137,93 @@ internal sealed partial class TextPage
     [GeneratedRegex(@"£|€|\b(?:GBP|EUR|VAT|IBAN|Ltd)\b")]
     private static partial Regex EuropeRegex();
 
+    /// <summary>
+    /// The lines of a text that are read, with their numbers. Of a text that is too long the first and the last ones, because the head of an invoice stands at the front and its totals at the end.
+    /// </summary>
+    private static List<(int Number, string Text, bool AfterGap)> Lines(string text, List<string> leftOut)
+    {
+        var lines = new List<(int Number, string Text, bool AfterGap)>();
+        var (gap, number, cut) = (false, 0, new List<int>());
+        foreach (var written in text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\t", "    ", StringComparison.Ordinal).Split('\n'))
+        {
+            number++;
+            var line = written.TrimEnd();
+            if (line.Length > MaxRowLength)
+            {
+                // Cut between two words: half a number would be a wrong one.
+                cut.Add(number);
+                line = line[..(line.LastIndexOf(' ', MaxRowLength) + 1)].TrimEnd();
+            }
+
+            if (line.Length == 0)
+            {
+                gap = true;
+                continue;
+            }
+
+            lines.Add((number, line, gap));
+            gap = false;
+        }
+
+        if (cut.Count > 0)
+        {
+            leftOut.Add(cut.Count == 1 ? $"das Ende von Zeile {cut[0]}, die für eine Rechnung zu lang ist" : $"die Enden von {cut.Count} Zeilen, die für eine Rechnung zu lang sind");
+        }
+
+        int Fitting(IEnumerable<(int Number, string Text, bool AfterGap)> from, double share)
+        {
+            var characters = 0;
+            return from.Take((int)(share * MaxRows)).TakeWhile(l => (characters += l.Text.Length) <= share * MaxCharacters).Count();
+        }
+
+        if (Fitting(lines, 1) is var all && all < lines.Count)
+        {
+            var (first, last) = (Fitting(lines, 0.7), Fitting(Enumerable.Reverse(lines), 0.3));
+            leftOut.Add($"{lines.Count - first - last} der {lines.Count} Zeilen, aus der Mitte des Textes");
+            lines.RemoveRange(first, lines.Count - first - last);
+            lines[first] = lines[first] with { AfterGap = true };
+        }
+
+        return lines;
+    }
+
     public static TextPage Of(string text)
     {
-        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\t", "    ", StringComparison.Ordinal).Split('\n');
+        var leftOut = new List<string>();
+        var lines = Lines(text, leftOut);
+        text = string.Join('\n', lines.Select(l => l.Text));
         var american = StateRegex().IsMatch(text);
         var slashes = SlashDateRegex().Matches(text).Select(m => (First: int.Parse(m.Value[..m.Value.IndexOf('/', StringComparison.Ordinal)], System.Globalization.CultureInfo.InvariantCulture), Second: int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))).ToList();
         var dayFirst = slashes.Any(s => s.First > 12);
         var monthFirst = !dayFirst && (american || slashes.Any(s => s.Second > 12) || IsMostlyEnglish(text) && text.Contains('$', StringComparison.Ordinal));
         var mark = TextNumbers.MarkOf(text);
         var rows = new List<TextRow>();
-        var gap = false;
-        for (var i = 0; i < lines.Length; i++)
+        var crowded = new List<int>();
+        foreach (var (number, line, gap) in lines)
         {
-            var line = lines[i].TrimEnd();
-            if (line.Trim().Length == 0)
+            var clean = TextNumbers.Clean(line, monthFirst);
+            var numbers = clean.Any(char.IsDigit) ? TextNumbers.Read(clean, mark) : [];
+            if (numbers.Count > MaxNumbers)
             {
-                gap = true;
-                continue;
+                crowded.Add(number);
+                numbers = [];
             }
 
-            var clean = TextNumbers.Clean(line, monthFirst);
             rows.Add(new TextRow
             {
                 Index = rows.Count,
-                Number = i + 1,
+                Number = number,
                 Text = line,
                 Clean = clean,
                 Cells = Cells(line, rows.Count),
-                Numbers = clean.Any(char.IsDigit) ? TextNumbers.Read(clean, mark) : [],
+                Numbers = numbers,
                 AfterGap = gap,
             });
-            gap = false;
+        }
+
+        if (crowded.Count > 0)
+        {
+            leftOut.Add(crowded.Count == 1 ? $"die Zahlen in Zeile {crowded[0]}, weil es sehr viele sind" : $"die Zahlen in {crowded.Count} Zeilen, weil es dort sehr viele sind");
         }
 
         foreach (var group in rows.Where(r => r.Text.Count(char.IsLetter) >= 8).GroupBy(r => GapRegex().Replace(r.Text.Trim(), " ")).Where(g => g.Count() > 1))
@@ -155,6 +237,7 @@ internal sealed partial class TextPage
         return new TextPage
         {
             Rows = rows,
+            LeftOut = leftOut,
             HasColumns = PlacedRegex().IsMatch(text),
             Mark = mark,
             IsAmerican = american,

@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvoiceMesh.Pages.Invoices;
 
 /// <summary>What happened to a document, the newest first, and what people changed (each change can be taken back). The runs of the program stand behind "Technische Angaben".</summary>
-public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService history) : InvoicePage(invoices)
+public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService history, DefinitionService definitions) : InvoicePage(invoices)
 {
     protected override string TabKey => "history";
 
@@ -15,6 +15,8 @@ public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService
 
     /// <summary>The ids of the corrections that count now: only these can be taken back.</summary>
     public HashSet<long> Active { get; private set; } = [];
+
+    private readonly Dictionary<(long? Schema, string Key), string> _fields = [];
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -24,14 +26,23 @@ public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService
         }
 
         History = await history.OfAsync(Id, HttpContext.RequestAborted);
-        Active = [.. Ctx.ActiveCorrections(CorrectionScope.Source).Concat(Ctx.Corrections.Where(c => c.Scope == CorrectionScope.Target && !c.Reverted)
-            .GroupBy(c => (c.TargetSchemaId, c.Key)).Select(g => g.MaxBy(c => c.Id)!)).Select(c => c.Id)];
+        Active = [.. Ctx.ActiveCorrections().Select(c => c.Id)];
+        foreach (var list in Ctx.Corrections.Where(c => c.Scope == CorrectionScope.Target).GroupBy(c => c.TargetSchemaId))
+        {
+            // Also those of fields that were deleted since, under the names they had.
+            var keys = list.Select(c => c.Key).Distinct().ToList();
+            foreach (var (key, name) in keys.Zip(await definitions.NamesAsync(list.Key ?? 0, keys, HttpContext.RequestAborted)))
+            {
+                _fields[(list.Key, key)] = name;
+            }
+        }
+
         return Page();
     }
 
     /// <summary>The field a correction belongs to in words: "Position 2: Menge", or the name of a field of the target data.</summary>
     public string NameOf(InvoiceCorrection c)
-        => c.Scope == CorrectionScope.Source ? SemanticCatalog.LabelOfKey(c.Key) : Ctx.Schema?.Find(c.Key)?.Field.Label is { Length: > 0 } label ? label : c.Key;
+        => c.Scope == CorrectionScope.Source ? SemanticCatalog.LabelOfKey(c.Key) : _fields.GetValueOrDefault((c.TargetSchemaId, c.Key), c.Key);
 
     public string TextOf(InvoiceCorrection c, string? value)
         => value is null ? "leer" : c.Scope == CorrectionScope.Target ? value

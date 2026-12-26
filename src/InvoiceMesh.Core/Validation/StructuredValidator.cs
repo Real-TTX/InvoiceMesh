@@ -5,6 +5,7 @@ using InvoiceMesh.Core.Formats;
 using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Core.Validation.Official;
 using InvoiceMesh.Core.Xml;
+using InvoiceMesh.Core.Xml.XPath;
 
 namespace InvoiceMesh.Core.Validation;
 
@@ -15,10 +16,14 @@ namespace InvoiceMesh.Core.Validation;
 /// </summary>
 public static class StructuredValidator
 {
+    /// <summary>The rules were not through in time: nobody knows whether the invoice is valid, so it does not count as valid.</summary>
+    public const string TooLarge = "RULES-TOO-LARGE";
+
     /// <param name="xml">The file; for a corrected invoice the one <see cref="Output.XRechnungWriter.WriteCopy"/> made.</param>
     /// <param name="format">What the file was detected as: decides which rules hold.</param>
     /// <param name="isCorrected">True when the file is the original with the corrections of a person: the messages say so.</param>
-    public static (List<Finding> Findings, List<CheckRun> Checks) Validate(byte[] xml, DetectedFormat format, DateOnly today, bool isCorrected = false)
+    /// <param name="limit">How long the official rules may take; <see cref="OfficialRules.Limit"/> when it is not given.</param>
+    public static (List<Finding> Findings, List<CheckRun> Checks) Validate(byte[] xml, DetectedFormat format, DateOnly today, bool isCorrected = false, TimeSpan? limit = null)
     {
         var findings = new List<Finding>();
         var checks = new List<CheckRun>();
@@ -44,7 +49,20 @@ public static class StructuredValidator
         }
 
         var withPeppol = rules.HasFlag(RuleSets.Peppol) && syntax == InvoiceSyntax.Ubl;
-        var official = OfficialRules.Check(document, syntax, profile.Value, withPeppol);
+        IReadOnlyList<OfficialFinding> official;
+        try
+        {
+            official = OfficialRules.Check(document, syntax, profile.Value, withPeppol, limit);
+        }
+        catch (XPathTimeoutException)
+        {
+            findings.Add(new Finding(TooLarge, Severity.Error, CheckScope.En16931, "Die Rechnung ist zu umfangreich für die offiziellen Regeln. Teile sie auf, oder prüfe sie mit einem anderen Programm."));
+            findings.AddRange(own.Where(f => f.Severity == Severity.Error || f.Scope == CheckScope.Plausibility));
+            checks.Add(new CheckRun(CheckScope.En16931, $"EN 16931, offizielle Regeln {OfficialRules.En16931Version}", 0, false, "Die Prüfung wurde abgebrochen, weil sie zu lange dauert."));
+            checks.AddRange(ownChecks.Where(c => c.Scope == CheckScope.Plausibility));
+            return (findings, checks);
+        }
+
 
         // A file with a broken structure is not valid whatever the rules say. They are applied all the same, because they name what is missing in better words; a rule that cannot be evaluated only
         // repeats what the schema said.

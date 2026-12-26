@@ -29,6 +29,15 @@ public class TextLinesTests
     }
 
     [Fact]
+    public void A_word_miles_beside_the_page_makes_no_line_without_end()
+    {
+        var lines = TextLines.Build([Word("Menge", 0, 10), Word("Preis", 1e15, 10), Word("2", -1e15, 24), Word("weiter", double.MaxValue / 4, 24)]);
+
+        Assert.Equal(2, lines.Count);
+        Assert.All(lines, l => Assert.InRange(l.Text.Length, 1, 2 * PageText.MaxLineLength));
+    }
+
+    [Fact]
     public void The_order_of_the_words_in_the_file_does_not_matter()
     {
         PlacedWord[] words = [Word("Kiel", 30, 10.4), Word("Rechnung", 0, 40), Word("24103", 0, 10)];

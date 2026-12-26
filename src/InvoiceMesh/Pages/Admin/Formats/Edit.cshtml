@@ -1,7 +1,7 @@
 @page
 @model InvoiceMesh.Pages.Admin.Formats.EditModel
 
-<form class="mat-form" method="post" asp-route-index="@Model.Index" novalidate>
+<form class="mat-form" method="post" asp-route-id="@Model.Id" novalidate>
     <im-summary />
     <im-card title="Name" icon="tag">
         <div class="mat-form__grid">
@@ -24,12 +24,12 @@
             <im-switch for="Input.Peppol" label="Peppol" />
         </div>
     </im-card>
-    @if (Model.Index is null)
+    @if (Model.Id is null)
     {
         <im-buttons back-href="/Formats" />
     }
     else
     {
-        <im-buttons back-href="/Formats" delete-url="@Url.Page("/Admin/Formats/Edit", "Delete", new { index = Model.Index })" delete-confirm="Das Format „@Model.Input.Standard · @Model.Input.Profile“ löschen?" />
+        <im-buttons back-href="/Formats" delete-url="@Url.Page("/Admin/Formats/Edit", "Delete", new { id = Model.Id })" delete-confirm="Das Format „@Model.Name“ löschen?" />
     }
 </form>

@@ -27,6 +27,20 @@ public class DeploymentTests
         Assert.Equal("", new Configuration.DatabaseConfig().Password);
     }
 
+    /// <summary>Keys, codes and links that are shown once must not stay behind in the browser: the service worker keeps no page of the settings and of the account.</summary>
+    [Fact]
+    public void The_service_worker_keeps_no_page_that_shows_a_secret()
+    {
+        var script = Read("src/InvoiceMesh/wwwroot/sw.js");
+        var pattern = System.Text.RegularExpressions.Regex.Match(script, @"function isPrivate\(url\) \{\s*return /(?<p>.+)/i\.test").Groups["p"].Value.Replace(@"\/", "/");
+        bool IsPrivate(string path) => System.Text.RegularExpressions.Regex.IsMatch(path, pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        Assert.All(["/Admin/ApiKeys/Edit", "/admin/users/edit", "/Account/Security", "/Admin"], path => Assert.True(IsPrivate(path), path));
+        Assert.All(["/", "/Invoices", "/Invoices/Details", "/Schemas/Edit", "/Administration"], path => Assert.False(IsPrivate(path), path));
+        Assert.Contains("isPrivate(url) ? fetch(request)", script);
+        Assert.Contains("then(removePrivate)", script);
+    }
+
     [Fact]
     public void The_compose_file_passes_on_every_variable_the_example_explains()
     {

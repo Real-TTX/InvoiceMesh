@@ -5,12 +5,12 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvoiceMesh.Pages.Admin.Backup.Restore;
 
 /// <summary>
-/// One backup: from a target, from the safety copies, or a file of this computer. It is brought into the temporary folder and decrypted there; the next page
-/// checks it and asks before anything is replaced.
+/// One backup: from a target, from the safety copies, or a file of this computer. It is brought into the temporary folder, decrypted and checked there: what is no
+/// backup is said beside the file. The next page asks before anything is replaced.
 /// </summary>
 [DisableRequestSizeLimit]
 [RequestFormLimits(MultipartBodyLengthLimit = long.MaxValue)]
-public sealed class OpenModel(BackupCatalog catalog, BackupService backups) : BackupPage
+public sealed class OpenModel(BackupCatalog catalog, BackupService backups, ILogger<OpenModel> logger) : BackupPage
 {
     [BindProperty(SupportsGet = true)]
     public long? TargetId { get; set; }
@@ -42,18 +42,27 @@ public sealed class OpenModel(BackupCatalog catalog, BackupService backups) : Ba
             return Page();
         }
 
+        string? staged = null;
         try
         {
             await using var stream = Backup is { } backup ? await catalog.OpenAsync(backup, HttpContext.RequestAborted) : Upload!.OpenReadStream();
-            return RedirectToPage("/Admin/Backup/Restore/Confirm", new { file = await backups.StageAsync(stream, Passphrase, HttpContext.RequestAborted) });
+            staged = await backups.StageAsync(stream, Passphrase, HttpContext.RequestAborted);
+            await backups.CheckAsync(backups.StagedPath(staged)!, HttpContext.RequestAborted);
+            return RedirectToPage("/Admin/Backup/Restore/Confirm", new { file = staged });
+        }
+        catch (BackupException ex) when (staged is null)
+        {
+            ModelState.AddModelError(ex.IsAboutPassword ? nameof(Passphrase) : Backup is null ? nameof(Upload) : string.Empty, ex.Message);
         }
         catch (BackupException ex)
         {
-            ModelState.AddModelError(nameof(Passphrase), ex.Message);
+            backups.DeleteStaged(backups.StagedPath(staged)!);
+            ModelState.AddModelError(Backup is null ? nameof(Upload) : string.Empty, ex.Message);
         }
         catch (Exception ex) when (ex is StorageException or IOException)
         {
-            ModelState.AddModelError(string.Empty, "Die Sicherung ist nicht lesbar: " + ex.Message);
+            logger.LogWarning(ex, "The backup could not be brought into the temporary folder.");
+            ModelState.AddModelError(string.Empty, "Die Sicherung ließ sich nicht holen: " + BackupService.Reason(ex));
         }
 
         return Page();

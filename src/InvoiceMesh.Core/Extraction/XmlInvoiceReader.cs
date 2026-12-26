@@ -78,7 +78,7 @@ public static class XmlInvoiceReader
         }
         else if (c.SpecificationId is not null)
         {
-            evidence.Add($"Spezifikationskennung „{c.SpecificationId}“ ist nicht bekannt. Sie kann unter Einstellungen > Formate ergänzt werden.");
+            evidence.Add($"Spezifikationskennung „{c.SpecificationId}“ ist nicht bekannt. Unter Formate kannst du sie ergänzen.");
             standard = "Unbekannt";
             profile = c.SpecificationId;
         }
@@ -282,7 +282,7 @@ public static class XmlInvoiceReader
         {
             foreach (var field in SemanticCatalog.FieldsOf(null))
             {
-                if (Take(root, field) is var (value, source))
+                if (Take(root, field, "") is var (value, source))
                 {
                     _doc.Set(field.Id, value, Confidence.High, source);
                 }
@@ -290,7 +290,7 @@ public static class XmlInvoiceReader
 
             foreach (var group in SemanticCatalog.Groups)
             {
-                var items = Items(root, group);
+                var items = Items(root, group, "");
                 if (items.Count > 0)
                 {
                     _doc.Groups[group.Id] = items;
@@ -306,16 +306,18 @@ public static class XmlInvoiceReader
             return _doc;
         }
 
-        private List<SemanticItem> Items(XElement context, SemanticGroup group)
+        /// <param name="prefix">The key of the item the group lies in, with a slash at the end; empty for a group of the document.</param>
+        private List<SemanticItem> Items(XElement context, SemanticGroup group, string prefix)
         {
             var path = isUbl ? group.Ubl : group.Cii;
             var items = new List<SemanticItem>();
             foreach (var element in path is null ? [] : XPathLite.Elements(context, Resolve(path)).Skip(group.IsFurther ? 1 : 0))
             {
                 var item = new SemanticItem { Origin = _paths.Of(element) };
+                var inside = $"{prefix}{group.Id}[{items.Count + 1}]/";
                 foreach (var field in SemanticCatalog.FieldsOf(group.Id))
                 {
-                    if (Take(element, field) is var (value, source))
+                    if (Take(element, field, inside) is var (value, source))
                     {
                         item.Set(field.Id, value, Confidence.High, source);
                     }
@@ -323,7 +325,7 @@ public static class XmlInvoiceReader
 
                 foreach (var nested in SemanticCatalog.GroupsIn(group.Id))
                 {
-                    var inner = Items(element, nested);
+                    var inner = Items(element, nested, inside);
                     if (inner.Count > 0)
                     {
                         item.EnsureGroup(nested.Id).AddRange(inner);
@@ -339,7 +341,7 @@ public static class XmlInvoiceReader
         private string Resolve(string path) => !path.Contains('$', StringComparison.Ordinal) ? path
             : path.Replace("$BT-5", _doc.Get("BT-5") ?? "-", StringComparison.Ordinal).Replace("$BT-6", _doc.Get("BT-6") ?? "-", StringComparison.Ordinal);
 
-        private (string Value, string Source)? Take(XElement context, SemanticField field)
+        private (string Value, string Source)? Take(XElement context, SemanticField field, string prefix)
         {
             var path = isUbl ? field.Ubl : field.Cii;
             if (path is null || (SchemeOf(context, field, path) ?? XPathLite.Leaves(context, Resolve(path))) is not { Count: > 0 } leaves)
@@ -376,7 +378,7 @@ public static class XmlInvoiceReader
             {
                 SemanticCatalog.AttachmentSize => SizeOf(value).ToString(CultureInfo.InvariantCulture),
                 "BT-8" when !isUbl => value switch { "5" => "3", "29" => "35", "72" => "432", _ => value }, // UNTDID 2475 in CII, 2005 in UBL, which the model uses.
-                _ => Normalize(field, value),
+                _ => Normalize(field, value, prefix + field.Id),
             };
             return (value, _paths.Of(taken[0]));
         }
@@ -396,7 +398,7 @@ public static class XmlInvoiceReader
         }
 
         /// <summary>Dates in the fixed form (CII writes <c>20261018</c>, format 102), numbers invariant without a plus sign.</summary>
-        private string Normalize(SemanticField field, string value)
+        private string Normalize(SemanticField field, string value, string key)
         {
             switch (field.Type)
             {
@@ -411,7 +413,7 @@ public static class XmlInvoiceReader
                         return SemanticDocument.Format(iso);
                     }
 
-                    messages.Add(new ExtractionMessage(MessageSeverity.Warning, "DATE-FORMAT", $"{SemanticCatalog.Describe(field.Id)}: „{value}“ ist kein gültiges Datum; der Wert wurde unverändert übernommen."));
+                    messages.Add(new ExtractionMessage(MessageSeverity.Warning, "DATE-FORMAT", $"{SemanticCatalog.Describe(field.Id)}: „{value}“ ist kein gültiges Datum; der Wert wurde unverändert übernommen.", Key: key));
                     return value;
 
                 case SemanticType.Amount or SemanticType.UnitPrice or SemanticType.Quantity or SemanticType.Percent:
@@ -420,7 +422,7 @@ public static class XmlInvoiceReader
                         return SemanticDocument.Format(number);
                     }
 
-                    messages.Add(new ExtractionMessage(MessageSeverity.Warning, "NUMBER-FORMAT", $"{SemanticCatalog.Describe(field.Id)}: „{value}“ ist keine Zahl im Format des Standards; der Wert wurde unverändert übernommen."));
+                    messages.Add(new ExtractionMessage(MessageSeverity.Warning, "NUMBER-FORMAT", $"{SemanticCatalog.Describe(field.Id)}: „{value}“ ist keine Zahl im Format des Standards; der Wert wurde unverändert übernommen.", Key: key));
                     return value;
 
                 default:

@@ -1,0 +1,57 @@
+Van Dijk Staalbouw B.V.
+Havenkade 12
+3316 BK Dordrecht
+T 078 555 0199
+info@vandijkstaal.example.com
+
+Factuur aan
+Metallbau Eifel GmbH
+Industriestraße 5
+52349 Düren
+Duitsland
+Btw-nummer: DE987654321
+
+Factuurnummer     2026-0418
+Factuurdatum      30-11-2026
+Vervaldatum       30-12-2026
+Inkooporder       EK-7702
+
+Omschrijving                               Aantal     Prijs        Totaal
+HEA 200 balken, op maat gezaagd                14    186,50      2.611,00
+Boren en stralen                                1    420,00        420,00
+Transport                                       1    275,00        275,00
+
+Subtotaal                                                     €  3.306,00
+Btw verlegd 0%                                                €      0,00
+Totaal                                                        €  3.306,00
+
+KvK 99999999    Btw NL987654321B01    IBAN NL13 TEST 0123 4567 89
+%%
+BT-1 = 2026-0418
+BT-2 = 2026-11-30
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-30
+BT-13 = EK-7702
+BT-27 = Van Dijk Staalbouw B.V.
+BT-31 = NL987654321B01
+BT-35 = Havenkade 12
+BT-37 = Dordrecht
+BT-38 = 3316 BK
+BT-42 = 078 555 0199
+BT-43 = info@vandijkstaal.example.com
+BT-44 = Metallbau Eifel GmbH
+BT-48 = DE987654321
+BT-50 = Industriestraße 5
+BT-52 = Düren
+BT-53 = 52349
+BT-55 = DE
+BT-84 = NL13TEST0123456789
+BT-109 = 3306
+BT-110 = 0
+BT-112 = 3306
+BT-115 = 3306
+% 0 | 3306 | 0
+> 1 | HEA 200 balken, op maat gezaagd | 14 | | 186.5 | | 2611
+> 2 | Boren en stralen | 1 | | 420 | | 420
+> 3 | Transport | 1 | | 275 | | 275

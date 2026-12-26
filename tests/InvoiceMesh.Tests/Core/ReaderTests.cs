@@ -222,6 +222,18 @@ public class ReaderTests
     }
 
     [Fact]
+    public async Task What_is_said_about_a_value_names_the_value()
+    {
+        var text = Samples.Text("xrechnung/simple-ubl.xml").Replace("<cbc:IssueDate>2016-04-04<", "<cbc:IssueDate>4. April<", StringComparison.Ordinal)
+            .Replace("<cbc:LineExtensionAmount currencyID=\"EUR\">26.07<", "<cbc:LineExtensionAmount currencyID=\"EUR\">26,07<", StringComparison.Ordinal);
+
+        var messages = (await Reader.ReadAsync(System.Text.Encoding.UTF8.GetBytes(text), "x.xml")).Messages;
+
+        Assert.Equal("BT-2", messages.Single(m => m.Code == "DATE-FORMAT").Key);
+        Assert.Equal("BG-25[2]/BT-131", messages.Single(m => m.Code == "NUMBER-FORMAT").Key);
+    }
+
+    [Fact]
     public async Task What_the_model_has_no_place_for_is_said()
     {
         var text = Samples.Text("xrechnung/simple-ubl.xml").Replace("<cac:PaymentTerms>", "<cac:PaymentTerms><cbc:ID>30T</cbc:ID>", StringComparison.Ordinal);

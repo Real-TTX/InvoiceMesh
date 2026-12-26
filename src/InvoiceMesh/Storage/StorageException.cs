@@ -18,16 +18,14 @@ public sealed class StorageFaultException : StorageException
     {
     }
 
-    // The error codes of a full disk: ENOSPC and EDQUOT on Linux, ERROR_DISK_FULL and ERROR_HANDLE_DISK_FULL on Windows.
-    private static readonly int[] Full = OperatingSystem.IsWindows() ? [112, 39] : [28, 122];
-
     /// <summary>What went wrong while a file was stored, in one sentence without paths and names of servers: people read it who cannot do anything about them.</summary>
     public static StorageFaultException Of(Exception ex) => new(
         ex switch
         {
             Configuration.SecretException => ex.Message,
             StorageException { IsFull: true } => "Der Speicher von InvoiceMesh ist voll.",
-            IOException io when Full.Contains(io.HResult & 0xFFFF) => "Der Speicher von InvoiceMesh ist voll.",
+            IOException io when DiskProblem.IsFull(io) => "Der Speicher von InvoiceMesh ist voll.",
+            IOException io when DiskProblem.IsReadOnly(io) => "Der Speicher von InvoiceMesh ist nur lesbar.",
             UnauthorizedAccessException => "InvoiceMesh darf in seinem Speicher nicht schreiben.",
             _ => "Der Speicher von InvoiceMesh ist nicht erreichbar.",
         },

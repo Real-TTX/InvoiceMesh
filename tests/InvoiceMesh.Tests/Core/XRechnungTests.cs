@@ -176,6 +176,29 @@ public class XRechnungTests
     }
 
     [Fact]
+    public async Task A_credit_note_with_minus_amounts_waits_for_a_person()
+    {
+        // In an XRechnung a credit note with a minus says that the customer has to pay. The rules have nothing against it, so it was made without a word.
+        var doc = (await ReadAsync(Samples.Bytes("xrechnung/simple-ubl.xml"))).Semantic;
+        foreach (var (key, value) in doc.All().Where(v => v.Key.Split('/')[^1] is "BT-106" or "BT-109" or "BT-110" or "BT-112" or "BT-115" or "BT-116" or "BT-117" or "BT-129" or "BT-131").ToList())
+        {
+            doc.Put(key, "-" + value.Value, Confidence.Medium, "Text");
+        }
+
+        doc.Set("BT-3", "381");
+        var made = XRechnungMaker.Make(new XRechnungSource(doc), null, Today);
+        Assert.Null(made.Xml);
+        var problem = Assert.Single(made.Problems);
+        Assert.Equal(("PLAUS-CREDIT", Severity.Error, "BT-3"), (problem.RuleId, problem.Severity, problem.Location));
+
+        // Whoever says that it is a correction gets it, with the amounts as they are printed.
+        doc.Set("BT-3", "384");
+        var corrected = XRechnungMaker.Make(new XRechnungSource(doc), null, Today);
+        Assert.True(corrected.Xml is not null, string.Join(Environment.NewLine, corrected.Problems.Select(p => $"{p.RuleId} {p.Message}")));
+        Assert.Equal("-336.9", Normal("BT-112", (await ReadAsync(corrected.Xml)).Semantic.Get("BT-112")));
+    }
+
+    [Fact]
     public async Task An_amount_is_never_rounded_to_make_it_fit()
     {
         var made = await MakeAsync("xrechnung/simple-ubl.xml", null, change: d => d.Set("BT-109", "314.8551"));

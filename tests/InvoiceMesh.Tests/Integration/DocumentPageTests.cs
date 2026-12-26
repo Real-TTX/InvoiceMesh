@@ -121,6 +121,109 @@ public sealed class DocumentPageTests(AppFixture app) : IClassFixture<AppFixture
     }
 
     [DatabaseFact]
+    public async Task A_value_set_by_hand_stays_with_its_line_when_the_line_before_it_is_deleted()
+    {
+        var (client, id) = await PaperAsync();
+        using var _ = client;
+        var ctx = await LoadAsync(id);
+        var field = ctx.Report!.Fields.First(f => f.Value == "Ordner");
+        Assert.Equal((2, "BG-25[2]"), (field.Item, field.Place));
+        await app.WithScopeAsync(async sp =>
+        {
+            var invoices = sp.GetRequiredService<InvoiceService>();
+            await invoices.CorrectAsync((await invoices.LoadAsync(id))!.Doc, CorrectionScope.Target, new Dictionary<string, string?> { [field.Address] = "Ordner, rot" }, null, ctx.Report.TargetSchemaId);
+        });
+        Assert.Equal(["Kopierpapier", "Ordner, rot"], await NamesAsync());
+
+        await DeleteAsync(1);
+        Assert.Equal(["Ordner, rot"], await NamesAsync());
+        var after = await LoadAsync(id);
+        Assert.Equal(after.ActiveCorrections().Single(c => c.Scope == CorrectionScope.Target).Id, after.CorrectionOf(after.Report!.Fields.Single(f => f.Value == "Ordner, rot"))!.Id);
+
+        // its line is deleted as well: no entry is made for it, and the page says that a value is left over
+        await DeleteAsync(2);
+        Assert.Empty(await NamesAsync());
+        Assert.Contains("gehört zu keinem Eintrag mehr:", await AppFixture.TextAsync(client, $"/Invoices/Data?id={id}"));
+        Assert.Contains("Diesen Eintrag gibt es nicht mehr.", (await LoadAsync(id)).ValidationReport!.Findings.Single(f => f.RuleId == "MAP-CORRECTION").Message);
+
+        async Task<List<string?>> NamesAsync() => [.. (await LoadAsync(id)).Report!.Fields.Where(f => f.Target == field.Target).Select(f => f.Value)];
+        async Task DeleteAsync(int line)
+        {
+            var url = $"/Invoices/Item?id={id}&group={SemanticCatalog.Lines}&n={line}";
+            Assert.Equal(HttpStatusCode.Redirect, (await AppFixture.PostFormAsync(client, url, new Dictionary<string, string>(), url + "&handler=Delete")).StatusCode);
+        }
+    }
+
+    [DatabaseFact]
+    public async Task A_new_line_gets_the_next_number_to_see_and_to_change()
+    {
+        var (client, id) = await PaperAsync();
+        using var _ = client;
+        string Url(int line) => $"/Invoices/Item?id={id}&group={SemanticCatalog.Lines}&n={line}";
+        async Task<string?> NumberAsync(int line) => System.Text.RegularExpressions.Regex.Match(await client.GetStringAsync(Url(line)), "<input[^>]*name=\"BT-126\"[^>]*>").Value is { Length: > 0 } input
+            ? System.Text.RegularExpressions.Regex.Match(input, "value=\"([^\"]*)\"").Groups[1].Value : null;
+        async Task<List<(string?, string?)>> LinesAsync() => [.. (await LoadAsync(id)).Corrected.Items(SemanticCatalog.Lines).Select(l => (l.Get("BT-126"), l.Get("BT-153")))];
+        Assert.Equal("3", await NumberAsync(3));
+
+        // nothing but the number: no line was entered
+        await AppFixture.PostFormAsync(client, Url(3), new Dictionary<string, string> { ["BT-126"] = "3" }, Url(3));
+        Assert.Equal(2, (await LinesAsync()).Count);
+
+        // it can be changed; the next one goes on after it, also when the field was emptied
+        await AppFixture.PostFormAsync(client, Url(3), new Dictionary<string, string> { ["BT-126"] = "30", ["BT-153"] = "Locher" }, Url(3));
+        Assert.Equal("31", await NumberAsync(4));
+        await AppFixture.PostFormAsync(client, Url(4), new Dictionary<string, string> { ["BT-126"] = "", ["BT-153"] = "Hefter" }, Url(4));
+        Assert.Equal([("30", "Locher"), ("31", "Hefter")], (await LinesAsync()).Skip(2));
+    }
+
+    [DatabaseFact]
+    public async Task A_change_that_makes_a_confirmed_document_invalid_opens_it_again_and_the_API_says_what_the_list_says()
+    {
+        var (client, id) = await PaperAsync();
+        using var program = app.NewClient();
+        program.DefaultRequestHeaders.Authorization = new("Bearer", await app.WithScopeAsync(async sp => (await sp.GetRequiredService<InvoiceMesh.Services.Automation.ApiKeyService>().CreateAsync("Prüfen", false, true, null)).Plain));
+        using var _ = client;
+        await ChangeAsync((s, c) => s.MarkReviewedAsync(c.Doc));
+        Assert.False(await IsOpenAsync());
+        await CorrectAsync("BT-22", "Danke");
+        Assert.False(await IsOpenAsync());
+
+        // a slip of the pen: the totals contradict each other now (a warning on paper), and nobody has confirmed that
+        await CorrectAsync("BT-112", "999.99");
+        Assert.True(await IsOpenAsync());
+
+        // confirmed as it is: a change that adds nothing wrong leaves it done
+        await ChangeAsync((s, c) => s.MarkReviewedAsync(c.Doc));
+        await CorrectAsync("BT-22", "Vielen Dank");
+        Assert.Contains((await LoadAsync(id)).ValidationReport!.Findings, InvoiceMesh.Core.Validation.SemanticValidator.NeedsAPerson);
+        Assert.False(await IsOpenAsync());
+
+        // the same with an error
+        await CorrectAsync("BT-1", "");
+        Assert.True(await IsOpenAsync());
+        await ChangeAsync((s, c) => s.MarkReviewedAsync(c.Doc));
+        await CorrectAsync("BT-22", "Danke");
+        Assert.True((await LoadAsync(id)).Doc.ErrorCount > 0);
+        Assert.False(await IsOpenAsync());
+
+        Task ChangeAsync(Func<InvoiceService, InvoiceContext, Task> change) => app.WithScopeAsync(async sp =>
+        {
+            var invoices = sp.GetRequiredService<InvoiceService>();
+            await change(invoices, (await invoices.LoadAsync(id))!);
+        });
+
+        Task CorrectAsync(string key, string value) => ChangeAsync((s, c) => s.CorrectAsync(c.Doc, CorrectionScope.Source, new Dictionary<string, string?> { [key] = value }, null, null));
+
+        async Task<bool> IsOpenAsync()
+        {
+            var isListed = await app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Invoice.Where(DocumentViews.Review).AnyAsync(i => i.Id == id));
+            using var json = System.Text.Json.JsonDocument.Parse(await program.GetStringAsync($"/api/v1/invoices/{id}"));
+            Assert.Equal(isListed, json.RootElement.GetProperty("summary").GetProperty("needsReview").GetBoolean());
+            return isListed;
+        }
+    }
+
+    [DatabaseFact]
     public async Task Where_a_line_of_the_text_stands_is_kept_for_the_marks()
     {
         var (client, id) = await PaperAsync();

@@ -107,7 +107,7 @@ public sealed class ServerConfig
     /// <summary>The address people use, for the links that are handed on ("https://rechnungen.example.com"). Empty: taken from the request.</summary>
     public string PublicUrl { get; set; } = "";
 
-    /// <summary>"Europe/Berlin": the time zone of the installation, for dates and schedules.</summary>
+    /// <summary>"Europe/Berlin": the time zone of the installation, for dates and schedules (<c>INVOICEMESH__Server__TimeZone</c>, or <c>TZ</c> of the container).</summary>
     public string TimeZone { get; set; } = "Europe/Berlin";
 
     /// <summary>The cookie is marked secure when the site is reached over HTTPS (also behind a reverse proxy that says so).</summary>

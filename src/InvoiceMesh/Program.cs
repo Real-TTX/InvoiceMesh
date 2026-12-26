@@ -22,6 +22,8 @@ using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 
+CoreFiles.Prevent();
+
 // The image checks itself (HEALTHCHECK in the Dockerfile): it needs no curl.
 if (args.Contains("--healthcheck"))
 {
@@ -120,6 +122,7 @@ builder.Services.AddScoped<DocumentHistoryService>();
 builder.Services.AddScoped<ExportService>();
 builder.Services.AddScoped<BackupStoreFactory>();
 builder.Services.AddScoped<DatabaseArchive>();
+builder.Services.AddSingleton<KeyRing>();
 builder.Services.AddScoped<BackupService>();
 builder.Services.AddHostedService<BackupScheduler>();
 builder.Services.AddScoped<FolderFactory>();
@@ -134,6 +137,7 @@ builder.Services.AddHttpClient(ExportPlanService.HttpClientName, c => c.Timeout 
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddHostedService<ProcessingWorker>();
 builder.Services.AddHostedService<DefinitionUpdateWorker>();
+builder.Services.AddHostedService<RulesUpdateWorker>();
 builder.Services.AddHostedService<MaintenanceService>();
 builder.Services.AddScoped<SystemService>();
 builder.Services.AddScoped<StorageSettings>();
@@ -199,7 +203,11 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToFolder("/Share");
 })
 // A non-nullable string is not "required" by itself: the pages say what is required (the star, the message, the check).
-.AddMvcOptions(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true);
+.AddMvcOptions(options =>
+{
+    options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
+    BindingMessages.UseGerman(options.ModelBindingMessageProvider);
+});
 
 // Numbers in forms and in the query string are always written the invariant way ("12.5"); the pages show them German with Fmt.
 builder.Services.Configure<RequestLocalizationOptions>(options =>
@@ -213,6 +221,11 @@ builder.Services.AddTrustedProxies();
 builder.Services.AddRequestLimits();
 
 var app = builder.Build();
+if (Fmt.UnknownZone is { } unknownZone)
+{
+    app.Logger.LogWarning("There is no time zone {Unknown}: {Zone} is used (INVOICEMESH__Server__TimeZone or TZ).", unknownZone, Fmt.Zone.Id);
+}
+
 var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
 
 await DatabaseInitializer.InitializeAsync(app.Services, config, logger);
@@ -239,6 +252,12 @@ app.Use(async (context, next) =>
     headers["Content-Security-Policy"] =
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; " +
         "frame-src 'self' blob:; object-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+    if (context.Request.Path.StartsWithSegments("/Admin") || context.Request.Path.StartsWithSegments("/Account"))
+    {
+        // They show keys, codes and links that are meant to be seen once. (The same words the forms' token sets, so that it does not complain.)
+        headers.CacheControl = "no-cache, no-store";
+    }
+
     await next();
 });
 
@@ -409,7 +428,7 @@ app.MapGet("/s/{token:guid}/file/{what}", async (Guid token, string what, long? 
             return await invoices.AttachmentAsync(link.InvoiceId, (int)fileId.Value, http.RequestAborted) is { } attached ? Results.File(attached.Bytes, "application/octet-stream", attached.Name) : Results.NotFound();
         case "generated" when link.AllowGenerated && fileId is { } gid:
             // Only a file made from the data the page shows: one of an earlier state would contradict them.
-            var generated = await ShareService.Current(db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile), link.Invoice!).FirstOrDefaultAsync(f => f.Id == gid);
+            var generated = await GeneratedFiles.Current(db).AsNoTracking().Include(f => f.StoredFile).FirstOrDefaultAsync(f => f.Id == gid && f.InvoiceId == link.InvoiceId);
             return generated?.StoredFile is null ? Results.NotFound() : await FileResults.SendAsync(http, files, generated.StoredFile, generated.StoredFile.FileName, forceDownload: true);
         case "report" when link.AllowGenerated:
             var ctx = await invoices.LoadAsync(link.InvoiceId);

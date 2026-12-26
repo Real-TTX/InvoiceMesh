@@ -199,6 +199,9 @@ public sealed class UserService(ImDbContext db, SignInService signIn, SignInGuar
         }
     }
 
+    /// <summary>How many administrators have no second factor yet: they are asked for it when it becomes a duty.</summary>
+    public Task<int> AdminsWithoutSecondFactorAsync(CancellationToken ct = default) => db.User.CountAsync(u => u.Role == UserRole.Admin && u.IsActive && (u.Totp == null || !u.Totp.IsConfirmed), ct);
+
     public Task<bool> HasActiveAdminAsync(CancellationToken ct = default) => db.User.AnyAsync(u => u.Role == UserRole.Admin && u.IsActive, ct);
 
     private Task<bool> OtherAdminAsync(long id, CancellationToken ct) => db.User.AnyAsync(u => u.Id != id && u.Role == UserRole.Admin && u.IsActive, ct);

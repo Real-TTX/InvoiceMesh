@@ -1,0 +1,51 @@
+Feinmechanik Oberlausitz GmbH                        Rechnung
+Am Wasserturm 5                                      Nr. 26-10447
+02826 Görlitz                                        vom 30.11.2026
+                                                     Kunde 20418
+FMO GmbH, Am Wasserturm 5, 02826 Görlitz             Lieferschein LS-26-9981
+Zakład Precyzyjny Nowak Sp. z o.o.
+ul. Fabryczna 8
+59-900 Zgorzelec
+POLEN
+USt-IdNr.: PL9876543210
+
+Pos  Bezeichnung                              Menge ME     Preis/ME        Betrag
+010  Welle Ø 24 h6, geschliffen                  40 Stk       31,20      1.248,00
+     Werkstoff 1.4305
+020  Passfeder 8x7x40                           200 Stk        0,42         84,00
+
+Warenwert                                                                1.332,00
+Fracht/Verpackung                                                           65,00
+Gesamt steuerfrei                                                        1.397,00 EUR
+
+Steuerfreie innergemeinschaftliche Lieferung.
+Zahlung: 30 Tage netto
+
+Testbank Görlitz  IBAN DE39 9999 9999 0012 3456 78  Amtsgericht Dresden HRB 99999
+USt-IdNr. DE123456789  Geschäftsführung: Uwe Beispiel
+%%
+BT-1 = 26-10447
+BT-2 = 2026-11-30
+BT-3 = 380
+BT-5 = EUR
+BT-20 = 30 Tage netto
+BT-27 = Feinmechanik Oberlausitz GmbH
+BT-31 = DE123456789
+BT-35 = Am Wasserturm 5
+BT-37 = Görlitz
+BT-38 = 02826
+BT-44 = Zakład Precyzyjny Nowak Sp. z o.o.
+BT-48 = PL9876543210
+BT-50 = ul. Fabryczna 8
+BT-52 = Zgorzelec
+BT-53 = 59-900
+BT-55 = PL
+BT-84 = DE39999999990012345678
+BT-106 = 1332
+BT-108 = 65
+BT-109 = 1397
+BT-112 = 1397
+BT-115 = 1397
++ Fracht/Verpackung | | 65
+> 010 | Welle Ø 24 h6, geschliffen | 40 | H87 | 31.2 | | 1248 | Werkstoff 1.4305
+> 020 | Passfeder 8x7x40 | 200 | H87 | 0.42 | | 84

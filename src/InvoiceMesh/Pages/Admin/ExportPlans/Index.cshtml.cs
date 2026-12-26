@@ -47,7 +47,7 @@ public sealed class IndexModel(ExportPlanService plans) : PageModelBase
             Filters =
             [
                 new FilterSpec<ExportPlan>("ziel", "Ziel", ListBuilder.EnumOptions<DeliveryKind>(Of), (q, v) => q.Where(p => p.Delivery == Enum.Parse<DeliveryKind>(v))),
-                new FilterSpec<ExportPlan>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Ausgeschaltet"), new("fehler", "Zuletzt fehlgeschlagen")],
+                new FilterSpec<ExportPlan>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Aus"), new("fehler", "Zuletzt fehlgeschlagen")],
                     (q, v) => v switch { "aus" => q.Where(p => !p.IsEnabled), "fehler" => q.Where(p => !p.LastRunOk), _ => q.Where(p => p.IsEnabled) }),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<ExportPlan>, bool, IOrderedQueryable<ExportPlan>>)>
@@ -63,15 +63,14 @@ public sealed class IndexModel(ExportPlanService plans) : PageModelBase
         Pager = result.Pager;
         Table = TableModel.Of("exportplan-table", "Automatische Exporte", result.Items,
         [
-            (new TableColumn("Name"), p => Ui.NameWithSub(p.Name, $"/Admin/ExportPlans/Edit?id={p.Id}", $"{p.ExportProfile?.Name} · {ExportPlanService.Describe(p)}")),
+            (new TableColumn("Name", Primary: true), p => Ui.NameWithSub(p.Name, $"/Admin/ExportPlans/Edit?id={p.Id}", $"{p.ExportProfile?.Name} · {ExportPlanService.Describe(p)}")),
             (new TableColumn("Ziel", HideOnPhone: true), p => Ui.Text(ExportPlanService.Where(p))),
             (new TableColumn("Zeitplan", HideOnPhone: true), p => Ui.Text(BackupSchedule.Describe(p))),
             (new TableColumn("Nächster", HideOnPhone: true), p => Ui.Text(p.IsEnabled ? Fmt.Moment(p.NextRunDate) : "")),
-            (new TableColumn("Zuletzt", HideOnPhone: true), p => p.LastRunDate is null ? Ui.Text("noch nie") : Ui.Text(Fmt.Moment(p.LastRunDate))),
-            (new TableColumn("Ergebnis"), p => p.LastRunDate is null ? Ui.None() : p.LastRunOk ? Ui.Pill(p.LastCount > 0 ? Ui.CountNoun(p.LastCount, "Belege") : "nichts Neues", p.LastCount > 0 ? "ok" : "plain") : Ui.Pill("fehlgeschlagen", "error", "x-circle")),
-            (new TableColumn("Status"), p => p.IsEnabled ? Ui.Pill("aktiv", "ok") : Ui.Pill("aus", "plain")),
-        ],
-        p => [new RowAction("edit", "Bearbeiten", $"/Admin/ExportPlans/Edit?id={p.Id}")]);
+            (new TableColumn("Zuletzt", HideOnPhone: true), p => Ui.Text(Labels.Last(p.LastRunDate))),
+            (new TableColumn("Ergebnis"), p => Labels.LastRun(p.LastRunDate, p.LastRunOk, p.LastCount)),
+            (new TableColumn("Status"), p => Labels.Pill(p.IsEnabled ? EntryState.Active : EntryState.Off)),
+        ]);
         Table = Table with
         {
             EmptyTitle = Toolbar.Total == 0 ? "Noch kein automatischer Export" : "Nichts gefunden",

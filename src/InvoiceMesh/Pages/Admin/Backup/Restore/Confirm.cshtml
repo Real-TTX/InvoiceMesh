@@ -49,6 +49,10 @@
         {
             <div class="mat-alert ad-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">Schon beim Sichern: @BackupService.MissingText(m.Problems)</div></div>
         }
+        @if (Model.Check.Keys == BackupKeys.Missing)
+        {
+            <div class="mat-alert ad-alert mat-alert--warning">@Ui.Icon("lock")<div class="mat-alert__body">@(Model.Check.HasSecondFactors ? "Zweite Faktoren und gespeicherte Passwörter" : "Gespeicherte Passwörter") fehlen in dieser Sicherung: Richte sie danach neu ein.</div></div>
+        }
         <dl class="mat-kv">
             <dt>Inhalt</dt><dd>@BackupCatalog.Of(m.Scope)</dd>
             <dt>Belegdateien</dt><dd>@Fmt.Integer(m.Files.Count)</dd>
@@ -68,7 +72,7 @@
         }
         @if (m.HasSettings)
         {
-            <im-switch for="Input.Settings" label="Einstellungen und gespeicherte Passwörter" />
+            <im-switch for="Input.Settings" label="Einstellungen" />
         }
         <im-input for="Input.Confirmation" label="@($"Tippe {InvoiceMesh.Pages.Admin.Backup.Restore.ConfirmModel.Phrase}")" autocomplete="off" required="true" />
     </im-card>

@@ -1,0 +1,55 @@
+Les Jardins de Kerlann                                       FACTURE
+12, route de la Plage                                        N° FA-000873
+29900 Concarneau                                             du 27/11/2026
+02 98 55 50 44
+contact@kerlann.example.com
+
+Destinataire
+Mairie de Névez
+Place de l'Église
+29920 Névez
+
+Libellé                                  Quantité   Prix unitaire HT    Total HT
+Rosier grimpant, conteneur 4 L                 12              16,50      198,00
+Terreau plantation 50 L                        20               7,90      158,00
+Tuteurs bambou, lot de 10                       6               4,25       25,50
+
+Sous-total HT                                                             381,50
+Remise 5 %                                                                -19,08
+Frais de port                                                              32,00
+Montant net HT                                                            394,42
+TVA 10 %                                                                   39,44
+Montant TTC                                                               433,86 €
+
+Merci de régler sous 30 jours.
+SIRET 999 999 999 00023 – TVA FR98765432109
+%%
+BT-1 = FA-000873
+BT-2 = 2026-11-27
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Merci de régler sous 30 jours.
+BT-27 = Les Jardins de Kerlann
+BT-31 = FR98765432109
+BT-35 = 12, route de la Plage
+BT-37 = Concarneau
+BT-38 = 29900
+BT-42 = 02 98 55 50 44
+BT-43 = contact@kerlann.example.com
+BT-44 = Mairie de Névez
+BT-50 = Place de l'Église
+BT-52 = Névez
+BT-53 = 29920
+BT-106 = 381.5
+BT-107 = 19.08
+BT-108 = 32
+BT-109 = 394.42
+BT-110 = 39.44
+BT-112 = 433.86
+BT-115 = 433.86
+% 10 | 394.42 | 39.44
+- Remise | 5 | 19.08
++ Frais de port | | 32
+> 1 | Rosier grimpant, conteneur 4 L | 12 | | 16.5 | | 198
+> 2 | Terreau plantation 50 L | 20 | | 7.9 | | 158
+> 3 | Tuteurs bambou, lot de 10 | 6 | | 4.25 | | 25.5

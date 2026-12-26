@@ -1,0 +1,58 @@
+                                                              Kräuterhof Sonnwald
+                                                              Inh. Petra Muster
+                                                              Am Anger 3
+                                                              83250 Marquartstein
+
+Kräuterhof Sonnwald, Am Anger 3, 83250 Marquartstein
+Gästehaus Bergblick
+Hochgernstr. 21
+83250 Marquartstein
+
+RECHNUNG 4471                                                 Datum: 28.11.2026
+                                                              Bestellung vom: 24.11.2026
+
+Artikel                                     Menge      Preis      Gesamt
+
+Bergkräutertee lose
+Nr. 10-233, Beutel 500 g                        4      14,90       59,60
+Ernte 2026
+
+Duschgel Latschenkiefer
+Kanister 5 Liter                                2      31,50       63,00
+mit Pumpe
+
+Seifenspender Edelstahl                         6      18,25      109,50
+
+Zwischensumme                                                     232,10
+Versand DHL                                                         6,90
+Nettosumme                                                        239,00
+19 % MwSt.                                                         45,41
+Rechnungssumme                                                    284,41
+
+Zahlbar sofort ohne Abzug.
+Steuernummer 163/123/45678
+%%
+BT-1 = 4471
+BT-2 = 2026-11-28
+BT-3 = 380
+BT-20 = Zahlbar sofort ohne Abzug.
+BT-27 = Kräuterhof Sonnwald
+BT-32 = 163/123/45678
+BT-35 = Am Anger 3
+BT-37 = Marquartstein
+BT-38 = 83250
+BT-44 = Gästehaus Bergblick
+BT-50 = Hochgernstr. 21
+BT-52 = Marquartstein
+BT-53 = 83250
+BT-106 = 232.1
+BT-108 = 6.9
+BT-109 = 239
+BT-110 = 45.41
+BT-112 = 284.41
+BT-115 = 284.41
+% 19 | 239 | 45.41
++ Versand DHL | | 6.9
+> 1 | Bergkräutertee lose | 4 | | 14.9 | | 59.6 | Nr. 10-233, Beutel 500 g Ernte 2026
+> 2 | Duschgel Latschenkiefer | 2 | | 31.5 | | 63 | Kanister 5 Liter mit Pumpe
+> 3 | Seifenspender Edelstahl | 6 | | 18.25 | | 109.5

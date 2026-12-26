@@ -1,10 +1,16 @@
-@model (bool Ok, string Message, bool Saving)
-@* The answer to "Prüfen", and to the check that saving does by itself: then the settings can be kept although the other side does not answer right now. *@
-<div class="mat-alert im-check mat-alert--@(Model.Ok ? "success" : "danger")" role="@(Model.Ok ? "status" : "alert")">
-    @Ui.Icon(Model.Ok ? "check-circle" : "alert")
-    <div class="mat-alert__body">@Model.Message</div>
-    @if (Model.Saving && !Model.Ok)
+@model (bool Ok, string Message, bool Saving)?
+@* The answer to "Prüfen", and to the check that saving does by itself: then the settings can be kept although the other side does not answer right now. It stands directly above the
+   buttons of every form that has a check; the form is sent by exchange.js (data-in-place), which takes this part from the answer and leaves everything that was typed alone. *@
+<div class="im-check" data-check-result hidden="@(Model is null)">
+    @if (Model is { } check)
     {
-        <div class="mat-alert__actions"><button type="submit" name="force" value="true" class="mat-btn mat-btn--secondary mat-btn--sm">Trotzdem speichern</button></div>
+        <div class="mat-alert mat-alert--@(check.Ok ? "success" : "danger")" role="@(check.Ok ? "status" : "alert")">
+            @Ui.Icon(check.Ok ? "check-circle" : "alert")
+            <div class="mat-alert__body">@check.Message</div>
+            @if (check.Saving && !check.Ok)
+            {
+                <div class="mat-alert__actions"><button type="submit" name="force" value="true" class="mat-btn mat-btn--secondary mat-btn--sm">Trotzdem speichern</button></div>
+            }
+        </div>
     }
 </div>

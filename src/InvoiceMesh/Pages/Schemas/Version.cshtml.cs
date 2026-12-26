@@ -28,10 +28,10 @@ public sealed class VersionModel(DefinitionEditor editor, DefinitionPreview prev
 
         State = state;
         Definitions = DefinitionEditor.PairOf(state);
-        var title = $"Stand vom {Fmt.Moment(state.Date)}";
+        var title = $"Version vom {Fmt.Moment(state.Date)}";
         Head(title, string.Join(" · ", new[] { state.By, state.Note }.Where(s => !string.IsNullOrWhiteSpace(s))), ("Meine Felder", "/Schemas"), (Work.Schema.Name, EditUrl), ("Versionen", $"/Schemas/Versions?id={Id}"), (title, null));
         ViewData["ActiveHref"] = "/Schemas";
-        ViewData["TitlePill"] = state.IsCurrent ? Ui.Pill("Aktiv", "ok", "check") : null;
+        ViewData["TitlePill"] = state.IsCurrent ? Labels.Pill(VersionState.Active) : null;
         return true;
     }
 
@@ -53,7 +53,7 @@ public sealed class VersionModel(DefinitionEditor editor, DefinitionPreview prev
 
         await log.LogAsync("Version als Entwurf übernommen", nameof(TargetSchema), Id, Fmt.Moment(State.Date));
         counts.Invalidate();
-        Flash(differs ? "Der alte Stand ist jetzt dein Entwurf." : "Dieser Stand ist gleich dem aktiven.");
+        Flash(differs ? "Die alte Version ist jetzt dein Entwurf." : "Diese Version ist gleich der aktiven.");
         return Redirect(EditUrl);
     }
 }

@@ -1,0 +1,45 @@
+Harrow Components Ltd                                       TAX INVOICE
+22 Kiln Road
+Sheffield S9 2AB
+VAT Reg No GB123456789
+
+To: Northgate Retail Ltd
+    Unit 9, Station Park
+    Leeds LS10 1AB
+
+Invoice No: HC/26/3391         Invoice Date: 01/12/2026
+
+Barcode           Product                          Qty    Price £     Total £
+5012345678900     USB-C cable 2 m                   40       3.20      128.00
+5012345678917     Wall charger 45 W                 25      11.40      285.00
+
+Consignment 00350123451234567894 sent with Parcelforce
+
+Goods total                                                            413.00
+Delivery                                                                 9.95
+VAT 20%                                                                 84.59
+Invoice total                                                          507.54
+%%
+BT-1 = HC/26/3391
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = GBP
+BT-27 = Harrow Components Ltd
+BT-31 = GB123456789
+BT-35 = 22 Kiln Road
+BT-37 = Sheffield
+BT-38 = S9 2AB
+BT-44 = Northgate Retail Ltd
+BT-50 = Unit 9, Station Park
+BT-52 = Leeds
+BT-53 = LS10 1AB
+BT-106 = 413
+BT-108 = 9.95
+BT-109 = 422.95
+BT-110 = 84.59
+BT-112 = 507.54
+BT-115 = 507.54
+% 20 | 422.95 | 84.59
++ Delivery | | 9.95
+> 1 | USB-C cable 2 m | 40 | | 3.2 | | 128 | | 5012345678900
+> 2 | Wall charger 45 W | 25 | | 11.4 | | 285 | | 5012345678917

@@ -1,0 +1,50 @@
+Alpenblick Handels AG
+Seestrasse 8
+8002 Zürich
+Schweiz
+
+Beispiel AG
+Ringweg 4
+50667 Köln
+
+Rechnung
+Rechnungsnummer: 2026/10-338
+Rechnungsdatum: 03.10.2026
+Zahlbar bis: 02.11.2026
+
+Pos   Artikel                             Menge      Preis CHF     Betrag CHF
+1     Kaffeemaschine Pro                       3       1'249.50       3'748.50
+2     Wartungsvertrag 12 Monate                1        450.00         450.00
+                                          Zwischentotal CHF           4'198.50
+                                          MWST 8.1 %                   340.08
+                                          Rundung                        0.02
+                                          Total CHF                   4'538.60
+
+IBAN CH19 0999 9000 0123 4567 8
+MWST-Nr. CHE-123.456.789 MWST
+%%
+BT-1 = 2026/10-338
+BT-2 = 2026-10-03
+BT-3 = 380
+BT-5 = CHF
+BT-9 = 2026-11-02
+BT-20 = Zahlbar bis: 02.11.2026
+BT-27 = Alpenblick Handels AG
+BT-31 = CHE123456789MWST
+BT-35 = Seestrasse 8
+BT-37 = Zürich
+BT-38 = 8002
+BT-40 = CH
+BT-44 = Beispiel AG
+BT-50 = Ringweg 4
+BT-52 = Köln
+BT-53 = 50667
+BT-84 = CH1909999000012345678
+BT-109 = 4198.5
+BT-110 = 340.08
+BT-112 = 4538.58
+BT-114 = 0.02
+BT-115 = 4538.6
+% 8.1 | 4198.5 | 340.08
+> 1 | Kaffeemaschine Pro | 3 | | 1249.5 | | 3748.5
+> 2 | Wartungsvertrag 12 Monate | 1 | | 450 | | 450

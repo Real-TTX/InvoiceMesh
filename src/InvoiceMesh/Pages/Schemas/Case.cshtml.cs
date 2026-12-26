@@ -96,8 +96,7 @@ public sealed class CaseModel(DefinitionEditor editor, DefinitionPreview preview
             return Page();
         }
 
-        Rule.Apply(null);
-        Rule.Check(ModelState);
+        TakeRule();
         if (string.IsNullOrWhiteSpace(When.Source))
         {
             ModelState.AddModelError("When.Source", "Wähle, woran du diese Rechnungen erkennst.");

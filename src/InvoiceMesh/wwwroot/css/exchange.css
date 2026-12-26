@@ -34,15 +34,19 @@
 .im-mailnote { margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
 .im-newkey, .im-linkrow { margin-block-start: var(--mat-space-2); }
 .im-linkrow > .mat-input { min-width: 0; }
-.im-keyfacts { margin-block-start: var(--mat-space-4); }
-/* Save, back, "Prüfen", delete: with one button of its own the row is too long for a phone, the toolkit folds the first one only from two on. */
+.im-keyfacts { margin-block-start: var(--mat-space-4); align-items: center; }
+.im-keyrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-1) var(--mat-space-3); }
+/* Save, back, "Prüfen", delete: on a phone the row keeps the words of what a person does here, "Prüfen" gives up its icon for it. */
 @media (max-width: 480px) {
-  :is(#plan-form, #intake-form) > .mat-btn-row--form:has(> :nth-child(5)) > .mat-btn--primary { padding-inline: var(--mat-space-3); }
-  :is(#plan-form, #intake-form) > .mat-btn-row--form:has(> :nth-child(5)) > .mat-btn--primary > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .mat-btn-row--form:has(> [formaction*="handler=Test"]) { gap: var(--mat-space-2); }
+  .mat-btn-row--form:has(> :nth-child(5)) > [formaction*="handler=Test"] > .mat-icon { display: none; }
+  .mat-btn-row--form > .mat-btn-row__spacer { min-width: 0; flex-basis: 0; }
 }
+/* The answer to "Prüfen" */
+.im-check[hidden] { display: none; }
 @media (max-width: 600px) {
-  .mat-alert.im-check { flex-wrap: wrap; }
-  .mat-alert.im-check > .mat-alert__body { flex-basis: calc(100% - 3rem); }
+  .im-check > .mat-alert { flex-wrap: wrap; }
+  .im-check > .mat-alert > .mat-alert__body { flex-basis: calc(100% - 3rem); }
 }
 
 /* ---- The page behind a link: the invoice, what matters of it, its files ----

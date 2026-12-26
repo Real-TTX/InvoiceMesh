@@ -198,7 +198,7 @@ public static class XRechnungWriter
                 Money(Cbc + "PrepaidAmount", "BT-113"),
                 Money(Cbc + "PayableRoundingAmount", "BT-114"),
                 Money(Cbc + "PayableAmount", "BT-115")),
-            d.Items(SemanticCatalog.Lines).Select((l, i) => UblLine(w, l, i, credit ? "CreditNoteLine" : "InvoiceLine")));
+            Numbered(w, d.Items(SemanticCatalog.Lines)).Select(l => UblLine(w, l.Line, l.Number, credit ? "CreditNoteLine" : "InvoiceLine")));
         return new XDocument(new XDeclaration("1.0", "UTF-8", null), body);
     }
 
@@ -301,14 +301,24 @@ public static class XRechnungWriter
             E(Cbc + "TaxExemptionReason", exemptionReason),
             new XElement(Cac + "TaxScheme", new XElement(Cbc + "ID", "VAT")));
 
-    private static XElement UblLine(Writing w, SemanticItem l, int index, string name)
+    /// <summary>
+    /// The lines with the number each is written with. A line without one, or with the number of another line, gets the next free number: the standard wants a number that names one line, and the
+    /// receiver refers to it. A copy says what the invoice says, so that the check sees what is missing.
+    /// </summary>
+    private static IEnumerable<(SemanticItem Line, string? Number)> Numbered(Writing w, IReadOnlyList<SemanticItem> lines)
+    {
+        var numbers = w.IsCopy ? null : LineNumbers.Unique(lines);
+        return lines.Select((l, i) => (l, numbers is null ? l.Get(LineNumbers.Term) : numbers[i]));
+    }
+
+    private static XElement UblLine(Writing w, SemanticItem l, string? number, string name)
     {
         XAttribute Cur() => new("currencyID", w.Currency);
         var unit = l.Get("BT-130");
         var allowances = l.Items(SemanticCatalog.LineAllowances).Select(a => UblAllowance(false, w.Currency, a.Get("BT-140"), a.Get("BT-139"), a.Get("BT-138"), a.Get("BT-136"), a.Get("BT-137"), null))
             .Concat(l.Items(SemanticCatalog.LineCharges).Select(c => UblAllowance(true, w.Currency, c.Get("BT-145"), c.Get("BT-144"), c.Get("BT-143"), c.Get("BT-141"), c.Get("BT-142"), null)));
         return new XElement(Cac + name,
-            E(Cbc + "ID", l.Get("BT-126") ?? (w.IsCopy ? null : (index + 1).ToString(CultureInfo.InvariantCulture))),
+            E(Cbc + "ID", number),
             E(Cbc + "Note", l.Get("BT-127")),
             E(Cbc + (w.IsCreditNote ? "CreditedQuantity" : "InvoicedQuantity"), Number(l.Get("BT-129")), Attribute("unitCode", unit)),
             E(Cbc + "LineExtensionAmount", Amount(l.Get("BT-131")), Cur()),
@@ -335,7 +345,7 @@ public static class XRechnungWriter
                     new XElement(Cbc + "ChargeIndicator", "false"),
                     new XElement(Cbc + "Amount", Cur(), Number(l.Get("BT-147")) ?? "0"),
                     E(Cbc + "BaseAmount", Number(l.Get("BT-148")), Cur()))),
-            w.IsCreditNote ? null : l.Items(SemanticCatalog.SubLines).Select((s, i) => UblLine(w, s, i, "SubInvoiceLine")));
+            w.IsCreditNote ? null : Numbered(w, l.Items(SemanticCatalog.SubLines)).Select(s => UblLine(w, s.Line, s.Number, "SubInvoiceLine")));
     }
 
     // ------------------------------------------------------------------------------------------------------------ CII
@@ -365,7 +375,7 @@ public static class XRechnungWriter
                 CiiDate(Ram + "IssueDateTime", d.Get("BT-2")),
                 Notes(d.Get("BT-22")).Select(n => new XElement(Ram + "IncludedNote", E(Ram + "Content", n.Text), E(Ram + "SubjectCode", n.Subject)))),
             new XElement(Rsm + "SupplyChainTradeTransaction",
-                d.Items(SemanticCatalog.Lines).Select((l, i) => CiiLine(w, l, i)),
+                Numbered(w, d.Items(SemanticCatalog.Lines)).Select(l => CiiLine(w, l.Line, l.Number)),
                 new XElement(Ram + "ApplicableHeaderTradeAgreement",
                     E(Ram + "BuyerReference", d.Get("BT-10")),
                     CiiParty(w, seller: true),
@@ -552,7 +562,7 @@ public static class XRechnungWriter
             E(Ram + "Reason", reason),
             category);
 
-    private static XElement CiiLine(Writing w, SemanticItem l, int index)
+    private static XElement CiiLine(Writing w, SemanticItem l, string? number)
     {
         var unit = l.Get("BT-130");
 
@@ -560,7 +570,7 @@ public static class XRechnungWriter
         var gross = l.Get("BT-148") ?? (l.Decimal("BT-146") is { } net && l.Decimal("BT-147") is { } discount && discount != 0 ? SemanticDocument.Format(net + discount) : null);
         return new XElement(Ram + "IncludedSupplyChainTradeLineItem",
             new XElement(Ram + "AssociatedDocumentLineDocument",
-                E(Ram + "LineID", l.Get("BT-126") ?? (w.IsCopy ? null : (index + 1).ToString(CultureInfo.InvariantCulture))),
+                E(Ram + "LineID", number),
                 G(Ram + "IncludedNote", E(Ram + "Content", l.Get("BT-127")))),
             new XElement(Ram + "SpecifiedTradeProduct",
                 E(Ram + "GlobalID", l.Get("BT-157"), Attribute("schemeID", l.Get("BT-157-scheme"))),

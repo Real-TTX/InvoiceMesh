@@ -26,7 +26,7 @@ public sealed class SystemModel(SystemService system, SystemStatusService status
 
     public async Task OnGetAsync()
     {
-        Head("System", null, ("Einstellungen", null), ("System", null));
+        Head("Zustand", null, ("Einstellungen", null), ("Zustand", null));
         var ct = HttpContext.RequestAborted;
         Status = await status.GetAsync(ct);
         Database = await system.GetDatabaseAsync(ct);
@@ -45,7 +45,7 @@ public sealed class SystemModel(SystemService system, SystemStatusService status
             ("Arbeitsspeicher", Fmt.FileSize(process.WorkingSet64)),
             ("Laufzeit", $"{RuntimeInformation.FrameworkDescription}, {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})"),
             ("Datenbank", Database.Version ?? ""),
-            ("Zeitzone", Fmt.Zone.Id),
+            ("Zeitzone", Fmt.UnknownZone is { } unknown ? $"{Fmt.Zone.Id} („{unknown}“ gibt es nicht)" : Fmt.Zone.Id),
             ("Datenordner", config.DataDir),
             .. (await system.MeasureFoldersAsync(ct)).Select(f => ("Ordner „" + f.Title + "“", $"{Ui.CountNoun(f.Size.Files, "Dateien")}, {Fmt.FileSize(f.Size.Bytes)}")),
             .. (await system.CountRowsAsync(ct)).Select(c => (c.Key, Fmt.Integer(c.Value))),

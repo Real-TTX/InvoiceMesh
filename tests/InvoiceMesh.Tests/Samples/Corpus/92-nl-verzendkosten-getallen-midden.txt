@@ -1,0 +1,52 @@
+De Groene Kas                                              Factuur
+Tuinderslaan 33
+2678 LX De Lier                                            Factuurnummer: 20261107
+                                                           Datum: 26 november 2026
+Restaurant 't Veerhuis
+Dijkweg 1
+3233 LL Oostvoorne
+
+Artikel                                     Aantal     Stukprijs     Bedrag
+
+Kruidenmix seizoen
+                                                18          4,95      89,10
+bak van 6 potten
+
+Microgroenten
+                                                10          3,60      36,00
+diverse soorten
+
+Subtotaal                                                            125,10
+Verzendkosten                                                          8,50
+Totaal excl. btw                                                     133,60
+9% btw                                                                12,02
+Totaal incl. btw                                                     145,62
+
+Betaling binnen 14 dagen op NL13 TEST 0123 4567 89 t.n.v. De Groene Kas
+KvK 99999998, btw-id NL123456789B01
+%%
+BT-1 = 20261107
+BT-2 = 2026-11-26
+BT-3 = 380
+BT-20 = Betaling binnen 14 dagen op NL13 TEST 0123 4567 89 t.n.v. De Groene Kas
+BT-27 = De Groene Kas
+BT-31 = NL123456789B01
+BT-35 = Tuinderslaan 33
+BT-37 = De Lier
+BT-38 = 2678 LX
+BT-44 = Restaurant 't Veerhuis
+BT-50 = Dijkweg 1
+BT-52 = Oostvoorne
+BT-53 = 3233 LL
+BT-84 = NL13TEST0123456789
+BT-85 = De Groene Kas
+BT-106 = 125.1
+BT-108 = 8.5
+BT-109 = 133.6
+BT-110 = 12.02
+BT-112 = 145.62
+BT-115 = 145.62
+% 9 | 133.6 | 12.02
++ Verzendkosten | | 8.5
+> 1 | Kruidenmix seizoen | 18 | | 4.95 | | 89.1 | bak van 6 potten
+> 2 | Microgroenten | 10 | | 3.6 | | 36 | diverse soorten

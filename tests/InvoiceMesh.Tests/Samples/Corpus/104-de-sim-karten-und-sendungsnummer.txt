@@ -1,0 +1,40 @@
+Fernruf Zubehör GmbH · Funkweg 3 · 60311 Frankfurt am Main
+
+Beispiel AG
+Ringweg 4
+50667 Köln
+
+Rechnung Nr. FZ-88213
+Datum: 04.12.2026
+Sendungsnummer: 00340434161094042557
+
+Artikel                                                        Menge     Preis     Gesamt
+SIM 89490200001234567890 356938035643809                           1      9,99       9,99
+Ladegerät 4006381333931                                            2     10,00      20,00
+
+Summe netto                                                                         29,99
+MwSt. 19 %                                                                           5,70
+Rechnungsbetrag                                                                     35,69 €
+
+USt-IdNr. DE123456789
+%%
+BT-1 = FZ-88213
+BT-2 = 2026-12-04
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Fernruf Zubehör GmbH
+BT-31 = DE123456789
+BT-35 = Funkweg 3
+BT-37 = Frankfurt am Main
+BT-38 = 60311
+BT-44 = Beispiel AG
+BT-50 = Ringweg 4
+BT-52 = Köln
+BT-53 = 50667
+BT-109 = 29.99
+BT-110 = 5.7
+BT-112 = 35.69
+BT-115 = 35.69
+% 19 | 29.99 | 5.7
+> 1 | SIM 89490200001234567890 356938035643809 | 1 | | 9.99 | | 9.99
+> 2 | Ladegerät 4006381333931 | 2 | | 10 | | 20

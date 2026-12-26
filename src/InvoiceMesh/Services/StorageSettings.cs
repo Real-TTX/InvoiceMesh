@@ -8,7 +8,7 @@ namespace InvoiceMesh.Services;
 public sealed record NasAccess(string Host, string Share, string Folder, string? Domain, string? UserName, string? Password);
 
 /// <summary>Where new files are kept: the data folder or a NAS. The NAS is tried before it is saved, so that no document meets a place that does not work.</summary>
-public sealed class StorageSettings(ConfigStore config, SecretProtector secrets, IMemoryCache cache)
+public sealed class StorageSettings(ConfigStore config, SecretProtector secrets, IMemoryCache cache, FileStoreService files)
 {
     public const string DefaultFolder = "InvoiceMesh";
 
@@ -31,7 +31,13 @@ public sealed class StorageSettings(ConfigStore config, SecretProtector secrets,
                 return (false, shares.Count == 0 ? "Verbunden. Das NAS zeigt keine Freigaben: Trage den Namen ein." : $"Verbunden. Trage eine Freigabe ein: {string.Join(", ", shares)}.");
             }
 
-            var check = await new SmbShare(new SmbOptions(nas.Host, nas.Share, FolderOf(nas), nas.Domain, nas.UserName, PasswordOf(nas))).CheckAsync(ct);
+            var share = new SmbShare(new SmbOptions(nas.Host, nas.Share, FolderOf(nas), nas.Domain, nas.UserName, PasswordOf(nas)));
+            var check = await share.CheckAsync(ct);
+            if (check.Ok && IsElsewhere(nas) && await files.OutOfReachAsync(share, ct) is > 0 and var count)
+            {
+                return (false, $"Dort {(count == 1 ? "fehlt eine Datei" : $"fehlen {count} Dateien")} vom bisherigen Ort. Kopiere sie zuerst dorthin, oder wähle „Im Datenordner“ und hole sie zurück.");
+            }
+
             return (check.Ok, check.Ok && check.FreeBytes is { } free ? $"{check.Message} {Fmt.FileSize(free)} sind frei." : check.Message);
         }
         catch (StorageException ex)
@@ -39,6 +45,9 @@ public sealed class StorageSettings(ConfigStore config, SecretProtector secrets,
             return (false, ex.Message);
         }
     }
+
+    private bool IsElsewhere(NasAccess nas) => !string.Equals(nas.Host, Current.Host, StringComparison.OrdinalIgnoreCase) || !string.Equals(nas.Share, Current.Share, StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(FolderOf(nas).Replace('\\', '/'), Current.Path.Trim('/', '\\').Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
 
     public void UseDataFolder() => Save(s => s.Mode = StorageMode.Local);
 

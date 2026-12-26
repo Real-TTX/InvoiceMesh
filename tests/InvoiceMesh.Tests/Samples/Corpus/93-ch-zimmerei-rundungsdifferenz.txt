@@ -1,0 +1,49 @@
+Zimmerei Dachstuhl GmbH
+Gewerbestrasse 19
+9000 St. Gallen
+CHE-987.654.321 MWST
+
+Rechnung an
+Stiftung Haus am See
+Uferweg 2
+9400 Rorschach
+
+Rechnung 26-0933 vom 2. Dezember 2026
+
+Pos.  Beschreibung                        Anzahl   Einheit    Ansatz      Betrag
+10    Dachfenster ersetzen                     2   Stk      1'385.00    2'770.00
+20    Arbeit Zimmermann                    11.25   Std        104.00    1'170.00
+30    Kleinmaterial                            1   pausch.     68.35       68.35
+
+Zwischensumme                                                           4'008.35
+MWST 8.1 % auf 4'008.35                                                   324.68
+Rundungsdifferenz                                                           0.02
+Rechnungstotal CHF                                                      4'333.05
+
+Zahlbar innert 30 Tagen netto.
+Konto: CH19 0999 9000 0123 4567 8
+%%
+BT-1 = 26-0933
+BT-2 = 2026-12-02
+BT-3 = 380
+BT-5 = CHF
+BT-20 = Zahlbar innert 30 Tagen netto.
+BT-27 = Zimmerei Dachstuhl GmbH
+BT-31 = CHE987654321MWST
+BT-35 = Gewerbestrasse 19
+BT-37 = St. Gallen
+BT-38 = 9000
+BT-44 = Stiftung Haus am See
+BT-50 = Uferweg 2
+BT-52 = Rorschach
+BT-53 = 9400
+BT-84 = CH1909999000012345678
+BT-109 = 4008.35
+BT-110 = 324.68
+BT-112 = 4333.03
+BT-114 = 0.02
+BT-115 = 4333.05
+% 8.1 | 4008.35 | 324.68
+> 10 | Dachfenster ersetzen | 2 | H87 | 1385 | | 2770
+> 20 | Arbeit Zimmermann | 11.25 | HUR | 104 | | 1170
+> 30 | Kleinmaterial | 1 | LS | 68.35 | | 68.35

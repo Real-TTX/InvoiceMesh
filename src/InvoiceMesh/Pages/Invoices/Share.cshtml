@@ -32,11 +32,15 @@
                                     <div class="mat-input-group im-linkrow">
                                         <input class="mat-input mat-mono" id="link-@i" value="@Model.LinkOf(l)" readonly aria-label="Adresse des Links" />
                                         <button type="button" class="mat-btn mat-btn--secondary" data-copy="#link-@i">@Ui.Icon("copy")<span>Kopieren</span></button>
-                                        <button type="submit" form="revoke-@i" class="mat-btn mat-btn--danger-ghost" data-confirm="Link „@l.Title“ widerrufen? Wer ihn hat, sieht dann nichts mehr." data-confirm-ok="Widerrufen">@Ui.Icon("x-circle")<span>Widerrufen</span></button>
                                     </div>
-                                    <form id="revoke-@i" method="post" asp-page-handler="Revoke" asp-route-id="@Model.Id" asp-route-link="@l.Id"></form>
                                 }
                             </div>
+                            @if (active)
+                            {
+                                <form method="post" asp-page-handler="Revoke" asp-route-id="@Model.Id" asp-route-link="@l.Id">
+                                    <button type="submit" class="mat-btn mat-btn--danger-ghost mat-btn--sm" data-confirm="Link „@l.Title“ widerrufen? Wer ihn hat, sieht dann nichts mehr." data-confirm-ok="Widerrufen">Widerrufen</button>
+                                </form>
+                            }
                         </li>
                     }
                 </ul>

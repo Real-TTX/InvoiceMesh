@@ -10,6 +10,7 @@ using InvoiceMesh.Core.Mapping;
 using InvoiceMesh.Core.Output;
 using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Core.Validation;
+using InvoiceMesh.Core.Validation.Official;
 using InvoiceMesh.Core.Xml;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
@@ -100,7 +101,7 @@ public sealed partial class InvoiceService(
                 : $"„{safeName}“. Dieselbe Datei gibt es schon (Beleg {duplicate.InvoiceNumber ?? duplicate.FileName}).",
         });
         await db.SaveChangesAsync(ct);
-        queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind));
+        queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind, doc.SizeBytes));
         return new AddResult(doc, duplicate);
     }
 
@@ -112,7 +113,7 @@ public sealed partial class InvoiceService(
         doc.ProcessingAttempts = 0;
         await db.SaveChangesAsync(ct);
         await EventAsync(doc, "Neu ausgelesen", "Das Original wird noch einmal gelesen.", ct);
-        queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind));
+        queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind, doc.SizeBytes));
     }
 
     // ------------------------------------------------------------------------------------------------------------ processing
@@ -153,7 +154,7 @@ public sealed partial class InvoiceService(
     }
 
     /// <summary>Puts a claimed document back as if it had not been touched.</summary>
-    private Task ReleaseAsync(long id) => db.Invoice.Where(i => i.Id == id && i.ProcessingStatus == ProcessingStatus.Processing)
+    public Task ReleaseAsync(long id) => db.Invoice.Where(i => i.Id == id && i.ProcessingStatus == ProcessingStatus.Processing)
         .ExecuteUpdateAsync(s => s.SetProperty(i => i.ProcessingStatus, ProcessingStatus.Queued).SetProperty(i => i.ProcessingAttempts, i => i.ProcessingAttempts - 1), CancellationToken.None);
 
     /// <summary>
@@ -233,7 +234,7 @@ public sealed partial class InvoiceService(
                 logger.LogInformation("Document {Id} was read with a remark: {Code} {Detail}", id, remark.Code, remark.Detail);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (Exception ex) when (!DatabaseFault.IsAway(ex) && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
         {
             logger.LogError(ex, "Document {Id} could not be processed.", id);
             db.ChangeTracker.Clear();
@@ -244,6 +245,12 @@ public sealed partial class InvoiceService(
                 : ex is OutOfMemoryException ? "Für diese Datei reicht der Speicher nicht. Teile sie in kleinere Dateien, oder versuche es später mit „Neu auslesen“ noch einmal."
                 : "Beim Verarbeiten ist etwas schiefgegangen. Versuche es mit „Neu auslesen“ noch einmal.";
             fresh.ProcessingAttempts = 0;
+            if (ex is OutOfMemoryException && fresh.CurrentRevisionId is null)
+            {
+                // The page of the document would try to show what was read, and run out of memory as well.
+                fresh.CurrentExtractionId = null;
+            }
+
             await db.SaveChangesAsync(ct);
             await EventAsync(fresh, "Verarbeitung fehlgeschlagen", fresh.ProcessingError, ct);
         }
@@ -292,10 +299,12 @@ public sealed partial class InvoiceService(
         return extraction;
     }
 
-    /// <summary>The input of a mapping for a document: the corrected semantic model, the raw fields and what is known about the file.</summary>
+    /// <summary>The input of a mapping for a document: the semantic model, the raw fields and what is known about the file.</summary>
+    /// <param name="corrected">The model with the corrections, deleted lines still in their places: a mapping gets it without them, and is told which place each item has.</param>
     public static MappingInput BuildInput(InvoiceDocument doc, ExtractionResultParts parts, SemanticDocument corrected) => new()
     {
-        Semantic = corrected,
+        Semantic = corrected.WithoutEmptyItems(out var places),
+        Places = places,
         Raw = parts.Raw,
         Meta = new Dictionary<string, string?>
         {
@@ -322,7 +331,7 @@ public sealed partial class InvoiceService(
         var parts = InvoiceContext.Parse(extraction);
         var corrections = await db.InvoiceCorrection.AsNoTracking().Where(c => c.InvoiceId == doc.Id).ToListAsync(ct);
         var context = new InvoiceContext { Doc = doc, Corrections = corrections };
-        var corrected = InvoiceContext.Apply(parts.Semantic, context.ActiveCorrections(CorrectionScope.Source)).WithoutEmptyItems();
+        var corrected = InvoiceContext.Apply(parts.Semantic, context.ActiveCorrections(CorrectionScope.Source));
 
         if (schemaId is null && doc.SchemaVersionId is { } current)
         {
@@ -333,11 +342,11 @@ public sealed partial class InvoiceService(
         var schemaVersion = await definitions.ActiveSchemaVersionAsync(schema.Id, ct) ?? throw new DefinitionException($"Die Felder „{schema.Name}“ sind noch nicht aktiv. Öffne sie und aktiviere sie.");
         var selected = await definitions.SelectMappingAsync(schema.Id, parts.Format, ct)
                        ?? throw new DefinitionException($"Für „{schema.Name}“ ist nicht festgelegt, woher die Werte kommen ({parts.Format.Summary}). Öffne die Felder und aktiviere sie.");
-        var overrides = context.ActiveCorrections(CorrectionScope.Target, schema.Id).ToDictionary(c => c.Key, c => c.Value ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+        var manual = context.ManualValues(schema.Id);
 
-        var result = MappingEngine.Run(DefinitionService.Definition(schemaVersion), DefinitionService.Definition(selected.Version), BuildInput(doc, parts, corrected), overrides);
+        var result = MappingEngine.Run(DefinitionService.Definition(schemaVersion), DefinitionService.Definition(selected.Version), BuildInput(doc, parts, corrected), manual);
         // What a person set by hand counts as a correction only where it still changes something.
-        var applied = context.ActiveCorrections(CorrectionScope.Source).Count() + overrides.Count - result.Report.UnusedOverrides.Count;
+        var applied = context.ActiveCorrections(CorrectionScope.Source).Count() + manual.Count - result.Report.UnusedOverrides.Count;
         var unused = await definitions.NamesAsync(schema.Id, result.Report.UnusedOverrides, ct);
         var number = await db.InvoiceRevision.Where(r => r.InvoiceId == doc.Id).MaxAsync(r => (int?)r.Number, ct) ?? 0;
         var revision = new InvoiceRevision
@@ -415,13 +424,15 @@ public sealed partial class InvoiceService(
 
         report.Checks.Add(new CheckRun(CheckScope.Format, "Dateityp, Syntax, Standard, Profil und Version erkennen", 1, true));
 
-        // The reading checked the original against the XML schema as well; here the invoice is checked as it is now, with the corrections.
-        foreach (var m in parts.Messages.Where(m => m.Code != InvoiceReader.XsdValid && (electronic is null || m.Code != InvoiceReader.Xsd)))
+        // The reading checked the original against the XML schema as well; here the invoice is checked as it is now, with the corrections. What the reader said about a value that a person corrected
+        // or confirmed since, or whose line was deleted, is settled.
+        var settled = active.Select(c => c.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in parts.Messages.Where(m => m.Code != InvoiceReader.XsdValid && (electronic is null || m.Code != InvoiceReader.Xsd) && (m.Key is null || !settled.Contains(m.Key))))
         {
             var scope = m.Code == InvoiceReader.Xsd ? CheckScope.Structure
                 : m.Code.StartsWith("FORMAT", StringComparison.Ordinal) || m.Code.StartsWith("XML", StringComparison.Ordinal) || m.Code.StartsWith("PDF", StringComparison.Ordinal) ? CheckScope.Format
                 : CheckScope.Extraction;
-            report.Findings.Add(new Finding(m.Code, StructuredValidator.SeverityOf(m.Severity), scope, m.Text));
+            report.Findings.Add(new Finding(m.Code, StructuredValidator.SeverityOf(m.Severity), scope, m.Text, m.Key));
         }
 
         // An XML that is something else has nothing an invoice has to say: that is the one thing to tell. Its values can still be fields of the user, and a person may write in what is missing.
@@ -477,11 +488,11 @@ public sealed partial class InvoiceService(
 
             foreach (var name in mapping.UnusedCorrections)
             {
-                report.Findings.Add(new Finding("MAP-CORRECTION", Severity.Info, CheckScope.Mapping, $"Der von Hand gesetzte Wert für „{name}“ wird nicht verwendet: das Feld gibt es nicht mehr."));
+                report.Findings.Add(new Finding("MAP-CORRECTION", Severity.Info, CheckScope.Mapping, $"Der von Hand gesetzte Wert für „{name}“ wird nicht verwendet: Diesen Eintrag gibt es nicht mehr."));
             }
 
-            report.Checks.Add(new CheckRun(CheckScope.Schema, $"Felder „{mapping.SchemaName}“, Stand {mapping.SchemaVersion}: Datentypen, Pflichtfelder, erlaubte Werte", mapping.Fields.Count, true));
-            report.Checks.Add(new CheckRun(CheckScope.Mapping, $"Quellen der Felder, Stand {mapping.MappingVersion}: eindeutig und vollständig", mapping.Fields.Count, true));
+            report.Checks.Add(new CheckRun(CheckScope.Schema, $"Felder „{mapping.SchemaName}“, Version {mapping.SchemaVersion}: Datentypen, Pflichtfelder, erlaubte Werte", mapping.Fields.Count, true));
+            report.Checks.Add(new CheckRun(CheckScope.Mapping, $"Quellen der Felder, Version {mapping.MappingVersion}: eindeutig und vollständig", mapping.Fields.Count, true));
         }
 
         var xrechnung = readable ? MakeXRechnung(electronic, corrected, places, DefaultSyntax(parts.Format)) : null;
@@ -498,6 +509,7 @@ public sealed partial class InvoiceService(
             ReportJson = CoreJson.Serialize(report),
             XRechnungReady = xrechnung?.Xml is not null,
             XRechnungMissingJson = CoreJson.Serialize(missing),
+            Rules = Rules,
         };
         db.InvoiceValidation.Add(validation);
         await db.SaveChangesAsync(ct);
@@ -507,7 +519,7 @@ public sealed partial class InvoiceService(
         doc.ErrorCount = validation.Errors;
         doc.WarningCount = validation.Warnings;
         doc.XRechnungReady = validation.XRechnungReady;
-        doc.NeedsReview = validation.Errors > 0 || corrected.Unsure().Any();
+        doc.NeedsReview = validation.Errors > 0 || corrected.Unsure().Any() || report.Findings.Any(SemanticValidator.NeedsAPerson);
         await db.SaveChangesAsync(ct);
         return validation;
     }
@@ -547,18 +559,19 @@ public sealed partial class InvoiceService(
     private static string SyntaxLabel(InvoiceSyntax syntax) => syntax == InvoiceSyntax.Cii ? "CII" : "UBL";
 
     /// <summary>
-    /// The files the settings ask for. That one of them cannot be made is no failure of the processing: the document is read, and the history says what is missing. An XRechnung that would leave
+    /// The files the settings ask for, as far as there are none of the document as it is now. That one of them cannot be made is no failure of the processing: the document is read, and the history says what is missing. An XRechnung that would leave
     /// something out is not made on its own, a person decides that.
     /// </summary>
     private async Task MakeOutputsAsync(InvoiceDocument doc, CancellationToken ct)
     {
         var p = config.Current.Processing;
-        if (p.AutoPdf && doc.FileKind != nameof(FileKind.Pdf))
+        var made = await GeneratedFiles.Current(db).Where(f => f.InvoiceId == doc.Id).Select(f => f.Kind).ToListAsync(ct);
+        if (p.AutoPdf && doc.FileKind != nameof(FileKind.Pdf) && !made.Contains(GeneratedKind.Pdf))
         {
             await TryAsync("PDF nicht erzeugt", () => GeneratePdfAsync(doc, ct));
         }
 
-        if (p.AutoXRechnung && doc.XRechnungReady)
+        if (p.AutoXRechnung && doc.XRechnungReady && !made.Any(GeneratedFiles.IsXRechnung))
         {
             await TryAsync("XRechnung nicht erzeugt", () => GenerateXRechnungAsync(doc, null, ct, onlyComplete: true));
         }
@@ -667,6 +680,7 @@ public sealed partial class InvoiceService(
             ExtractionId = context.Extraction?.Id,
             RevisionId = context.Revision?.Id,
             ValidationId = context.Validation?.Id,
+            CorrectionId = context.Corrections.LastOrDefault()?.Id,
             Check = check,
         };
         db.GeneratedFile.Add(generated);
@@ -681,7 +695,7 @@ public sealed partial class InvoiceService(
 
     /// <summary>
     /// Writes corrections and makes the data again: a new revision, a new validation and, when it is ready now, a new XRechnung. The extraction is not
-    /// changed; the correction is laid over it.
+    /// changed; the correction is laid over it. A field of a field list has the address it has in the current data; what is stored with it is the item of the document it stands for.
     /// </summary>
     public async Task CorrectAsync(InvoiceDocument doc, CorrectionScope scope, IReadOnlyDictionary<string, string?> changes, string? reason, long? schemaId, CancellationToken ct = default)
     {
@@ -692,9 +706,16 @@ public sealed partial class InvoiceService(
             throw new InvoiceException("Der Beleg wurde noch nicht ausgelesen.");
         }
 
+        var fields = scope == CorrectionScope.Target && context.Report is { } report && report.TargetSchemaId == schemaId ? report.Fields : [];
         var count = 0;
         foreach (var (key, value) in changes)
         {
+            var field = fields.Find(f => string.Equals(f.Address, key, StringComparison.OrdinalIgnoreCase));
+            if (scope == CorrectionScope.Target && field is null)
+            {
+                throw new InvoiceException("Dieses Feld hat der Beleg nicht mehr. Lade die Seite neu.");
+            }
+
             // Pasted text can hold characters that no XML allows (a vertical tab); one of them would break every export.
             var clean = string.IsNullOrWhiteSpace(value) ? null : XmlText.Clean(value).Trim();
             var before = scope == CorrectionScope.Source ? context.Corrected.Lookup(key)?.Value : context.Schema is null ? null : Core.Schemas.SchemaData.Text(context.Schema, context.Data, key);
@@ -709,6 +730,7 @@ public sealed partial class InvoiceService(
                 Scope = scope,
                 TargetSchemaId = scope == CorrectionScope.Target ? schemaId : null,
                 Key = key,
+                Place = field?.Place,
                 Value = clean,
                 PreviousValue = before,
                 Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
@@ -753,14 +775,15 @@ public sealed partial class InvoiceService(
     public async Task RevertCorrectionAsync(InvoiceDocument doc, long correctionId, CancellationToken ct = default)
     {
         using var turn = await TurnAsync(doc, ct);
-        var correction = await db.InvoiceCorrection.FirstOrDefaultAsync(c => c.Id == correctionId && c.InvoiceId == doc.Id, ct) ?? throw new InvoiceException("Die Korrektur gibt es nicht.");
+        var correction = await db.InvoiceCorrection.FirstOrDefaultAsync(c => c.Id == correctionId && c.InvoiceId == doc.Id && !c.Ended, ct) ?? throw new InvoiceException("Die Korrektur gibt es nicht mehr.");
         db.InvoiceCorrection.Add(new InvoiceCorrection
         {
-            InvoiceId = doc.Id, Scope = correction.Scope, TargetSchemaId = correction.TargetSchemaId, Key = correction.Key, Value = null,
+            InvoiceId = doc.Id, Scope = correction.Scope, TargetSchemaId = correction.TargetSchemaId, Key = correction.Key, Place = correction.Place, Value = null,
             PreviousValue = correction.Value, Reverted = true, Reason = "Korrektur zurückgenommen", UserName = user.Name,
         });
         await db.SaveChangesAsync(ct);
-        await EventAsync(doc, "Korrektur zurückgenommen", $"{(correction.Scope == CorrectionScope.Source ? SemanticCatalog.LabelOfKey(correction.Key) : correction.Key)}: „{correction.Value}“ gilt nicht mehr.", ct);
+        var name = correction.Scope == CorrectionScope.Source ? SemanticCatalog.LabelOfKey(correction.Key) : (await definitions.NamesAsync(correction.TargetSchemaId ?? 0, [correction.Key], ct))[0];
+        await EventAsync(doc, "Korrektur zurückgenommen", $"{name}: „{correction.Value}“ gilt nicht mehr.", ct);
         var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == doc.CurrentExtractionId, ct);
         await RefreshAsync(doc, extraction, "Korrektur zurückgenommen", null, ct);
     }
@@ -791,7 +814,7 @@ public sealed partial class InvoiceService(
     }
 
     /// <summary>
-    /// Brings a document up to date after the fields or their sources changed. What was made of the invoice itself (the XRechnung) does not depend on them and stays as it is.
+    /// Brings a document up to date after the fields or their sources changed. What was made of the invoice itself (the XRechnung, the PDF view) does not depend on them and stays what it is: current.
     /// </summary>
     public async Task UpdateAsync(long id, CancellationToken ct = default)
     {
@@ -807,26 +830,58 @@ public sealed partial class InvoiceService(
         }
 
         var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == extractionId, ct);
-        var errors = doc.ErrorCount;
         await RefreshAsync(doc, extraction, "Felder geändert", null, ct, withOutputs: false);
-        if (doc.ErrorCount > errors && doc.ReviewedDate is not null)
+        await EventAsync(doc, "Felder geändert", "Die Daten wurden an die geänderten Felder angepasst.", ct);
+    }
+
+    /// <summary>
+    /// The state of the rules a validation is made with. The last number counts the changes of our own checks: raise it when a change gives other results for the same invoice, and the
+    /// documents that are there are validated again (<see cref="RulesUpdateWorker"/>).
+    /// </summary>
+    public const string Rules = $"EN {OfficialRules.En16931Version}, XRechnung {OfficialRules.XRechnungVersion}, Peppol {OfficialRules.PeppolVersion}, 1";
+
+    /// <summary>Validates a document as it is with the present rules. Says whether the result is another one. A confirmation stays: it was given for the rules of its time.</summary>
+    public async Task<bool> ValidateAgainAsync(long id, CancellationToken ct = default)
+    {
+        if (await db.Invoice.FirstOrDefaultAsync(i => i.Id == id, ct) is not { } doc)
         {
-            // Someone checked it, but not what is missing now.
-            (doc.ReviewedDate, doc.ReviewedUserId) = (null, null);
-            await db.SaveChangesAsync(ct);
+            return false;
         }
 
-        await EventAsync(doc, "Felder geändert", "Die Daten wurden an die geänderten Felder angepasst.", ct);
+        using var turn = await TurnAsync(doc, ct);
+        if (doc.CurrentExtractionId is not { } extractionId || doc.ProcessingStatus != ProcessingStatus.Processed)
+        {
+            return false;
+        }
+
+        var before = doc.ValidationStatus;
+        var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == extractionId, ct);
+        await ValidateAsync(doc, extraction, await db.InvoiceRevision.FirstOrDefaultAsync(r => r.Id == doc.CurrentRevisionId, ct), ct);
+        if (doc.ValidationStatus == before)
+        {
+            return false;
+        }
+
+        await EventAsync(doc, "Neu geprüft", $"Mit den heutigen Regeln: {ValidationLabel(doc.ValidationStatus)}, vorher {ValidationLabel(before)}.", ct);
+        return true;
     }
 
     /// <summary>Makes the data, the validation and what is made from them again. The caller has the turn of the document (<see cref="TurnAsync"/>).</summary>
     private async Task RefreshAsync(InvoiceDocument doc, InvoiceExtraction extraction, string reason, long? schemaId, CancellationToken ct, bool withOutputs = true)
     {
+        var (errors, status, contradictions) = (doc.ErrorCount, doc.ValidationStatus, await ContradictionsAsync());
         var revision = await NormalizeAsync(doc, extraction, reason, schemaId, ct);
         await ValidateAsync(doc, extraction, revision, ct);
+        if (doc.ReviewedDate is not null && (doc.ErrorCount > errors || (doc.ValidationStatus == ValidationStatus.Invalid && status != ValidationStatus.Invalid) || await ContradictionsAsync() > contradictions))
+        {
+            // Someone checked it, but not what is wrong now: it is something to do again.
+            (doc.ReviewedDate, doc.ReviewedUserId) = (null, null);
+            await db.SaveChangesAsync(ct);
+        }
+
         if (withOutputs)
         {
-            // The readable view shows the values of the invoice, so it is made again with them: a link never offers the one of an earlier state.
+            // The readable view shows the values of the invoice, so it is made again when one of them changed: a link never offers the one of an earlier state.
             await MakeOutputsAsync(doc, ct);
         }
 
@@ -838,6 +893,10 @@ public sealed partial class InvoiceService(
             doc.ProcessedDate = clock.GetUtcNow().UtcDateTime;
             await db.SaveChangesAsync(ct);
         }
+
+        // Only asked of a document somebody has confirmed.
+        async Task<int> ContradictionsAsync() => doc.ReviewedDate is not null && await db.InvoiceValidation.Where(v => v.Id == doc.CurrentValidationId).Select(v => v.ReportJson).FirstOrDefaultAsync(ct) is { } json
+            ? CoreJson.Deserialize<ValidationReport>(json).Findings.Count(SemanticValidator.NeedsAPerson) : 0;
     }
 
     public async Task MarkReviewedAsync(InvoiceDocument doc, CancellationToken ct = default)
@@ -878,6 +937,7 @@ public sealed partial class InvoiceService(
         var validation = doc.CurrentValidationId is { } v ? await db.InvoiceValidation.AsNoTracking().FirstOrDefaultAsync(x => x.Id == v, ct) : null;
         var corrections = await db.InvoiceCorrection.AsNoTracking().Where(c => c.InvoiceId == id).OrderBy(c => c.Id).ToListAsync(ct);
         var generated = await db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile).Where(f => f.InvoiceId == id).OrderByDescending(f => f.Id).ToListAsync(ct);
+        var current = await GeneratedFiles.Current(db).Where(f => f.InvoiceId == id).Select(f => f.Id).ToListAsync(ct);
         var schemaVersion = revision is null ? null : await db.TargetSchemaVersion.AsNoTracking().FirstOrDefaultAsync(x => x.Id == revision.SchemaVersionId, ct);
 
         var parts = extraction is null ? null : InvoiceContext.Parse(extraction);
@@ -900,6 +960,7 @@ public sealed partial class InvoiceService(
             ValidationReport = validation is null ? null : CoreJson.Deserialize<ValidationReport>(validation.ReportJson),
             XRechnungMissing = validation is null ? [] : CoreJson.Deserialize<List<Finding>>(validation.XRechnungMissingJson),
             Files = generated,
+            CurrentFiles = current.ToHashSet(),
         };
     }
 
@@ -914,8 +975,7 @@ public sealed partial class InvoiceService(
     public static NormalizationResult NormalizeInMemory(InvoiceContext ctx, Core.Schemas.SchemaDefinition schema, MappingDefinition mapping, long schemaId, IReadOnlyList<Core.Schemas.KeyRename>? renames = null)
     {
         var parts = new ExtractionResultParts(ctx.Format ?? new DetectedFormat(), ctx.Raw, ctx.Extracted, ctx.Messages);
-        var overrides = ctx.ActiveCorrections(CorrectionScope.Target, schemaId).ToDictionary(c => Core.Schemas.KeyRenames.Follow(renames ?? [], c.Key), c => c.Value ?? string.Empty, StringComparer.OrdinalIgnoreCase);
-        return MappingEngine.Run(schema, mapping, BuildInput(ctx.Doc, parts, ctx.Effective), overrides);
+        return MappingEngine.Run(schema, mapping, BuildInput(ctx.Doc, parts, ctx.Corrected), ctx.ManualValues(schemaId, renames));
     }
 
     /// <summary>The value of a field of the normalized data by its address ("invoice.number", "lines[2].quantity").</summary>

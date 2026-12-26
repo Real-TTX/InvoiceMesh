@@ -172,6 +172,49 @@ public class ValidationTests
     }
 
     [Fact]
+    public void A_row_of_a_paper_invoice_that_was_not_understood_is_a_warning_that_names_it()
+    {
+        var d = TextInvoiceExtractor.Extract("Nettobetrag   1.000,00 €\nMusterposten A   20,00 €\nPrämie B   3,00 €\n19 % MwSt.   190,00 €\nGesamtbetrag   1.215,00 €\nAnzahlung   100,00 €\nZu zahlen   1.100,00 €").Semantic;
+        var findings = SemanticValidator.Validate(d, new ValidationOptions(false, Today)).Findings;
+
+        var gross = Assert.Single(findings, f => f.RuleId == "BR-CO-15");
+        Assert.Equal((Severity.Warning, "BT-112"), (gross.Severity, gross.Location));
+        Assert.Contains("„Musterposten A“ 20.00 (Zeile 2)", gross.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("≠", gross.Message, StringComparison.Ordinal);
+
+        // The same totals in an electronic invoice are wrong, whoever reads them.
+        Assert.Equal(Severity.Error, Assert.Single(SemanticValidator.Validate(d, new ValidationOptions(true, Today)).Findings, f => f.RuleId == "BR-CO-15").Severity);
+    }
+
+    [Theory]
+    [InlineData("381", "-532.53", true)]
+    [InlineData("381", "532.53", false)]
+    [InlineData("384", "-532.53", false)]
+    [InlineData("380", "-532.53", false)]
+    public void A_credit_note_on_paper_with_minus_amounts_is_said(string type, string total, bool isSaid)
+    {
+        var d = new SemanticDocument();
+        d.Set("BT-3", type);
+        d.Set("BT-112", total);
+        var finding = SemanticValidator.Validate(d, new ValidationOptions(false, Today)).Findings.SingleOrDefault(f => f.RuleId == "PLAUS-CREDIT");
+
+        Assert.Equal(isSaid ? Severity.Warning : null, finding?.Severity);
+        Assert.DoesNotContain(SemanticValidator.Validate(d, new ValidationOptions(true, Today)).Findings, f => f.RuleId == "PLAUS-CREDIT");
+    }
+
+    [Fact]
+    public void Numbers_without_end_do_not_stop_the_validation()
+    {
+        var d = new SemanticDocument();
+        foreach (var (id, value) in new[] { ("BT-129", "79228162514264337593543950335"), ("BT-146", "79228162514264337593543950335"), ("BT-149", "0.0000000001"), ("BT-131", "1") })
+        {
+            d.Put($"BG-25[1]/{id}", value, Confidence.High, null);
+        }
+
+        Assert.NotEmpty(SemanticValidator.Validate(d, new ValidationOptions(false, Today)).Findings);
+    }
+
+    [Fact]
     public void A_paper_invoice_is_not_failed_for_codes_that_are_never_printed()
     {
         var r = TextInvoiceExtractor.Extract(Samples.Text("paper-de.txt"));

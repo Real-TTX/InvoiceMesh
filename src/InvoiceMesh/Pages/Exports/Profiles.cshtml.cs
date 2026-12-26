@@ -42,12 +42,12 @@ public sealed class ProfilesModel(ExportService exports) : PageModelBase
         Pager = result.Pager;
         Table = TableModel.Of("export-table", "Profile", result.Items,
         [
-            (new TableColumn("Profil"), e => Ui.NameWithSub(e.Name, $"/Exports/Edit?id={e.Id}", e.Description)),
+            (new TableColumn("Profil", Primary: true), e => Ui.NameWithSub(e.Name, $"/Exports/Edit?id={e.Id}", e.Description)),
             (new TableColumn("Format"), e => Ui.Format(ExportService.Options(e).Format.ToString().ToUpperInvariant())),
             (new TableColumn("Inhalt", HideOnPhone: true), e => Ui.Text(Describe(ExportService.Options(e)))),
             (new TableColumn("Zuletzt exportiert", HideOnPhone: true), e => e.LastExportDate is null ? Ui.None() : Ui.Text(Fmt.Moment(e.LastExportDate))),
         ],
-        e => [new RowAction("download", "Exportieren", $"/Exports?profile={e.Id}"), new RowAction("edit", "Bearbeiten", $"/Exports/Edit?id={e.Id}")])
+        e => [new RowAction("download", "Exportieren", $"/Exports?profile={e.Id}")])
         with { EmptyTitle = Toolbar.Total == 0 ? "Noch kein Profil" : "Nichts gefunden", EmptyText = Toolbar.Total == 0 ? "Lege fest, welche Felder in die Datei kommen." : "Ändere die Suche.", EmptyIcon = "download" };
     }
 

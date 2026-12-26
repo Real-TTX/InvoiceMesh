@@ -53,8 +53,8 @@ public sealed class IndexModel(BackupCatalog catalog) : BackupPage
     }
 
     private static Microsoft.AspNetCore.Html.IHtmlContent Status(BackupPlan plan)
-        => !plan.IsEnabled ? Ui.Pill("Aus", "plain")
-            : plan.LastStatus?.StartsWith("Fehl", StringComparison.Ordinal) == true ? Ui.Pill("Fehlgeschlagen", "error", "alert")
-            : plan.LastStatus?.StartsWith("Mit Fehlern", StringComparison.Ordinal) == true ? Ui.Pill("Mit Fehlern", "warn", "alert")
-            : Ui.Pill("Aktiv", "ok");
+        => !plan.IsEnabled ? Labels.Pill(EntryState.Off)
+            : plan.LastStatus?.StartsWith("Fehl", StringComparison.Ordinal) == true ? Labels.Pill(EntryState.Failed)
+            : plan.LastStatus?.StartsWith("Mit Fehlern", StringComparison.Ordinal) == true ? BackupCatalog.Pill(BackupRunStatus.Warning)
+            : Labels.Pill(EntryState.Active);
 }

@@ -307,7 +307,7 @@ Worth knowing:
 - **A backup holds everything needed to start over:**
   - the database;
   - the settings, without the database password;
-  - the keys, so stored passwords and sessions keep working;
+  - the keys, so stored passwords and sessions keep working (only in a backup with a passphrase);
   - the documents, unless the plan leaves them out.
 - **A backup in which a document is missing says so** (*Mit Fehlern*), and does not push out older, whole ones.
 - **Restoring** happens under *Einstellungen › Sicherung › Wiederherstellen*. The backup is checked completely before anything
@@ -388,10 +388,9 @@ Most settings live in the interface. These are set from outside:
 | `MAT_PUBLIC_URL` | – | The public address, used in share links; with `https://` cookies are only sent over HTTPS |
 | `INVOICEMESH__Server__TrustedProxies` | private networks | The reverse proxies whose forwarded headers count |
 | `MATIDENTITY_AUTHORITY` / `_CLIENT_ID` / `_CLIENT_SECRET` | – | Sign-in through MatIdentity |
-| `INVOICEMESH__Server__TimeZone` | `Europe/Berlin` | Time zone for dates and backup schedules |
+| `INVOICEMESH__Server__TimeZone` or `TZ` | `Europe/Berlin` | Time zone for dates and schedules |
 | `INVOICEMESH_PORT` | `2308` | Port inside the container |
 | `INVOICEMESH_DATA` | `/data` | Data directory |
-| `TZ` | `Europe/Berlin` | Time zone of the container |
 
 The environment wins over the configuration file for these. Everything else is edited in the app and ends up in
 `/data/config/app.json`.
@@ -411,13 +410,13 @@ The **settings menu** (*Einstellungen*, bottom left) holds the administration:
 | **Sicherung** | Targets, plans, restoring |
 | **Sicherheit** | Session length, whether TOTP is mandatory for administrators, how long share links stay valid and which address they carry |
 | **Verbindungen** | MatIdentity and other Mat apps |
-| **Aktivität** and **System** | The activity log; what works and what does not, the version, sample data |
+| **Aktivität** and **Zustand** | The activity log; what works and what does not, the version, sample data |
 
 Every user can turn on **TOTP** under their account (*Zweiter Faktor*). For production, enforce it for administrators.
 
 **Meine Felder** comes with the usual values of an invoice, so invoices are normalised from the first upload. Change them
-as a draft and activate it when the preview looks right. Invoices already processed get the new fields by themselves; their
-earlier data stay readable.
+as a draft and activate it when the preview looks right; you decide then whether new invoices get these fields. Invoices
+already processed get the new version by themselves; their earlier data stay readable.
 
 ### The `/data` volume
 

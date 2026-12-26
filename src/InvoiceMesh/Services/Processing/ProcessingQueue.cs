@@ -12,7 +12,7 @@ public enum ProcessingLane
     /// <summary>What is read at once. A PDF starts here, and moves over when its pages turn out to be pictures.</summary>
     Quick,
 
-    /// <summary>What needs the text recognition.</summary>
+    /// <summary>What takes long: the text recognition, and very large XML files.</summary>
     Scans,
 }
 
@@ -25,8 +25,12 @@ public sealed class ProcessingQueue
 
     private readonly ConcurrentDictionary<long, bool> _known = new();
 
-    /// <summary>The lane a file of this kind starts in.</summary>
-    public static ProcessingLane LaneOf(string fileKind) => fileKind == nameof(FileKind.Image) ? ProcessingLane.Scans : ProcessingLane.Quick;
+    /// <summary>An XML above this has thousands of lines: the official rules take their time for it.</summary>
+    private const int LargeXml = 1024 * 1024;
+
+    /// <summary>The lane a file starts in.</summary>
+    public static ProcessingLane LaneOf(string fileKind, long sizeBytes)
+        => fileKind == nameof(FileKind.Image) || (fileKind == nameof(FileKind.Xml) && sizeBytes > LargeXml) ? ProcessingLane.Scans : ProcessingLane.Quick;
 
     public void Enqueue(long invoiceId, ProcessingLane lane = ProcessingLane.Quick)
     {

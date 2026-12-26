@@ -182,4 +182,33 @@ public class BackupTests
     [Fact]
     public async Task A_plain_file_is_not_taken_for_an_encrypted_one()
         => Assert.False(await BackupCrypto.IsEncryptedAsync(new MemoryStream("PK\u0003\u0004 not encrypted"u8.ToArray())));
+
+    // ------------------------------------------------------------------------------------------------ what went wrong, in words
+
+    [Fact]
+    public void What_a_disk_or_the_database_reports_is_said_in_german_and_without_paths()
+    {
+        var windows = OperatingSystem.IsWindows();
+        var full = new IOException("No space left on device : '/data/files/2026/12/x'", windows ? unchecked((int)0x80070070) : 28);
+        var readOnly = new IOException("Read-only file system : '/data/files/2026/12/x'", windows ? unchecked((int)0x80070013) : 30);
+
+        Assert.Equal("Es ist kein Platz mehr frei.", BackupService.Reason(full));
+        Assert.Equal("Der Ordner ist nur lesbar.", BackupService.Reason(readOnly));
+        Assert.Contains("Platz der Datenbank", BackupService.Reason(new Npgsql.PostgresException("could not extend file", "ERROR", "ERROR", "53100")));
+        Assert.DoesNotContain("syntax", BackupService.Reason(new Npgsql.PostgresException("syntax error", "ERROR", "ERROR", "42601")));
+        Assert.Equal("Das Ziel ist weg.", BackupService.Reason(new BackupException("Das Ziel ist weg.")));
+    }
+
+    [Theory]
+    [InlineData(20)] // in the header
+    [InlineData(60)] // in the first block
+    [InlineData(-3)] // in the last one
+    public async Task An_encrypted_file_that_is_cut_off_says_so(int at)
+    {
+        using var whole = new MemoryStream();
+        await BackupCrypto.EncryptAsync(new MemoryStream(new byte[5000]), whole, "geheim");
+        var bytes = whole.ToArray();
+        var cut = new MemoryStream(bytes[..(at < 0 ? bytes.Length + at : at)]);
+        Assert.Equal(BackupCrypto.CutOff, (await Assert.ThrowsAsync<CryptographicException>(() => BackupCrypto.DecryptAsync(cut, new MemoryStream(), "geheim"))).Message);
+    }
 }

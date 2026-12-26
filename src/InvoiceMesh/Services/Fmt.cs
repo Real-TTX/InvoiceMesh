@@ -11,16 +11,21 @@ public static class Fmt
 
     public static TimeZoneInfo Zone => _zone;
 
-    /// <summary>Called once at start-up with the time zone of the configuration; an unknown name falls back to UTC.</summary>
+    /// <summary>The time zone of the configuration when nobody knows it: the page System names it.</summary>
+    public static string? UnknownZone { get; private set; }
+
+    /// <summary>Called once at start-up with the time zone of the configuration; with an unknown name it stays the usual one, Europe/Berlin.</summary>
     public static void Configure(string timeZoneId)
     {
         try
         {
             _zone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+            UnknownZone = null;
         }
         catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
         {
-            _zone = TimeZoneInfo.Utc;
+            UnknownZone = timeZoneId;
+            _zone = TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Berlin", out var usual) ? usual : TimeZoneInfo.Utc;
         }
     }
 

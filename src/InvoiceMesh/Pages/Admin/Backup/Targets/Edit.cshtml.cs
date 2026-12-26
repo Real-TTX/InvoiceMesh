@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages.Admin.Backup.Targets;
 
-/// <summary>A target: a share of a NAS with its sign-in, or a folder. The password is kept protected. "Prüfen" writes and removes a small file there.</summary>
+/// <summary>A target: a share of a NAS with its sign-in, or a folder. The password is kept protected. "Prüfen" writes and removes a small file there; saving does it by itself.</summary>
 public sealed class EditModel(BackupCatalog catalog, SecretProtector secrets, ActivityLogger log) : BackupPage
 {
     public sealed class InputModel
@@ -43,8 +43,8 @@ public sealed class EditModel(BackupCatalog catalog, SecretProtector secrets, Ac
 
     public BackupTarget? Target { get; private set; }
 
-    /// <summary>What "Prüfen" found out.</summary>
-    public (bool Ok, string Message)? Check { get; private set; }
+    /// <summary>The answer of the target: was it reached, what did it say, and was it asked while saving (then the person may save anyway).</summary>
+    public (bool Ok, string Message, bool Saving)? Check { get; private set; }
 
     public bool HasPassword => secrets.Holds(Target?.PasswordProtected);
 
@@ -67,7 +67,7 @@ public sealed class EditModel(BackupCatalog catalog, SecretProtector secrets, Ac
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    public async Task<IActionResult> OnPostAsync(bool force = false)
     {
         if (!await PrepareAsync())
         {
@@ -77,6 +77,16 @@ public sealed class EditModel(BackupCatalog catalog, SecretProtector secrets, Ac
         if (!IsComplete())
         {
             return Page();
+        }
+
+        if (!force)
+        {
+            var (ok, message) = await catalog.CheckTargetAsync(Probe(), HttpContext.RequestAborted);
+            if (!ok)
+            {
+                Check = (false, message, true);
+                return Page();
+            }
         }
 
         var target = Target ?? new BackupTarget();
@@ -98,9 +108,8 @@ public sealed class EditModel(BackupCatalog catalog, SecretProtector secrets, Ac
         ModelState.Remove("Input.Name");
         if (IsComplete())
         {
-            var probe = new BackupTarget { PasswordProtected = Target?.PasswordProtected };
-            Apply(probe);
-            Check = await catalog.CheckTargetAsync(probe, HttpContext.RequestAborted);
+            var (ok, message) = await catalog.CheckTargetAsync(Probe(), HttpContext.RequestAborted);
+            Check = (ok, message, false);
         }
 
         return Page();
@@ -140,6 +149,13 @@ public sealed class EditModel(BackupCatalog catalog, SecretProtector secrets, Ac
         }
 
         return ModelState.IsValid;
+    }
+
+    private BackupTarget Probe()
+    {
+        var probe = new BackupTarget { PasswordProtected = Target?.PasswordProtected };
+        Apply(probe);
+        return probe;
     }
 
     private void Apply(BackupTarget target)

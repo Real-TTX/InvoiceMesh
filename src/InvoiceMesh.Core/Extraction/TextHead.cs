@@ -12,7 +12,7 @@ internal sealed partial class TextHead
 {
     private static Regex Label(string pattern) => new($@"(?<![\p{{L}}])(?:{pattern})(?![\p{{L}}])\s*[:#.]*\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private const string Nr = @"(?:nummer|numer|number|num[ée]ro|n[úu]mero|numero|nr|no|n[úu]m|n[°ºo]|n\.\s?º|č|#)(?!\p{L})";
+    private const string Nr = @"(?:nummer|numer|number|num[ée]ro|n[úu]mero|numero|nr|no|n[úu]m|n[°ºo]|n\.\s?º|n(?=\.\s?[A-Z/\-]{0,6}\d)|č|#)(?!\p{L})";
 
     private static readonly Regex NumberLabel = Label(
         @"(?:rechnungs?|beleg|gutschrifts?|honorarnoten?|korrekturrechnungs?|faktura?)\s*-?\s*(?:nummer|nr|no)|" +
@@ -33,8 +33,8 @@ internal sealed partial class TextHead
         @"(?:date\s+d['’]?)?[ée]ch[ée]ance(?:\s+(?:le|au))?|(?:fecha\s+de\s+)?vencimiento|(?:data\s+(?:di\s+)?)?scadenza|vervaldatum|te\s+betalen\s+(?:voor|v[óo][óo]r|uiterlijk)|f[öo]rfallodatum|forfaldsdato|forfallsdato|termin\s+p[łl]atno[śs]ci|datum\s+splatnosti|(?:data\s+de\s+)?vencimento");
 
     private static readonly Regex OrderLabel = Label(
-        @"bestell(?:nummer|-?\s?nr|ung(?:\s*(?:nr|nummer))?)|ihre\s+bestell(?:ung|nummer|-?nr)(?:\s*nr)?|auftrags?-?\s?(?:nummer|nr)|purchase\s+order(?:\s+(?:number|no|#))?|p\.?o\.?\s*(?:number|no|nr|#)|order\s*(?:number|no|nr|#|ref(?:erence)?)|" +
-        @"(?:n[°ºo]\s*(?:de\s+)?)?(?:bon\s+de\s+)?commande(?:\s+n[°ºo])?|(?:(?:n[úu]mero|n[°ºo])\s+de\s+)?pedido|(?:vostro\s+)?ordine(?:\s*n[°ºr]?)?|bestelnummer|uw\s+bestelling|ordernummer|ordrenummer|numer\s+zam[óo]wienia|č[íi]slo\s+objedn[áa]vky|encomenda");
+        @"bestell(?:nummer|-?\s?nr|ung(?:\s*(?:nr|nummer))?)|ihre\s+bestell(?:ung|nummer|-?nr)(?:\s*nr)?|auftrags?-?\s?(?:nummer|nr)|purchase\s+order(?:\s+(?:number|no|#))?|p\.?o\.?\s*(?:number|no|nr|#)|your\s+p\.?o\.?|order\s*(?:number|no|nr|#|ref(?:erence)?)|" +
+        @"(?:n[°ºo]\s*(?:de\s+)?)?(?:bon\s+de\s+)?commande(?:\s+n[°ºo])?|(?:(?:n[úu]mero|n[°ºo])\s+de\s+)?pedido|(?:vostro\s+)?ordine(?:\s*n[°ºr]?)?|bestelnummer|uw\s+bestelling|inkoop(?:order|nummer)(?:\s*nummer)?|ordernummer|ordrenummer|numer\s+zam[óo]wienia|č[íi]slo\s+objedn[áa]vky|encomenda");
 
     private static readonly Regex BuyerReferenceLabel = Label(@"leitweg\s*-?\s*id|buyer\s+reference|k[äa]uferreferenz|ihre\s+referenz|your\s+ref(?:erence)?|votre\s+r[ée]f(?:[ée]rence)?|su\s+referencia|vostro\s+riferimento|uw\s+referentie|er\s+referens");
 
@@ -53,10 +53,10 @@ internal sealed partial class TextHead
     private static readonly Regex ContactLabel = Label(@"(?:ihre?\s+)?ansprechpartner(?:in)?|kontaktperson|(?:sach)?bearbeiter(?:in)?|contact(?:\s+(?:person|name))?|votre\s+contact|interlocuteur|persona\s+de\s+contacto|referente|contactpersoon|osoba\s+kontaktowa");
 
     private static readonly Regex TermsLabel = Label(
-        @"zahlungs(?:bedingung(?:en)?|ziel|frist|konditionen|weise|art)|payment\s+terms|terms(?:\s+of\s+payment)?|(?:conditions|modalit[ée]s|mode)\s+de\s+(?:paiement|r[èe]glement)|(?:condiciones|forma|t[ée]rminos)\s+de\s+pago|" +
+        @"zahlungs(?:bedingung(?:en)?|ziel|frist|konditionen|weise|art)|zahlung(?=\s*:)|payment\s+terms|terms(?:\s+of\s+payment)?|(?:conditions|modalit[ée]s|mode)\s+de\s+(?:paiement|r[èe]glement)|(?:condiciones|forma|t[ée]rminos)\s+de\s+pago|" +
         @"(?:termini|condizioni|modalit[àa])\s+di\s+pagamento|pagamento|betalings(?:voorwaarden|termijn|betingelser|villkor|vilk[åa]r|conditie)|(?:sposób|forma)\s+płatności|warunki\s+płatności|condi[çc][õo]es\s+de\s+pagamento");
 
-    [GeneratedRegex(@"(?<!\p{L})(?:zahlbar|fällig|überweis(?:en|ung)\p{L}*|begleichen|zahlen\s+sie|zahlung\s+(?:innerhalb|bis|sofort|ohne)|payable(?!\s+to)|please\s+(?:pay|remit)|(?:bis|innerhalb)\s.{1,60}\szu\s+(?:be)?(?:zahlen|gleichen)|payment\s+(?:is\s+)?(?:due|within)|(?:payment|pay|settle\p{L}*|remit)\s[\p{L}\s]{0,40}within|due\s+(?:within|on)|règlement|à\s+régler|payable\s+à|gelieve\s+\p{L}*\s*te\s+betalen|te\s+betalen\s+(?:binnen|voor)|betaling\s+binnen|da\s+pagare\s+entro|pagadero|płatne|splatn[áé]|betalas|betales)(?!\p{L})", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<!\p{L})(?:zahlbar|fällig|überweis(?:en|ung)\p{L}*|begleichen|zahlen\s+sie|zahlung\s+(?:innerhalb|bis|sofort|ohne)|payable(?!\s+to)|please\s+(?:pay|remit)(?!\s+(?:to|into)\s+(?:iban|account|our|the))|(?:bis|innerhalb)\s.{1,60}\szu\s+(?:be)?(?:zahlen|gleichen)|payment\s+(?:is\s+)?(?:due|within)|(?:payment|pay|settle\p{L}*|remit)\s[\p{L}\s]{0,40}within|due\s+(?:within|on)|règlement|à\s+régler|(?:de|veuillez)\s+r[ée]gler|paiement\s+(?:à|sous|dans|comptant)|[àa]\s+payer\s+(?:avant|jusqu|sous|dans)|payable\s+à|gelieve\s+\p{L}*\s*te\s+betalen|te\s+betalen\s+(?:binnen|voor)|betaling\s+binnen|binnen\s.{1,40}(?:overmaken|over\s+te\s+maken)|da\s+pagare\s+entro|pagadero|płatne|splatn[áé]|betalas|betales)(?!\p{L})", RegexOptions.IgnoreCase)]
     private static partial Regex PaymentSentenceRegex();
 
     [GeneratedRegex(@"\bwir\s+(?:überweisen|zahlen|erstatten)|\b(?:überweisen|zahlen|erstatten)\s+wir|^attn|accounts\s+payable|erhalten|abgebucht|eingezogen|checks?\s+payable|received\s+with", RegexOptions.IgnoreCase)]
@@ -101,11 +101,15 @@ internal sealed partial class TextHead
     [GeneratedRegex(@"^\p{Lu}[\p{L} .()/\-]{1,40},?\s+(?:den\s+|am\s+|le\s+|the\s+|il\s+|a\s+|den\s+)?$", RegexOptions.IgnoreCase)]
     private static partial Regex DatelineRegex();
 
-    [GeneratedRegex(@"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")]
+    [GeneratedRegex(@"(?<![\w.+\-])[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")]
     private static partial Regex EmailRegex();
 
     [GeneratedRegex(@"^\(\d{3}\)\s?\d{3}-\d{4}$|^\d{3}-\d{3}-\d{4}$")]
     private static partial Regex AmericanPhoneRegex();
+
+    // Five pairs of digits, the first one with a zero: nothing else is written like this.
+    [GeneratedRegex(@"^0[1-9](?:[ .]\d\d){4}$")]
+    private static partial Regex FrenchPhoneRegex();
 
     [GeneratedRegex(@"^([A-Z]{4}\s?[A-Z]{2}\s?[A-Z0-9]{2}(?:\s?[A-Z0-9]{3})?)(?![A-Za-z0-9])")]
     private static partial Regex BicRegex();
@@ -118,9 +122,6 @@ internal sealed partial class TextHead
 
     [GeneratedRegex(@"^([\p{L}][\w\p{L} .\-/()°º#]{1,40}?)\s*:\s*(\S.*)?$")]
     private static partial Regex LabelValueRegex();
-
-    [GeneratedRegex(@"(?<!\p{L})(?:ihre|your|votre|su|uw|vostra|kunden?|customer|client|cliente|klant|empfänger)(?!\p{L})", RegexOptions.IgnoreCase)]
-    private static partial Regex OfBuyerRegex();
 
     /// <summary>Whether a line is the heading of the document ("Rechnung", "FACTURE N° 12"), not a name or a sentence.</summary>
     public static bool IsHeading(string text)
@@ -300,6 +301,12 @@ internal sealed partial class TextHead
                     (value, labelled) = (under.Groups["value"].Value.Trim(' ', ':') is { Length: > 0 } same ? same : _page.Rows[below.Row].Cells.ElementAtOrDefault(below.Index + 1)?.Text ?? string.Empty, true);
                 }
 
+                // Without columns the row below has the letterhead first: "Lakeshore Marine Supply   No. 55210".
+                if (value.Trim().Length == 0 && !_page.HasColumns && row.Cells.Count == 1 && _page.Rows.ElementAtOrDefault(row.Index + 1) is { AfterGap: false, Cells.Count: 2 } two && HeadingRestRegex().Match(two.Cells[1].Text) is { Success: true } right && right.Groups["nr"].Success)
+                {
+                    (value, labelled) = (right.Groups["value"].Value.Trim(' ', ':'), true);
+                }
+
                 if (TryNumber(value, out var number, out var rest) && (labelled || number.Length >= 3 && (rest.Trim().Length == 0 || IsDateline(rest) || Regex.IsMatch(rest, @"^\s*(?:vom|du|dated|of|from|del|van|[,(·|–-])", RegexOptions.IgnoreCase))))
                 {
                     byHeading = (number, rest, Source(number, cell));
@@ -354,7 +361,7 @@ internal sealed partial class TextHead
         _doc.Set(id, SemanticDocument.Format(date.Date), ambiguous ? Confidence.Low : confidence, source);
         if (ambiguous)
         {
-            _messages.Add(new ExtractionMessage(MessageSeverity.Warning, "DATE-AMBIGUOUS", $"{SemanticCatalog.Describe(id)}: Tag und Monat sind nicht eindeutig ({source})."));
+            _messages.Add(new ExtractionMessage(MessageSeverity.Warning, "DATE-AMBIGUOUS", $"{SemanticCatalog.Describe(id)}: Tag und Monat sind nicht eindeutig ({source}).", Key: id));
         }
     }
 
@@ -404,6 +411,14 @@ internal sealed partial class TextHead
 
             var before = cell.Text[..date.Index];
             if (DatelineRegex().IsMatch(before) && !PayWordRegex().IsMatch(before) && !DueLabel.IsMatch(before) && !DeliveryLabel.IsMatch(before) && (before.Contains(',', StringComparison.Ordinal) || Regex.IsMatch(before, @"\s(?:den|am|le)\s+$", RegexOptions.IgnoreCase)))
+            {
+                SetDate("BT-2", date, Confidence.Medium, _page.Where(cell));
+                return;
+            }
+
+            // "du 27/11/2026" or only the date below "N° FA-000873". Below a number without its label the date has one as well, in the column beside it.
+            if (BeforeDateRegex().IsMatch(before) && _doc.Get("BT-1") is { } number && _page.Next(cell, -1, _skip) is { } above && above.Text.EndsWith(number, StringComparison.Ordinal)
+                && (before.Trim().Length > 0 || above.Text.Length > number.Length))
             {
                 SetDate("BT-2", date, Confidence.Medium, _page.Where(cell));
                 return;
@@ -505,40 +520,63 @@ internal sealed partial class TextHead
     private void ReadTaxIds()
     {
         var open = new List<(string Id, TextRow Row, bool Labelled)>();
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        var byBlock = new List<(string Term, Confidence Party)>();
         foreach (var row in Rows)
         {
             foreach (var (index, _, id) in TextValues.FindVatIds(row.Text))
             {
-                if (TextValues.IsValidIban(id) || Regex.IsMatch(row.Text[..index], @"iban\W*$", RegexOptions.IgnoreCase))
+                if (TextValues.IsValidIban(id) || Regex.IsMatch(row.Text[Math.Max(0, index - 12)..index], @"iban\W*$", RegexOptions.IgnoreCase))
                 {
                     continue;
                 }
 
                 var cell = row.Cells.Last(c => c.Start <= index || c.Index == 0);
                 var before = row.Text[cell.Start..Math.Max(cell.Start, index)];
-                if (_parties.Belongs(_parties.Buyer, row, index) || OfBuyerRegex().IsMatch(before))
+                var level = before.Trim().Length > 0 ? Confidence.Medium : Confidence.Low;
+                if (TextParties.OfBuyerRegex().IsMatch(before) || _parties.Belongs(_parties.Buyer, row, index))
                 {
                     if (!_doc.Has("BT-48") && _doc.Get("BT-31") != id)
                     {
-                        _doc.Set("BT-48", id, before.Trim().Length > 0 ? Confidence.Medium : Confidence.Low, _page.Where(cell));
+                        _doc.Set("BT-48", id, level, _page.Where(cell));
+                        if (!TextParties.OfBuyerRegex().IsMatch(before))
+                        {
+                            byBlock.Add(("BT-48", _parties.BuyerConfidence));
+                        }
                     }
                 }
                 else if (_parties.Belongs(_parties.Seller, row, index) && !_doc.Has("BT-31"))
                 {
-                    _doc.Set("BT-31", id, before.Trim().Length > 0 ? Confidence.Medium : Confidence.Low, _page.Where(cell));
+                    _doc.Set("BT-31", id, level, _page.Where(cell));
+                    byBlock.Add(("BT-31", _parties.SellerConfidence));
                 }
-                else if (open.All(o => o.Id != id))
+                else if (known.Add(id))
                 {
                     open.Add((id, row, before.Any(char.IsLetter)));
                 }
             }
         }
 
-        // An id that no block claims is that of the sender, who has to print it. Two different ones contradict each other.
+        // An id that no block claims is that of the sender, who has to print it. Of two different ones his is the one beside his bank and his register; the other one can only be the customer's.
+        var confirmed = open.Any(o => o.Id == _doc.Get("BT-31"));
         open.RemoveAll(o => o.Id == _doc.Get("BT-31") || o.Id == _doc.Get("BT-48"));
         if (!_doc.Has("BT-31") && open.Count > 0)
         {
-            _doc.Set("BT-31", open[0].Id, open.Count == 1 && open[0].Labelled ? Confidence.Medium : Confidence.Low, TextPage.Where(open[0].Row));
+            var imprint = open.Count == 1 ? [] : open.Where(o => _parties.IsImprint(o.Row)).ToList();
+            var own = imprint.Count == 1 ? imprint[0] : open[0];
+            _doc.Set("BT-31", own.Id, open.Count == 1 && own.Labelled ? Confidence.Medium : Confidence.Low, TextPage.Where(own.Row));
+            confirmed = open.Count == 1;
+            if (imprint.Count == 1 && open.Count == 2 && !_doc.Has("BT-48"))
+            {
+                var other = open.First(o => o != own);
+                _doc.Set("BT-48", other.Id, Confidence.Low, TextPage.Where(other.Row));
+            }
+        }
+
+        // Whose id it is was decided by the block it stands in: it is not surer than whose block that is, unless the other id stands where only the sender's can.
+        foreach (var (term, party) in byBlock.Where(b => b.Party == Confidence.Low && !confirmed))
+        {
+            _doc.Fields[term] = _doc.Fields[term] with { Confidence = party };
         }
 
         foreach (var hit in After(TaxNumberLabel))
@@ -575,7 +613,7 @@ internal sealed partial class TextHead
                 if (TextValues.TryRepairIban(row.Text, out var iban, out var changed))
                 {
                     _doc.Set("BT-84", iban, Confidence.Low, TextPage.Where(row) + $" (Lesefehler ersetzt: {changed}; danach stimmt die Prüfziffer)");
-                    _messages.Add(new ExtractionMessage(MessageSeverity.Warning, "OCR-IBAN", $"In der IBAN wurden Lesefehler ersetzt ({changed}). Danach stimmt die Prüfziffer. Bitte mit dem Original vergleichen."));
+                    _messages.Add(new ExtractionMessage(MessageSeverity.Warning, "OCR-IBAN", $"In der IBAN wurden Lesefehler ersetzt ({changed}). Danach stimmt die Prüfziffer. Bitte mit dem Original vergleichen.", Key: "BT-84"));
                     break;
                 }
             }
@@ -622,9 +660,9 @@ internal sealed partial class TextHead
             }
         }
 
-        if (!_doc.Has("BT-42") && _page.IsAmerican)
+        if (!_doc.Has("BT-42"))
         {
-            foreach (var cell in Rows.SelectMany(r => r.Cells).Where(c => AmericanPhoneRegex().IsMatch(c.Text) && _parties.Belongs(_parties.Seller, _page.Rows[c.Row], c.Start)))
+            foreach (var cell in Rows.SelectMany(r => r.Cells).Where(c => (_page.IsAmerican ? AmericanPhoneRegex() : FrenchPhoneRegex()).IsMatch(c.Text) && _parties.Belongs(_parties.Seller, _page.Rows[c.Row], c.Start)))
             {
                 _doc.Set("BT-42", cell.Text, Confidence.Low, _page.Where(cell));
                 break;
@@ -647,7 +685,9 @@ internal sealed partial class TextHead
         {
             if (hit.Beside && hit.IsLabel && hit.Text.Trim() is { Length: > 3 } text && !(TextValues.FindDates(text, _page.MonthFirst) is [{ Index: 0 } date] && date.Length >= text.Length - 1) && Regex.IsMatch(text, @"^[\p{L}\d]") && !Regex.IsMatch(text, @"^(?:gelten|sind|siehe)\b", RegexOptions.IgnoreCase))
             {
-                _doc.Set("BT-20", text, Confidence.Medium, hit.Source);
+                // "Pagamento a 60 giorni" is a sentence that begins with the word, "Pagamento: bonifico" a label.
+                var sentence = !hit.Colon && char.IsLower(text[0]) && hit.Row.Cells.Count == 1 && Starts(hit.Before);
+                _doc.Set("BT-20", sentence ? hit.Row.Text.Trim() : text, Confidence.Medium, hit.Source);
                 return;
             }
         }
@@ -655,7 +695,7 @@ internal sealed partial class TextHead
         foreach (var row in Rows)
         {
             var text = row.Text.Trim();
-            if (row.Cells.Count > 1 || !PaymentSentenceRegex().IsMatch(text) || NoTermsRegex().IsMatch(text) || text.Length < 10 || HolderLabel.IsMatch(text) || TextValues.FindIbans(text).Any(i => i.Index == 0))
+            if (row.Cells.Count > 1 || !PaymentSentenceRegex().IsMatch(text) || NoTermsRegex().IsMatch(text) || text.Length < 10 || HolderLabel.Match(text) is { Success: true } holder && holder.Index < PaymentSentenceRegex().Match(text).Index || TextValues.FindIbans(text).Any(i => i.Index == 0))
             {
                 continue;
             }
@@ -668,7 +708,7 @@ internal sealed partial class TextHead
             }
 
             // The amount to pay is a sum, no sentence about it ("Noch zu zahlen 2.385,35").
-            if (row.Numbers.Any(n => n.IsMoney) && !text.Contains(". ", StringComparison.Ordinal) && !text.EndsWith('.') && TextSums.LabelOf(row.Words(0, row.Numbers.First(n => n.IsMoney).Start)).Strength >= 2)
+            if (row.Numbers.Any(n => n.IsMoney) && !text.Contains(". ", StringComparison.Ordinal) && !text.EndsWith('.') && row.IsSum)
             {
                 continue;
             }
@@ -691,6 +731,9 @@ internal sealed partial class TextHead
 
     [GeneratedRegex(@"(?<![\p{L}\d\-])(" + TextNumbers.CurrencyCodes + @")(?![\p{L}\d]|-\p{L})")]
     private static partial Regex CodeRegex();
+
+    [GeneratedRegex(@"[€£$]|(?<!\p{L})(?:zł|Kč)(?!\p{L})")]
+    private static partial Regex SignRegex();
 
     [GeneratedRegex(@"(?<!\p{L})(?:währung|currency|devise|moneda|valuta|waluta|měna|moeda)\s*:?\s*(?<c>" + TextNumbers.CurrencyCodes + @")(?!\p{L})", RegexOptions.IgnoreCase)]
     private static partial Regex NamedRegex();
@@ -715,16 +758,23 @@ internal sealed partial class TextHead
                 Vote(named.Groups["c"].Value.ToUpperInvariant(), 20, row);
             }
 
-            var sum = row.Numbers.Any(n => n.IsMoney) && TextSums.LabelOf(row.Words(0, row.Numbers.First(n => n.IsMoney).Start)) is { Kind: SumKind.Gross or SumKind.Due or SumKind.Total or SumKind.Net, Strength: >= 2 };
+            var sum = row is { IsSum: true, Label.Kind: SumKind.Gross or SumKind.Due or SumKind.Total or SumKind.Net };
             foreach (var n in row.Numbers.Where(n => n.Currency is not null && !n.IsPercent))
             {
                 Vote(Sign(n.Currency!), sum ? 4 : 1, row);
             }
 
             // "Rechnungsbetrag in EUR   575,25" and "Betrag CHF" over a column.
-            if (row.Numbers.All(n => n.Currency is null) && (sum || TextItems.IsHead(page, row.Index)) && CodeRegex().Match(row.Text) is { Success: true } code)
+            if (row.Numbers.All(n => n.Currency is null) && (sum || TextItems.IsHead(page, row.Index)))
             {
-                Vote(code.Value, sum ? 4 : 3, row);
+                if (CodeRegex().Match(row.Text) is { Success: true } code)
+                {
+                    Vote(code.Value, sum ? 4 : 3, row);
+                }
+                else if (SignRegex().Match(row.Text) is { Success: true } sign)
+                {
+                    Vote(Sign(sign.Value), sum ? 4 : 3, row); // "Price £"
+                }
             }
         }
 
@@ -760,6 +810,9 @@ internal sealed partial class TextHead
         return countries.Count == 1 ? countries[0] : null;
     }
 
+    /// <summary>More fields than anybody can look through; the text of a form has some dozens.</summary>
+    private const int MaxRawFields = 5000;
+
     /// <summary>Every "Label: Wert" becomes a raw field that a mapping can use, whether or not it is known.</summary>
     public static void ReadRaw(TextPage page, List<SourceField> raw)
     {
@@ -768,6 +821,11 @@ internal sealed partial class TextHead
         {
             foreach (var cell in row.Cells)
             {
+                if (raw.Count == MaxRawFields)
+                {
+                    return;
+                }
+
                 if (LabelValueRegex().Match(cell.Text) is not { Success: true } m)
                 {
                     continue;

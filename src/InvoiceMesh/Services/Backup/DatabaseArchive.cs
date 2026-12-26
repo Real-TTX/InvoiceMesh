@@ -1,6 +1,8 @@
 using System.Data;
 using System.IO.Compression;
 using InvoiceMesh.Configuration;
+using InvoiceMesh.Data;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace InvoiceMesh.Services.Backup;
@@ -13,12 +15,11 @@ public sealed record TableInfo(string Name, string[] Columns, long Rows, string 
 
 /// <summary>
 /// The database as a set of files in a zip: for every table the raw binary COPY of Postgres (fast, exact, keeps every type), read in one
-/// repeatable-read transaction so that all tables are from the same moment. Restoring replaces the content of all tables in one transaction:
-/// either everything is back, or nothing changed.
+/// repeatable-read transaction so that all tables are from the same moment. The way back is <see cref="DatabaseRestore"/>.
 /// </summary>
-public sealed class DatabaseArchive(ConfigStore config)
+public sealed class DatabaseArchive(ConfigStore config, ImDbContext db, ICurrentUser user, TimeProvider clock)
 {
-    private const string History = "__EFMigrationsHistory";
+    internal const string History = "__EFMigrationsHistory";
 
     /// <summary>How long a restore waits for others that are just using a table (a document that is being processed). After that it gives up; nothing has changed then.</summary>
     public static TimeSpan LockWait { get; set; } = TimeSpan.FromSeconds(30);
@@ -34,7 +35,7 @@ public sealed class DatabaseArchive(ConfigStore config)
         await conn.OpenAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         var result = new List<TableInfo>();
-        foreach (var (name, columns) in await ListTablesAsync(conn, tx, ct))
+        foreach (var (name, columns) in await ListTablesAsync(conn, tx, "public", ct))
         {
             var list = string.Join(", ", columns.Select(Quote));
             long rows;
@@ -87,7 +88,7 @@ public sealed class DatabaseArchive(ConfigStore config)
         return null;
     }
 
-    /// <summary>The newest migration the database has applied, for the check that a backup is not from a newer version than the application.</summary>
+    /// <summary>The newest migration the database has applied: a backup names it, because its tables look as they did after that one.</summary>
     public async Task<string?> LatestMigrationAsync(CancellationToken ct)
     {
         await using var conn = new NpgsqlConnection(config.ConnectionString());
@@ -96,69 +97,60 @@ public sealed class DatabaseArchive(ConfigStore config)
         return await cmd.ExecuteScalarAsync(ct) as string;
     }
 
-    /// <summary>Replaces the content of every table with the content of the backup. Throws without changing anything if it does not fit.</summary>
-    public async Task RestoreAsync(ZipArchive zip, IReadOnlyList<TableInfo> tables, CancellationToken ct)
+    /// <summary>
+    /// Can the tables of a backup be brought back here? The tables of its version are made beside those in use, compared and taken away again. Throws a <see cref="BackupException"/> that says why not.
+    /// </summary>
+    public async Task CheckFitAsync(IReadOnlyList<TableInfo> tables, string? migration, CancellationToken ct)
     {
-        await using var conn = new NpgsqlConnection(config.ConnectionString());
-        await conn.OpenAsync(ct);
-        await using var tx = await conn.BeginTransactionAsync(ct);
-        var current = (await ListTablesAsync(conn, tx, ct)).ToDictionary(t => t.Name, t => t.Columns, StringComparer.Ordinal);
-
-        foreach (var table in tables)
-        {
-            if (!current.TryGetValue(table.Name, out var columns))
-            {
-                continue;
-            }
-
-            var missing = table.Columns.Where(c => !columns.Contains(c, StringComparer.Ordinal)).ToList();
-            if (missing.Count > 0)
-            {
-                throw new InvalidOperationException($"In der Sicherung hat die Tabelle {table.Name} die Spalte {missing[0]}, die es in dieser Version nicht mehr gibt.");
-            }
-        }
-
-        var replica = await TryReplicaRoleAsync(conn, tx, ct);
-        await Exec(conn, tx, $"SET LOCAL lock_timeout = {(int)LockWait.TotalMilliseconds}", ct);
-        await Exec(conn, tx, "TRUNCATE TABLE " + string.Join(", ", current.Keys.Select(Quote)) + " RESTART IDENTITY CASCADE", ct);
-
-        var ordered = replica ? tables.ToList() : await InDependencyOrderAsync(conn, tx, tables, ct);
-        foreach (var table in ordered.Where(t => current.ContainsKey(t.Name)))
-        {
-            var entry = zip.GetEntry(table.Entry) ?? throw new InvalidOperationException($"Die Sicherung ist unvollständig: {table.Entry} fehlt.");
-            if (table.Rows == 0)
-            {
-                continue;
-            }
-
-            await using var source = entry.Open();
-            await using (var copy = await conn.BeginRawBinaryCopyAsync($"COPY {Quote(table.Name)} ({string.Join(", ", table.Columns.Select(Quote))}) FROM STDIN (FORMAT BINARY)", ct))
-            {
-                await source.CopyToAsync(copy, ct);
-            }
-        }
-
-        foreach (var table in tables.Where(t => current.ContainsKey(t.Name) && t.Columns.Contains("Id")))
-        {
-            var q = Quote(table.Name);
-            await Exec(conn, tx, $"SELECT setval(pg_get_serial_sequence('{q.Replace("'", "''", StringComparison.Ordinal)}', 'Id'), COALESCE((SELECT max(\"Id\") FROM {q}), 1), (SELECT max(\"Id\") IS NOT NULL FROM {q}))", ct);
-        }
-
-        await tx.CommitAsync(ct);
+        await using var restore = await OpenAsync(tables, migration, ct);
     }
 
-    private static async Task<List<(string Name, string[] Columns)>> ListTablesAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
+    /// <summary>Brings the database of a backup in beside the one in use, in the present version. Nothing is replaced before <see cref="DatabaseRestore.ReplaceAsync"/>.</summary>
+    public async Task<DatabaseRestore> LoadAsync(ZipArchive zip, IReadOnlyList<TableInfo> tables, string? migration, CancellationToken ct)
+    {
+        var restore = await OpenAsync(tables, migration, ct);
+        try
+        {
+            await restore.LoadAsync(zip, tables, ct);
+            return restore;
+        }
+        catch
+        {
+            await restore.DisposeAsync();
+            throw;
+        }
+    }
+
+    private Task<DatabaseRestore> OpenAsync(IReadOnlyList<TableInfo> tables, string? migration, CancellationToken ct)
+    {
+        var known = db.Database.GetMigrations().ToList();
+        if (migration is null)
+        {
+            throw new BackupException("Diese Datei ist keine gültige Sicherung von InvoiceMesh.");
+        }
+
+        if (!known.Contains(migration, StringComparer.Ordinal))
+        {
+            throw new BackupException(string.CompareOrdinal(migration, known[^1]) > 0
+                ? "Diese Sicherung stammt aus einer neueren Version von InvoiceMesh. Aktualisiere InvoiceMesh zuerst."
+                : "Diese Sicherung stammt aus einer Version von InvoiceMesh, auf die diese nicht aufbaut. Nimm eine andere.");
+        }
+
+        return DatabaseRestore.OpenAsync(config.ConnectionString(), user, clock, tables, migration, ct);
+    }
+
+    internal static async Task<List<(string Name, string[] Columns)>> ListTablesAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string schema, CancellationToken ct)
     {
         const string sql = """
             SELECT t.table_name, c.column_name
             FROM information_schema.tables t
             JOIN information_schema.columns c ON c.table_schema = t.table_schema AND c.table_name = t.table_name
-            WHERE t.table_schema = 'public' AND t.table_type = 'BASE TABLE' AND t.table_name <> '__EFMigrationsHistory'
+            WHERE t.table_schema = @schema AND t.table_type = 'BASE TABLE' AND t.table_name <> '__EFMigrationsHistory'
               AND c.is_generated = 'NEVER'
             ORDER BY t.table_name, c.ordinal_position
             """;
         var map = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-        await using var cmd = new NpgsqlCommand(sql, conn, tx);
+        await using var cmd = new NpgsqlCommand(sql, conn, tx) { Parameters = { new("schema", schema) } };
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {
@@ -172,73 +164,5 @@ public sealed class DatabaseArchive(ConfigStore config)
         }
 
         return [.. map.Select(p => (p.Key, p.Value.ToArray()))];
-    }
-
-    /// <summary>With the replica role Postgres does not check the foreign keys while loading (needs a privileged user); without it the tables are loaded parents first.</summary>
-    private static async Task<bool> TryReplicaRoleAsync(NpgsqlConnection conn, NpgsqlTransaction tx, CancellationToken ct)
-    {
-        await Exec(conn, tx, "SAVEPOINT im_replica", ct);
-        try
-        {
-            await Exec(conn, tx, "SET LOCAL session_replication_role = replica", ct);
-            await Exec(conn, tx, "RELEASE SAVEPOINT im_replica", ct);
-            return true;
-        }
-        catch (PostgresException)
-        {
-            await Exec(conn, tx, "ROLLBACK TO SAVEPOINT im_replica", ct);
-            return false;
-        }
-    }
-
-    private static async Task<List<TableInfo>> InDependencyOrderAsync(NpgsqlConnection conn, NpgsqlTransaction tx, IReadOnlyList<TableInfo> tables, CancellationToken ct)
-    {
-        const string sql = """
-            SELECT child.relname, parent.relname
-            FROM pg_constraint c
-            JOIN pg_class child ON child.oid = c.conrelid
-            JOIN pg_class parent ON parent.oid = c.confrelid
-            JOIN pg_namespace n ON n.oid = c.connamespace
-            WHERE c.contype = 'f' AND n.nspname = 'public' AND c.conrelid <> c.confrelid
-            """;
-        var parents = tables.ToDictionary(t => t.Name, _ => new HashSet<string>(StringComparer.Ordinal), StringComparer.Ordinal);
-        await using (var cmd = new NpgsqlCommand(sql, conn, tx))
-        await using (var reader = await cmd.ExecuteReaderAsync(ct))
-        {
-            while (await reader.ReadAsync(ct))
-            {
-                if (parents.TryGetValue(reader.GetString(0), out var set) && parents.ContainsKey(reader.GetString(1)))
-                {
-                    set.Add(reader.GetString(1));
-                }
-            }
-        }
-
-        var done = new HashSet<string>(StringComparer.Ordinal);
-        var ordered = new List<TableInfo>();
-        var rest = tables.ToList();
-        while (rest.Count > 0)
-        {
-            var ready = rest.Where(t => parents[t.Name].All(done.Contains)).ToList();
-            if (ready.Count == 0)
-            {
-                throw new InvalidOperationException("Die Tabellen verweisen im Kreis aufeinander. Zum Wiederherstellen braucht der Datenbankbenutzer erweiterte Rechte (session_replication_role).");
-            }
-
-            foreach (var t in ready)
-            {
-                ordered.Add(t);
-                done.Add(t.Name);
-                rest.Remove(t);
-            }
-        }
-
-        return ordered;
-    }
-
-    private static async Task Exec(NpgsqlConnection conn, NpgsqlTransaction tx, string sql, CancellationToken ct)
-    {
-        await using var cmd = new NpgsqlCommand(sql, conn, tx);
-        await cmd.ExecuteNonQueryAsync(ct);
     }
 }

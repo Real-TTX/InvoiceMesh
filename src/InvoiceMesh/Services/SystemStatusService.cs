@@ -39,7 +39,8 @@ public sealed record SystemStatus(IReadOnlyList<SystemCheck> Checks, StorageStat
 /// How the installation is doing, asked in one place: the system page, the tiles and the health check of the platform say the same. Every line is tried, not
 /// assumed: a file is written to the storage, the queue is measured by its oldest document, the last backup by what became of it.
 /// </summary>
-public sealed class SystemStatusService(ImDbContext db, ConfigStore config, FileStoreService files, BackupCatalog backups, AutomationStatus automation, TesseractOcr ocr, IMemoryCache cache, TimeProvider clock)
+public sealed class SystemStatusService(ImDbContext db, ConfigStore config, FileStoreService files, BackupCatalog backups, AutomationStatus automation, TesseractOcr ocr, IMemoryCache cache, TimeProvider clock,
+    ILogger<SystemStatusService> logger)
 {
     internal const string StorageKey = "storage-state";
 
@@ -140,7 +141,14 @@ public sealed class SystemStatusService(ImDbContext db, ConfigStore config, File
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new StorageState(false, false, ex is UnauthorizedAccessException ? "InvoiceMesh darf im Datenordner nicht schreiben." : "Der Datenordner ist nicht beschreibbar: " + ex.Message, null);
+            logger.LogWarning(ex, "The data folder does not take files.");
+            return new StorageState(false, false, ex switch
+            {
+                UnauthorizedAccessException => "InvoiceMesh darf im Datenordner nicht schreiben.",
+                IOException io when DiskProblem.IsFull(io) => "Der Datenordner ist voll.",
+                IOException io when DiskProblem.IsReadOnly(io) => "Der Datenordner ist nur lesbar.",
+                _ => "Der Datenordner nimmt keine Dateien an.",
+            }, null);
         }
     }
 }

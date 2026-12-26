@@ -32,13 +32,9 @@
 
 <div class="@(source is null ? "" : "im-split")">
     <form id="intake-form" class="mat-form im-stack" method="post" asp-page-handler="" asp-route-id="@Model.Id" asp-route-kind="@(source is null ? kind.ToString() : null)"
-          data-mail-settings="@Url.Page("/Admin/Intake/Edit", "MailSettings", new { kind })" novalidate>
-        <partial name="_MatFormSummary" model="ViewData.ModelState" />
-        @if (Model.Check is { } check)
-        {
-            <partial name="_Check" model="check" />
-        }
-        else if (source is { LastRunOk: false })
+          data-mail-settings="@Url.Page("/Admin/Intake/Edit", "MailSettings", new { kind })" data-in-place novalidate>
+        <im-summary />
+        @if (source is { LastRunOk: false })
         {
             <div class="mat-alert mat-alert--danger" role="status">@Ui.Icon("alert")<div class="mat-alert__body">@source.LastStatus <span class="mat-muted">@Fmt.Moment(source.LastRunDate)</span></div></div>
         }
@@ -50,7 +46,7 @@
                     <mat-field name="Input.Address" label="E-Mail-Adresse" kind="email" value="@input.Address" placeholder="rechnungen@firma.example" autocomplete="off" required="@string.IsNullOrEmpty(input.UserName)" />
                     <mat-field name="Input.Password" label="Passwort" kind="password" autocomplete="new-password" placeholder="@(Model.HasPassword ? "unverändert" : null)" required="@(!Model.HasPassword)" />
                     <p class="im-mailnote mat-field--full" role="status" data-mail-note hidden="@(Model.MailNote is null)">@Model.MailNote</p>
-                    <mat-field name="Input.MailFolder" label="Ordner im Postfach" value="@input.MailFolder" autocomplete="off" />
+                    <mat-field name="Input.MailFolder" label="Ordner im Postfach" value="@input.MailFolder" placeholder="Posteingang" autocomplete="off" />
                 </div>
                 <details class="im-more" open="@Model.ShowServer">
                     <summary>Server</summary>
@@ -93,6 +89,7 @@
             </div>
         </im-card>
 
+        <partial name="_Check" model="Model.Check" />
         @if (source is not null)
         {
             <mat-buttons save="Speichern" back="/Admin/Intake" delete-handler="Delete" delete-label="Trennen" delete-confirm="@($"„{source.Name}“ trennen? Die Belege bleiben.")">

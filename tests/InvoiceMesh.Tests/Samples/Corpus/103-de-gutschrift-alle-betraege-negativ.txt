@@ -1,0 +1,46 @@
+Musterwerk GmbH
+Hafenstr. 12
+20457 Hamburg
+
+Beispiel AG
+Ringweg 4
+50667 Köln
+
+Gutschrift
+Gutschriftsnummer: GS-2026-0044
+Datum: 12.11.2026
+zu Rechnung: RE-2026-0911
+Kundennummer: 4711
+
+Pos.  Bezeichnung                          Menge Einheit      Einzelpreis   Gesamt
+1     Rücknahme Bürostuhl Modell A             -2 Stk           199,00 €   -398,00 €
+2     Rücknahme Lampe                          -1 Stk            49,50 €    -49,50 €
+                                              Nettobetrag                  -447,50 €
+                                              zzgl. 19 % MwSt.              -85,03 €
+                                              Gesamtbetrag                 -532,53 €
+
+IBAN: DE39 9999 9999 0012 3456 78 · BIC: TESTDEHHXXX · USt-IdNr.: DE123456789
+%%
+BT-1 = GS-2026-0044
+BT-2 = 2026-11-12
+BT-3 = 381
+BT-5 = EUR
+BT-25 = RE-2026-0911
+BT-27 = Musterwerk GmbH
+BT-31 = DE123456789
+BT-35 = Hafenstr. 12
+BT-37 = Hamburg
+BT-38 = 20457
+BT-44 = Beispiel AG
+BT-50 = Ringweg 4
+BT-52 = Köln
+BT-53 = 50667
+BT-84 = DE39999999990012345678
+BT-86 = TESTDEHHXXX
+BT-109 = -447.5
+BT-110 = -85.03
+BT-112 = -532.53
+BT-115 = -532.53
+% 19 | -447.5 | -85.03
+> 1 | Rücknahme Bürostuhl Modell A | -2 | H87 | 199 | | -398
+> 2 | Rücknahme Lampe | -1 | H87 | 49.5 | | -49.5

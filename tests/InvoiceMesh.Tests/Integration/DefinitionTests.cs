@@ -9,6 +9,7 @@ using InvoiceMesh.Core.Schemas;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
+using InvoiceMesh.Services.Automation;
 using InvoiceMesh.UiKit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -170,10 +171,115 @@ public sealed class DefinitionTests(AppFixture app) : IClassFixture<AppFixture>
         Assert.False(after.Data!.ContainsKey("taxes"));
         Assert.Equal(ProcessingStatus.Processed, after.Doc.ProcessingStatus);
 
-        // what was set by hand is not thrown away in silence: the page names it as it was called
-        Assert.Equal(["Rechnung: Bemerkung", "Steuern 1: Satz"], after.Report!.UnusedCorrections.Order());
+        // what was set by hand ended with the fields; the history of the document names them as they were called
+        Assert.Empty(after.Report!.UnusedCorrections);
+        Assert.Empty(after.ActiveCorrections());
+        Assert.Equal(["7", "von Hand"], after.Corrections.Where(c => !c.Reverted).Select(c => c.Value).Order());
+        Assert.Equal(["Feld gelöscht", "Feld gelöscht"], after.Corrections.Where(c => c.Reverted).Select(c => c.Reason));
         using var client = await AdminAsync();
-        Assert.Contains("2 Korrekturen gehören zu keinem Feld mehr:", await AppFixture.TextAsync(client, $"/Invoices/Data?id={doc}"));
+        var history = await AppFixture.TextAsync(client, $"/Invoices/History?id={doc}");
+        Assert.Contains("Rechnung: Bemerkung", history);
+        Assert.Contains("Steuern 1: Satz", history);
+        Assert.Contains("Feld gelöscht", history);
+        Assert.DoesNotContain("handler=Revert", history);
+    }
+
+    [DatabaseFact]
+    public async Task A_new_field_with_the_name_of_a_deleted_one_does_not_take_over_what_was_set_by_hand()
+    {
+        var schema = await CopyAsync("Name wieder da");
+        var doc = await DocumentAsync("NameWieder", schema);
+        await SetAsync(doc, CorrectionScope.Target, schema, new() { ["invoice.note"] = "von Hand", ["invoice.number"] = "bleibt" });
+        await EditorAsync(e => e.EditAsync(schema, null, edit => edit.Schema.Group("invoice")!.Fields.RemoveAll(f => f.Key == "note")));
+        await EditorAsync(e => e.ActivateAsync(schema, null));
+        await UpToDateAsync(schema);
+
+        await EditorAsync(e => e.EditAsync(schema, null, edit =>
+        {
+            edit.Schema.Group("invoice")!.Fields.Add(new SchemaField { Key = "note", Label = "Verkäufer" });
+            edit.Mapping.SetRules("invoice.note", [new MappingRule { Target = "invoice.note", Sources = ["bt:BT-27"] }]);
+        }));
+        await EditorAsync(e => e.ActivateAsync(schema, null));
+        await UpToDateAsync(schema);
+
+        Assert.Equal("Nordlicht IT GmbH", await ValueAsync(doc, "invoice.note"));
+        Assert.Equal("bleibt", await ValueAsync(doc, "invoice.number"));
+
+        // another field takes over the name of a deleted one in the same step: it brings its own value along
+        await SetAsync(doc, CorrectionScope.Target, schema, new() { ["invoice.note"] = "vom gelöschten Feld" });
+        await EditorAsync(e => e.EditAsync(schema, null, edit =>
+        {
+            edit.Schema.Group("invoice")!.Fields.RemoveAll(f => f.Key == "note");
+            edit.RenameField(edit.Schema.Group("invoice")!, edit.Schema.Find("invoice.number")!.Value.Field, "note");
+        }));
+        await EditorAsync(e => e.ActivateAsync(schema, null));
+        await UpToDateAsync(schema);
+        Assert.Equal("bleibt", await ValueAsync(doc, "invoice.note"));
+    }
+
+    private Task SetAsync(long doc, CorrectionScope scope, long? schema, Dictionary<string, string?> values) => app.WithScopeAsync(async sp =>
+    {
+        var invoices = sp.GetRequiredService<InvoiceService>();
+        await invoices.CorrectAsync((await invoices.LoadAsync(doc))!.Doc, scope, values, null, schema);
+    });
+
+    [DatabaseFact]
+    public async Task What_was_made_of_the_invoice_stays_current_when_only_the_fields_change()
+    {
+        var schema = await CopyAsync("Dateien");
+        var doc = await DocumentAsync("Dateien", schema);
+        var before = await LoadAsync(doc);
+        Assert.Equal([GeneratedKind.Pdf, GeneratedKind.XRechnungUbl], before.Files.Select(f => f.Kind).OrderBy(k => k.ToString()));
+        Assert.All(before.Files, f => Assert.True(before.IsCurrent(f)));
+        var ids = before.Files.Select(f => f.Id).ToList();
+        var token = await app.WithScopeAsync(async sp =>
+        {
+            var tracked = await sp.GetRequiredService<ImDbContext>().Invoice.FirstAsync(i => i.Id == doc);
+            return (await sp.GetRequiredService<ShareService>().CreateAsync(tracked, false, true, "Rechnung", null, 7, null, null)).Token;
+        });
+        using var program = app.NewClient();
+        program.DefaultRequestHeaders.Authorization = new("Bearer", await app.WithScopeAsync(async sp => (await sp.GetRequiredService<ApiKeyService>().CreateAsync("Dateien", false, true, null)).Plain));
+
+        // the label of a field, a value set by hand in the field list, the data made again: the invoice says the same as before
+        await EditorAsync(e => e.EditAsync(schema, null, edit => edit.Schema.Find("invoice.number")!.Value.Field.Label = "Belegnummer"));
+        await EditorAsync(e => e.ActivateAsync(schema, null));
+        await UpToDateAsync(schema);
+        await SetAsync(doc, CorrectionScope.Target, schema, new() { ["invoice.note"] = "von Hand" });
+        await app.WithScopeAsync(async sp =>
+        {
+            var invoices = sp.GetRequiredService<InvoiceService>();
+            await invoices.RenormalizeAsync((await invoices.LoadAsync(doc))!.Doc, schema);
+        });
+
+        var after = await LoadAsync(doc);
+        Assert.NotEqual(before.Revision!.Id, after.Revision!.Id);
+        Assert.Equal(ids, after.Files.Select(f => f.Id));
+        await OfferedAsync(ids, []);
+
+        // a value of the invoice changes: the files are those of an earlier state, and new ones are made
+        await SetAsync(doc, CorrectionScope.Source, null, new() { ["BT-27"] = "Berichtigt GmbH" });
+        var changed = await LoadAsync(doc);
+        var current = changed.Files.Where(changed.IsCurrent).ToList();
+        Assert.Equal([GeneratedKind.Pdf, GeneratedKind.XRechnungUbl], current.Select(f => f.Kind).OrderBy(k => k.ToString()));
+        await OfferedAsync([.. current.Select(f => f.Id)], ids);
+        Assert.Contains("Berichtigt GmbH", await program.GetStringAsync($"/api/v1/invoices/{doc}/xrechnung"));
+
+        // the page, the API, the link and the filter of the list say the same
+        async Task OfferedAsync(List<long> now, List<long> earlier)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await program.GetAsync($"/api/v1/invoices/{doc}/xrechnung")).StatusCode);
+            using var json = JsonDocument.Parse(await program.GetStringAsync($"/api/v1/invoices/{doc}"));
+            Assert.Equal(now.Order(), json.RootElement.GetProperty("files").EnumerateArray().Where(f => f.GetProperty("current").GetBoolean()).Select(f => f.GetProperty("id").GetInt64()).Order());
+            using var visitor = app.NewClient();
+            var page = await AppFixture.TextAsync(visitor, $"/s/{token}");
+            foreach (var (id, isNow) in now.Select(i => (i, true)).Concat(earlier.Select(i => (i, false))))
+            {
+                Assert.Equal(isNow, page.Contains($"fileId={id}\"", StringComparison.Ordinal));
+                Assert.Equal(isNow ? HttpStatusCode.OK : HttpStatusCode.NotFound, (await visitor.GetAsync($"/s/{token}/file/generated?fileId={id}")).StatusCode);
+            }
+
+            Assert.True(await app.WithScopeAsync(sp => sp.GetRequiredService<InvoiceMesh.Services.Documents.DocumentListService>().WithXRechnung(sp.GetRequiredService<ImDbContext>().Invoice, true).AnyAsync(i => i.Id == doc)));
+        }
     }
 
     [DatabaseFact]
@@ -279,6 +385,58 @@ public sealed class DefinitionTests(AppFixture app) : IClassFixture<AppFixture>
         await Assert.ThrowsAsync<DefinitionException>(() => EditorAsync(e => e.MakeDefaultAsync(schema)));
         var standard = await app.WithScopeAsync(async sp => (await sp.GetRequiredService<DefinitionService>().DefaultSchemaAsync()).Id);
         Assert.NotEqual(schema, standard);
+    }
+
+    /// <summary>Who puts new fields in force is asked right there whether new documents get them: otherwise nothing seems to happen.</summary>
+    [DatabaseFact]
+    public async Task Activating_fields_offers_them_to_new_documents()
+    {
+        using var client = await AdminAsync();
+        var before = await app.WithScopeAsync(sp => sp.GetRequiredService<DefinitionService>().DefaultSchemaAsync());
+        var schema = await CopyAsync("Fürs Neue", activate: false);
+        try
+        {
+            var page = await AppFixture.TextAsync(client, $"/Schemas/Activate?id={schema}");
+            Assert.Contains("Neue Belege bekommen diese Felder", page);
+            Assert.Contains($"Bisher bekommen sie „{before.Name}“.", page);
+            Assert.Matches("name=\"forNew\"[^>]*checked", page);
+
+            await AppFixture.PostFormAsync(client, $"/Schemas/Activate?id={schema}", new Dictionary<string, string>());
+            Assert.Contains($"Aktiv. Neue Belege bekommen weiter „{before.Name}“.", await AppFixture.TextAsync(client, $"/Schemas/Edit?id={schema}"));
+            Assert.Equal(before.Id, (await app.WithScopeAsync(sp => sp.GetRequiredService<DefinitionService>().DefaultSchemaAsync())).Id);
+
+            // With a later version the switch is there too, and off: the person decided before.
+            await EditorAsync(e => e.EditAsync(schema, null, edit => edit.Schema.Group("totals")!.Label = "Beträge"));
+            Assert.DoesNotMatch("name=\"forNew\"[^>]*checked", await AppFixture.TextAsync(client, $"/Schemas/Activate?id={schema}"));
+            await AppFixture.PostFormAsync(client, $"/Schemas/Activate?id={schema}", new Dictionary<string, string> { ["forNew"] = "true" });
+            Assert.Equal(schema, (await app.WithScopeAsync(sp => sp.GetRequiredService<DefinitionService>().DefaultSchemaAsync())).Id);
+            Assert.Contains("Aktiv. Neue Belege bekommen ab jetzt diese Felder.", await AppFixture.TextAsync(client, $"/Schemas/Edit?id={schema}"));
+
+            // The list new documents get cannot be deleted, so nothing offers it; the page says what to do first.
+            var settings = await AppFixture.TextAsync(client, $"/Schemas/Settings?id={schema}");
+            Assert.DoesNotContain("handler=Delete", settings);
+            Assert.DoesNotContain("mat-btn--danger", settings);
+            Assert.Contains("eine andere Feldliste für neue Belege", settings);
+            Assert.Contains("handler=Delete", await AppFixture.TextAsync(client, $"/Schemas/Settings?id={before.Id}"));
+        }
+        finally
+        {
+            await EditorAsync(e => e.MakeDefaultAsync(before.Id));
+        }
+    }
+
+    /// <summary>What InvoiceMesh knows about a file is a code in the data and the exports; the pages say it in words.</summary>
+    [DatabaseFact]
+    public async Task The_facts_about_a_file_are_shown_in_words()
+    {
+        using var client = await AdminAsync();
+        var schema = await CopyAsync("In Worten");
+        var doc = await DocumentAsync("InWorten", schema);
+        var page = await AppFixture.TextAsync(client, $"/Schemas/Edit?id={schema}&beispiel={doc}");
+        Assert.Contains("im-fields__value \">UBL<", page);
+        Assert.Contains("im-fields__value \">XML<", page);
+        Assert.DoesNotContain(">Ubl<", page);
+        Assert.Equal("Ubl", InvoiceService.FieldText((await LoadAsync(doc)).Data, "source.syntax"));
     }
 
     [DatabaseFact]
@@ -407,6 +565,23 @@ public sealed class DefinitionTests(AppFixture app) : IClassFixture<AppFixture>
         Assert.False((await EditorAsync(e => e.WorkAsync(schema)))!.HasDraft);
     }
 
+    /// <summary>Without the script the source chosen last travels with "Speichern". A page that comes back with an error has it in the list, and no longer in the field it was chosen in.</summary>
+    [DatabaseFact]
+    public async Task A_source_chosen_last_is_not_added_again_when_the_page_comes_back_with_an_error()
+    {
+        var schema = await CopyAsync("Noch einmal");
+        using var client = await AdminAsync();
+        foreach (var url in new[] { $"/Schemas/Field?id={schema}&group=invoice", $"/Schemas/Case?id={schema}&group=invoice&field=note" })
+        {
+            var back = await AppFixture.PostFormAsync(client, url, new Dictionary<string, string> { ["Input.Label"] = " ", ["Input.Type"] = "Text", ["Rule.NewSource"] = "bt:BT-83", ["Rule.NewStep"] = "upper" });
+            Assert.Equal(HttpStatusCode.OK, back.StatusCode);
+            var page = await AppFixture.TextAsync(back);
+            Assert.Matches("name=\"Rule.Sources\" value=\"bt:BT-83\"", page);
+            Assert.Matches("name=\"Rule.Steps\\[0\\].Op\" value=\"upper\"", page);
+            Assert.DoesNotMatch("<input[^>]*name=\"Rule.New(Source|Step)\"[^>]*value=\"[^\"]", page);
+        }
+    }
+
     [DatabaseFact]
     public async Task Sources_for_one_format_change_that_format_only()
     {
@@ -523,7 +698,52 @@ public sealed class DefinitionTests(AppFixture app) : IClassFixture<AppFixture>
         Assert.Contains("Diese Kennung hat schon ein eigenes Format.", await AppFixture.TextAsync(await AppFixture.PostFormAsync(client, "/Admin/Formats/Edit", format)));
         var list = await AppFixture.TextAsync(client, "/Formats");
         Assert.Contains("Probeformat", list);
-        Assert.Contains("/Admin/Formats/Edit?index=0", list);
+        Assert.Contains("/Admin/Formats/Edit?id=urn%3Aexample.org%3Aprobe", list);
         app.Services.GetRequiredService<ConfigStore>().Update(c => c.Formats.Custom.Clear());
+    }
+
+    /// <summary>Two pages of the same format, in one of them it is deleted: the other one must not hit the next format.</summary>
+    [DatabaseFact]
+    public async Task An_own_format_that_is_gone_takes_no_other_one_with_it()
+    {
+        using var client = await AdminAsync();
+        Dictionary<string, string> Format(string name) => new() { ["Input.Standard"] = name, ["Input.Profile"] = "P", ["Input.Version"] = "1", ["Input.Identifier"] = "urn:example.org:" + name.ToLowerInvariant(), ["Input.En16931"] = "true" };
+        foreach (var name in new[] { "Alpha", "Beta", "Gamma" })
+        {
+            await AppFixture.PostFormAsync(client, "/Admin/Formats/Edit", Format(name));
+        }
+
+        const string alpha = "/Admin/Formats/Edit?id=urn%3Aexample.org%3Aalpha";
+        const string beta = "/Admin/Formats/Edit?id=urn%3Aexample.org%3Abeta";
+        Assert.Equal("/Formats", AppFixture.LocationPath(await AppFixture.PostFormAsync(client, alpha, new Dictionary<string, string>(), alpha + "&handler=Delete")));
+        Assert.Equal(HttpStatusCode.NotFound, (await AppFixture.PostFormAsync(client, beta, new Dictionary<string, string>(), alpha + "&handler=Delete")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await AppFixture.PostFormAsync(client, beta, Format("Alpha"), alpha)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(alpha)).StatusCode);
+        var config = app.Services.GetRequiredService<ConfigStore>();
+        Assert.Equal(["Beta", "Gamma"], config.Current.Formats.Custom.Select(f => f.Standard));
+        Assert.Contains("Alpha · P (urn:example.org:alpha)", await AppFixture.TextAsync(client, "/Admin/Activity"));
+        config.Update(c => c.Formats.Custom.Clear());
+    }
+
+    /// <summary>The column "Belege" counts every document whose format was recognised, and each once: also a ZUGFeRD PDF with the plain identifier of EN 16931.</summary>
+    [DatabaseFact]
+    public async Task The_documents_of_the_formats_add_up()
+    {
+        using var client = await AdminAsync();
+        var schema = await CopyAsync("Zählen");
+        await DocumentAsync("Zaehlen", schema);
+        await app.WithScopeAsync(async sp =>
+        {
+            var pdf = Core.TestPdf.Hybrid(Core.Samples.Bytes("facturx-en16931.xml"), Core.TestPdf.Invoice);
+            await app.ProcessedAsync((await sp.GetRequiredService<InvoiceService>().AddAsync(pdf, "zaehlen.pdf")).Document.Id);
+        });
+
+        var rows = Regex.Matches(await AppFixture.TextAsync(client, "/Formats"), "<tr>\\s*<td data-label=\"Format\".*?</tr>", RegexOptions.Singleline).Select(m => m.Value).Where(r => r.Contains("data-label=\"Belege\"", StringComparison.Ordinal)).ToList();
+        int Count(string row) => int.Parse(Regex.Match(row, "data-label=\"Belege\"[^>]*>\\s*([0-9.]+)").Groups[1].Value);
+        var known = await app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Invoice.CountAsync(i => i.Standard != null && i.Standard != "Unbekannt"));
+        Assert.Equal(known, rows.Sum(Count));
+        var hybrid = rows.Single(r => r.Contains("ZUGFeRD / Factur-X", StringComparison.Ordinal));
+        Assert.True(Count(hybrid) >= 1);
+        Assert.Contains("EN 16931 (Comfort), Extended", hybrid);
     }
 }

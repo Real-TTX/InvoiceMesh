@@ -5,7 +5,10 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace InvoiceMesh.Pages.Admin.Formats;
 
-/// <summary>One specification identifier of the administrator: what it is, which version, which rules apply.</summary>
+/// <summary>
+/// One specification identifier of the administrator: what it is, which version, which rules apply. The page is addressed by the identifier, which is there only once: when somebody else has
+/// deleted the format in the meantime, nothing is changed and no other one is hit.
+/// </summary>
 public sealed class EditModel(ConfigStore config, ActivityLogger log) : PageModelBase
 {
     public sealed class InputModel
@@ -35,40 +38,59 @@ public sealed class EditModel(ConfigStore config, ActivityLogger log) : PageMode
     }
 
     [BindProperty(SupportsGet = true)]
-    public int? Index { get; set; }
+    public string? Id { get; set; }
+
+    /// <summary>The name of the format as it is stored; "" for a new one.</summary>
+    public string Name { get; private set; } = "";
 
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    private void Prepare()
+    private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private int PlaceOf(AppConfig c) => Id is null ? -1 : c.Formats.Custom.FindIndex(f => Same(f.Identifier, Id));
+
+    /// <summary>False when the format is gone.</summary>
+    private bool Prepare(out CustomSpecification? stored)
     {
-        var title = Index is null ? "Eigenes Format" : Input.Standard.Length > 0 ? $"{Input.Standard} · {Input.Profile}" : "Format";
+        var place = PlaceOf(config.Current);
+        stored = place < 0 ? null : config.Current.Formats.Custom[place];
+        if (Id is not null && stored is null)
+        {
+            return false;
+        }
+
+        Name = stored is null ? "" : $"{stored.Standard} · {stored.Profile}";
+        var title = stored is null ? "Eigenes Format" : Name;
         Head(title, "Woran InvoiceMesh das Format erkennt.", ("Formate", "/Formats"), (title, null));
         ViewData["ActiveHref"] = "/Formats";
+        ViewData["Width"] = "narrow";
+        return true;
     }
 
     public IActionResult OnGet()
     {
-        if (Index is { } i)
+        if (!Prepare(out var c))
         {
-            var list = config.Current.Formats.Custom;
-            if (i < 0 || i >= list.Count)
-            {
-                return NotFound();
-            }
+            return NotFound();
+        }
 
-            var c = list[i];
+        if (c is not null)
+        {
             Input = new InputModel { Identifier = c.Identifier, IsPrefix = c.IsPrefix, Standard = c.Standard, Profile = c.Profile, Version = c.Version, En16931 = c.En16931, XRechnung = c.XRechnung, Peppol = c.Peppol, Note = c.Note };
         }
 
-        Prepare();
         return Page();
     }
 
     public async Task<IActionResult> OnPostAsync()
     {
-        Prepare();
-        if (Input.Identifier is { } wanted && config.Current.Formats.Custom.Where((c, i) => i != Index).Any(c => string.Equals(c.Identifier.Trim(), wanted.Trim(), StringComparison.OrdinalIgnoreCase)))
+        if (!Prepare(out _))
+        {
+            return NotFound();
+        }
+
+        if (Input.Identifier is { } wanted && (Id is null || !Same(Id, wanted)) && config.Current.Formats.Custom.Any(c => Same(c.Identifier, wanted)))
         {
             // The first one that matches wins, so a second one with the same identifier would never be used.
             ModelState.AddModelError("Input.Identifier", "Diese Kennung hat schon ein eigenes Format.");
@@ -86,9 +108,9 @@ public sealed class EditModel(ConfigStore config, ActivityLogger log) : PageMode
         };
         config.Update(c =>
         {
-            if (Index is { } i && i >= 0 && i < c.Formats.Custom.Count)
+            if (PlaceOf(c) is >= 0 and var place)
             {
-                c.Formats.Custom[i] = entry;
+                c.Formats.Custom[place] = entry;
             }
             else
             {
@@ -102,19 +124,14 @@ public sealed class EditModel(ConfigStore config, ActivityLogger log) : PageMode
 
     public async Task<IActionResult> OnPostDeleteAsync()
     {
-        if (Index is { } i)
+        if (Id is null || !Prepare(out var stored))
         {
-            config.Update(c =>
-            {
-                if (i >= 0 && i < c.Formats.Custom.Count)
-                {
-                    c.Formats.Custom.RemoveAt(i);
-                }
-            });
-            await log.LogAsync("Format gelöscht", "Settings");
-            Flash("Das Format ist gelöscht.");
+            return NotFound();
         }
 
+        config.Update(c => c.Formats.Custom.RemoveAll(f => Same(f.Identifier, Id)));
+        await log.LogAsync("Format gelöscht", "Settings", null, $"{Name} ({stored!.Identifier})");
+        Flash($"„{Name}“ ist gelöscht.");
         return RedirectToPage("/Formats/Index");
     }
 }

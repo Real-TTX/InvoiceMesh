@@ -5,7 +5,11 @@
     <im-summary />
     <im-card title="Anmeldung" icon="lock">
         <im-input for="Input.SessionDays" label="Angemeldet bleiben (Tage)" type="number" min="1" max="365" step="1" hint="Gilt ab der nächsten Anmeldung." />
-        <im-switch for="Input.RequireTotpForAdmins" label="Administratoren brauchen einen zweiten Faktor" />
+        <im-switch for="Input.RequireTotpForAdmins" label="Administratoren brauchen einen zweiten Faktor" hint="@Model.WhoIsAsked" />
+        @if (Model.OwnIsMissing)
+        {
+            <a class="mat-btn mat-btn--secondary im-own2fa" href="/Account/Security">@Ui.Icon("shield")<span>Eigenen zweiten Faktor einrichten</span></a>
+        }
     </im-card>
     <im-card title="Freigabe-Links" icon="link">
         <im-input for="Input.ShareLinkDays" label="Neue Links gelten (Tage)" type="number" min="1" max="365" step="1" />

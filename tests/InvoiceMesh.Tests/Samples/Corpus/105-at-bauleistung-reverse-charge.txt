@@ -1,0 +1,49 @@
+Spenglerei Hochkogel GesmbH
+Industriezeile 44, 4020 Linz
+
+An
+Donauwohnbau Errichtungs GmbH
+Lände 7
+4020 Linz
+UID ATU87654321
+
+RECHNUNG NR. 2026/0391
+Linz, 27.11.2026
+Bauvorhaben: Wohnanlage Lände 7, Stiege 2
+
+Pos.  Leistung                                   Menge  EH         EP          GP
+1.    Dachrinne Kupfer, halbrund                  48,5  lfm     62,00    3.007,00
+2.    Fallrohr DN 100                             22,0  lfm     48,50    1.067,00
+3.    Regiestunden Facharbeiter                    6,0  Std     68,00      408,00
+
+      Summe exkl. USt.                                                   4.482,00
+      Übergang der Steuerschuld auf den Leistungsempfänger gem. § 19 Abs. 1a UStG
+      Rechnungsbetrag                                                    4.482,00 €
+
+Zahlbar innerhalb von 21 Tagen netto.
+
+Bankverbindung: Testbank Linz, IBAN AT47 9999 9000 1234 5678
+UID-Nr. ATU12345678, FN 123456a, Landesgericht Linz
+%%
+BT-1 = 2026/0391
+BT-2 = 2026-11-27
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Zahlbar innerhalb von 21 Tagen netto.
+BT-27 = Spenglerei Hochkogel GesmbH
+BT-31 = ATU12345678
+BT-35 = Industriezeile 44
+BT-37 = Linz
+BT-38 = 4020
+BT-44 = Donauwohnbau Errichtungs GmbH
+BT-48 = ATU87654321
+BT-50 = Lände 7
+BT-52 = Linz
+BT-53 = 4020
+BT-84 = AT479999900012345678
+BT-109 = 4482
+BT-112 = 4482
+BT-115 = 4482
+> 1 | Dachrinne Kupfer, halbrund | 48.5 | MTR | 62 | | 3007
+> 2 | Fallrohr DN 100 | 22 | MTR | 48.5 | | 1067
+> 3 | Regiestunden Facharbeiter | 6 | HUR | 68 | | 408
