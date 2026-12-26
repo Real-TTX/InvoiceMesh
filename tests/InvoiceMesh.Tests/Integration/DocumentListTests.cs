@@ -159,8 +159,8 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
     public async Task An_action_for_everything_that_fits_takes_the_search_and_leaves_the_rest()
     {
         using var client = await SignedInAsync();
-        Assert.Contains("2 von", await AppFixture.TextAsync(client, "/Invoices?q=nordlicht"), StringComparison.Ordinal);
-        await AppFixture.PostFormAsync(client, "/Invoices?q=nordlicht", new Dictionary<string, string> { ["All"] = "true", ["ids"] = "0" }, "/Invoices?handler=Delete&q=nordlicht");
+        Assert.Contains("2 von", await AppFixture.TextAsync(client, "/Invoices?q=RE-2026-08"), StringComparison.Ordinal);
+        await AppFixture.PostFormAsync(client, "/Invoices?q=RE-2026-08", new Dictionary<string, string> { ["All"] = "true", ["ids"] = "0" }, "/Invoices?handler=Delete&q=RE-2026-08");
         Assert.Equal((UpdateState.Deleted, UpdateState.Deleted), ((await DocAsync("RE-2026-0815.xml")).UpdateState, (await DocAsync("RE-2026-0816.xml")).UpdateState));
         Assert.NotEqual(UpdateState.Deleted, (await DocAsync("Notizen.docx")).UpdateState);
 

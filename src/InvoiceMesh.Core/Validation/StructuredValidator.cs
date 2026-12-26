@@ -221,7 +221,8 @@ public static class StructuredValidator
         {
             if (_values.TryGetValue(path, out var key))
             {
-                return key;
+                // The kind of an address is an attribute of it: a rule that misses the kind names the element, and what a person has to fill in is the kind.
+                return term is not null && term.EndsWith("-scheme", StringComparison.Ordinal) && (key + "-scheme").EndsWith(term, StringComparison.Ordinal) ? key + "-scheme" : key;
             }
 
             for (var place = path; place.Length > 0; place = place[..Math.Max(place.LastIndexOf('/'), 0)])

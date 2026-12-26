@@ -74,12 +74,12 @@ public class XRechnungGapsTests
         Assert.Equal("58", proposals["BT-81"].Proposal);
         Assert.Equal("DE", proposals["BT-40"].Proposal);
         Assert.Equal("rechnung@example.com", proposals["BT-34"].Proposal);
-        Assert.Equal("EM", proposals["BT-34-scheme"].Proposal);
+        Assert.DoesNotContain(gaps.Values, g => g.Id == "BT-34-scheme"); // that it is an e-mail address can be seen
 
-        // The kind of the address of the buyer belongs to the answer that is still missing: it is asked in the same form.
+        // The kind of the address of the buyer belongs to the answer that is still missing: it is asked in the same form, and an e-mail address does without it.
         Assert.Contains(gaps.Values, g => g is { Id: "BT-49-scheme", IsConditional: true });
 
-        Assert.Empty(Problems(Answered(doc, gaps, ("BT-10", "04011000-12345-34"), ("BT-49", "kunde@example.com"), ("BT-49-scheme", "EM"), ("BT-130", "C62"), ("BT-55", "DE"))));
+        Assert.Empty(Problems(Answered(doc, gaps, ("BT-10", "04011000-12345-34"), ("BT-49", "kunde@example.com"), ("BT-130", "C62"), ("BT-55", "DE"))));
     }
 
     [Fact]

@@ -74,7 +74,7 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
     private static Entry EntryOf(XRechnungGap gap, Func<string, string?>? typed)
     {
         var name = NameOf(gap.Keys[0]);
-        var hint = gap.Proposal is not null ? $"Vorschlag: {gap.Reason}." : gap.Rule is { } rule && (gap.Current is not null || gap.IsConditional || HasAlternative(rule)) ? FindingText.Plain(rule) : null;
+        var hint = gap.Proposal is not null ? $"Vorschlag: {gap.Reason?.TrimEnd('.')}." : gap.Rule is { } rule && (gap.Current is not null || gap.IsConditional || HasAlternative(rule)) ? FindingText.Plain(rule) : null;
         if (gap.Keys.Count > 1)
         {
             hint = $"Für {gap.Keys.Count} Positionen.{(hint is null ? "" : " " + hint)}";

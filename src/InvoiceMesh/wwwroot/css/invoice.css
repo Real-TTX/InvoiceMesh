@@ -19,3 +19,6 @@
   .im-bulk { padding-bottom: calc(var(--mat-space-2) + var(--mat-safe-bottom)); gap: var(--mat-space-1); }
   .im-bulk .mat-bulk__count { flex-basis: 100%; }
 }
+
+/* A notice whose button stands beside the text, not below it. */
+.mat-alert > .mat-alert__actions { margin-top: 0; }

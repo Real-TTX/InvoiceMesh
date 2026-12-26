@@ -34,10 +34,10 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
         ["BR-CO-25"] = ["BT-9", "BT-20"], ["BR-CO-26"] = ["BT-31", "BT-30"], ["BR-DE-16"] = ["BT-31", "BT-32"], ["BR-S-02"] = ["BT-31", "BT-32"], ["BR-S-03"] = ["BT-31", "BT-32"], ["BR-S-04"] = ["BT-31", "BT-32"],
     };
 
-    /// <summary>Answers that lead to another question, to ask both at once: an electronic address needs its kind, a transfer its account.</summary>
+    /// <summary>Answers that lead to another question, to ask both at once: an electronic address that is no e-mail address needs its kind, a transfer its account.</summary>
     private static readonly Dictionary<string, string> Answers = new(StringComparer.Ordinal)
     {
-        ["BT-34"] = "a@example.com", ["BT-49"] = "a@example.com", ["BT-81"] = "58", ["BT-130"] = "C62", ["BT-40"] = "DE", ["BT-55"] = "DE", ["BT-10"] = "x",
+        ["BT-34"] = "1", ["BT-49"] = "1", ["BT-81"] = "58", ["BT-130"] = "C62", ["BT-40"] = "DE", ["BT-55"] = "DE", ["BT-10"] = "x",
     };
 
     /// <param name="document">The invoice with its corrections.</param>
@@ -235,8 +235,6 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
                 "BT-81" => _doc.Get("BT-84") is not null && _doc.Get("BT-89") is null ? ("58", "weil ein Konto auf der Rechnung steht") : null,
                 "BT-34" => _doc.Get("BT-43") is { } mail ? (mail, "die E-Mail-Adresse des Verkäufers") : null,
                 "BT-49" => _doc.Get("BT-58") is { } mail ? (mail, "die E-Mail-Adresse des Käufers") : null,
-                "BT-34-scheme" => Kind(_doc.Get("BT-34")),
-                "BT-49-scheme" => Kind(_doc.Get("BT-49")),
                 _ => null,
             };
         }
@@ -310,7 +308,5 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
 
         private static (string, string)? Country(string? vat)
             => vat?.Trim() is { Length: > 2 } number && number[..2].ToUpperInvariant() is var code && (code == "EL" ? "GR" : code) is var country && CodeLists.Countries.Contains(country) ? (country, "laut USt-IdNr.") : null;
-
-        private static (string, string)? Kind(string? address) => address?.Contains('@', StringComparison.Ordinal) == true ? ("EM", "es ist eine E-Mail-Adresse") : null;
     }
 }

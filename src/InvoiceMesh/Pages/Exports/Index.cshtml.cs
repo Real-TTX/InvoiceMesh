@@ -159,8 +159,11 @@ public sealed class IndexModel(ExportService exports, TimeProvider clock) : Page
             var ids = await exports.SelectAsync(Choice, Profile, ct);
             Preview = await exports.PreviewAsync(Profile.TargetSchemaId, ExportService.Options(Profile), ids, ct);
             Nothing = Scope == ExportScope.New && Profile.LastExportDate is { } since ? $"Seit dem Export am {Fmt.Moment(since)} ist nichts Neues da." : Nothing;
-            Invalid = Scope == ExportScope.Selected || !OnlyValid ? 0 : await exports.CountAsync(Choice with { OnlyValid = false }, Profile, ct) - ids.Count;
-            Doubles = await exports.CountAsync(Choice with { WithDoubles = true }, Profile, ct) - ids.Count;
+
+            // Everything that is left out is said, each document once: a double counts as a double, whether it is valid or not.
+            var decided = await exports.CountAsync(Choice with { OnlyValid = false }, Profile, ct);
+            Invalid = Scope == ExportScope.Selected || !OnlyValid ? 0 : decided - ids.Count;
+            Doubles = await exports.CountAsync(Choice with { OnlyValid = false, WithDoubles = true }, Profile, ct) - decided;
             IsEmpty = ids.Count == 0 && await exports.CountAsync(new ExportChoice(ExportScope.All, [], OnlyValid: false, WithDoubles: true), Profile, ct) == 0;
         }
         catch (DefinitionException ex)
