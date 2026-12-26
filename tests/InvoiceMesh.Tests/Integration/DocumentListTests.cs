@@ -149,4 +149,44 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
         await AppFixture.PostFormAsync(client, $"/Invoices/History?id={doc.Id}", new Dictionary<string, string>(), $"/Invoices/History?id={doc.Id}&correctionId={id}&handler=Revert");
         Assert.Contains("zurückgenommen", await AppFixture.TextAsync(client, $"/Invoices/History?id={doc.Id}"));
     }
+
+    [DatabaseFact]
+    public async Task An_action_for_everything_that_fits_takes_the_search_and_leaves_the_rest()
+    {
+        using var client = await SignedInAsync();
+        Assert.Contains("2 von", await AppFixture.TextAsync(client, "/Invoices?q=nordlicht"), StringComparison.Ordinal);
+        await AppFixture.PostFormAsync(client, "/Invoices?q=nordlicht", new Dictionary<string, string> { ["All"] = "true", ["ids"] = "0" }, "/Invoices?handler=Delete&q=nordlicht");
+        Assert.Equal((UpdateState.Deleted, UpdateState.Deleted), ((await DocAsync("RE-2026-0815.xml")).UpdateState, (await DocAsync("RE-2026-0816.xml")).UpdateState));
+        Assert.NotEqual(UpdateState.Deleted, (await DocAsync("Notizen.docx")).UpdateState);
+
+        // the message offers the way back
+        var page = await AppFixture.TextAsync(client, "/Invoices");
+        Assert.Contains("2 Belege sind gelöscht.", page, StringComparison.Ordinal);
+        var way = System.Text.RegularExpressions.Regex.Match(page, "/Invoices\\?handler=Undelete&ids=[0-9,]+").Value;
+        await AppFixture.PostFormAsync(client, "/Invoices", new Dictionary<string, string>(), way);
+        Assert.NotEqual(UpdateState.Deleted, (await DocAsync("RE-2026-0815.xml")).UpdateState);
+    }
+
+    [DatabaseFact]
+    public async Task Many_files_go_up_in_rounds_and_the_last_one_says_what_came()
+    {
+        using var client = await SignedInAsync();
+        var token = await AppFixture.TokenAsync(client, "/Invoices/Upload");
+        async Task<System.Text.Json.JsonElement> RoundAsync(string number, int added, bool last)
+        {
+            using var body = new MultipartFormDataContent
+            {
+                { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(Core.Samples.Bytes("xrechnung-ubl.xml")).Replace("RE-2026-0815", number, StringComparison.Ordinal))), "Files", number + ".xml" },
+                { new StringContent(token), "__RequestVerificationToken" }, { new StringContent($"{added}"), "added" }, { new StringContent("0"), "doubles" }, { new StringContent(""), "problems" }, { new StringContent(last ? "true" : "false"), "last" },
+            };
+            using var answer = await client.PostAsync("/Invoices/Upload?handler=Round", body);
+            return System.Text.Json.JsonDocument.Parse(await answer.Content.ReadAsStringAsync()).RootElement.Clone();
+        }
+
+        var one = await RoundAsync("RUNDE-1", 0, last: false);
+        Assert.Equal((1, System.Text.Json.JsonValueKind.Null), (one.GetProperty("added").GetInt32(), one.GetProperty("url").ValueKind));
+        var two = await RoundAsync("RUNDE-2", 1, last: true);
+        Assert.Equal((2, "/Invoices"), (two.GetProperty("added").GetInt32(), two.GetProperty("url").GetString()));
+        Assert.Contains("2 Belege sind da und werden gelesen.", await AppFixture.TextAsync(client, "/Invoices"), StringComparison.Ordinal);
+    }
 }

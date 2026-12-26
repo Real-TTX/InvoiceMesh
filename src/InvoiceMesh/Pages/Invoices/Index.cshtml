@@ -1,5 +1,8 @@
 @page
 @model InvoiceMesh.Pages.Invoices.IndexModel
+@section Scripts {
+    <script src="~/js/documents.js" asp-append-version="true"></script>
+}
 @functions {
     string Handler(string name)
     {
@@ -8,12 +11,18 @@
     }
 }
 
+@if (Model.Notice is { } notice)
+{
+    <partial name="_Undo" model="notice" />
+}
+
 @if (Model.IsEmpty)
 {
     <div class="mat-empty mat-empty--framed mat-empty--first">
         <span class="mat-empty__icon">@Ui.Icon("file-text")</span>
         <div class="mat-empty__title">Noch keine Belege</div>
         <p>Lade die erste Rechnung hoch.</p>
+        <a class="mat-btn mat-btn--primary" href="/Invoices/Upload">@Ui.Icon("upload")<span>Hochladen</span></a>
     </div>
     return;
 }
@@ -26,13 +35,27 @@
 <div class="mat-list im-documents" data-selectable data-remember-list>
     <partial name="_MatViews" model="Model.Views" />
     <partial name="_MatToolbar" model="Model.Toolbar" />
-    <form id="@InvoiceMesh.Pages.Invoices.IndexModel.BulkForm" method="post" class="mat-bulk" role="region" aria-label="Ausgewählte Belege" data-bulk-bar hidden>
-        <span class="mat-bulk__count"><span data-bulk-count>0</span> ausgewählt</span>
-        <button type="submit" class="mat-btn mat-btn--ghost" formaction="@Handler("Export")">@Ui.Icon("download")<span>Exportieren</span></button>
-        <button type="submit" class="mat-btn mat-btn--ghost" formaction="@Handler("Reviewed")" data-confirm="Die Werte der ausgewählten Belege stimmen mit den Originalen überein?" data-confirm-ok="Als geprüft markieren">@Ui.Icon("check")<span>Geprüft</span></button>
-        <button type="submit" class="mat-btn mat-btn--ghost" formaction="@Handler("Reprocess")">@Ui.Icon("refresh")<span>Neu auslesen</span></button>
-        <button type="submit" class="mat-btn mat-btn--ghost im-danger-text" formaction="@Handler("Delete")" data-confirm="Die ausgewählten Belege löschen?" data-confirm-danger data-confirm-ok="Löschen">@Ui.Icon("trash")<span>Löschen</span></button>
-    </form>
+    @if (Model.Table.Rows.Count > 0)
+    {
+        @* A phone shows the rows as cards that open with a tap: the tick boxes come with this button (documents.js). *@
+        <button type="button" class="mat-btn mat-btn--secondary im-pick" data-pick aria-pressed="false">@Ui.Icon("check-square")<span>Auswählen</span></button>
+    }
     <partial name="_Table" model="Model.Table" />
     <partial name="_MatPager" model="Model.Pager" />
+    <form id="@InvoiceMesh.Pages.Invoices.IndexModel.BulkForm" method="post" class="mat-bulk im-bulk" role="region" aria-label="Ausgewählte Belege" data-bulk-bar data-matching="@Model.Matching" data-most="@InvoiceMesh.Pages.Invoices.IndexModel.MaxSelected" hidden>
+        <input type="hidden" name="All" value="true" disabled data-pick-all />
+        <span class="mat-bulk__count"><span data-bulk-count>0</span> <span data-bulk-words>ausgewählt</span></span>
+        <button type="button" class="mat-btn mat-btn--ghost" data-pick-matching hidden>@Ui.Icon("check-square")<span></span></button>
+        @if (Model.ShowsDeleted)
+        {
+            <button type="submit" class="mat-btn mat-btn--secondary" formaction="@Handler("Restore")">@Ui.Icon("undo")<span>Wiederherstellen</span></button>
+        }
+        else
+        {
+            <button type="submit" class="mat-btn mat-btn--ghost" formaction="@Handler("Export")">@Ui.Icon("download")<span>Exportieren</span></button>
+            <button type="submit" class="mat-btn mat-btn--ghost" formaction="@Handler("Reviewed")" data-confirm="Stimmen die Werte mit den Originalen überein?" data-confirm-ok="Bestätigen">@Ui.Icon("check")<span>Bestätigen</span></button>
+            <button type="submit" class="mat-btn mat-btn--ghost" formaction="@Handler("Reprocess")">@Ui.Icon("refresh")<span>Neu auslesen</span></button>
+            <button type="submit" class="mat-btn mat-btn--ghost im-danger-text" formaction="@Handler("Delete")" data-confirm="Die ausgewählten Belege löschen?" data-confirm-count="Belege löschen?" data-confirm-danger data-confirm-ok="Löschen">@Ui.Icon("trash")<span>Löschen</span></button>
+        }
+    </form>
 </div>

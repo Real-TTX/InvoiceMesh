@@ -5,3 +5,17 @@
 .im-line__more { display: block; font-size: var(--mat-fs-sm); color: var(--mat-text-muted); white-space: pre-line; overflow-wrap: anywhere; }
 /* The head of a card gives its icon a size and a colour; the one inside of a pill has those of the pill. */
 .mat-card__head .mat-pill .mat-icon { width: 14px; height: 14px; color: inherit; }
+
+/* ---- The list of the documents: the bar for what is ticked stays in sight below the list, its actions on the left ---- */
+.im-pick { display: none; order: 1; }
+.im-bulk { order: 4; position: sticky; bottom: 0; z-index: 3; box-shadow: var(--mat-shadow-2); }
+.im-bulk .mat-bulk__count { margin-right: var(--mat-space-2); }
+@media screen and (max-width: 720px) {
+  .im-pick { display: inline-flex; align-self: flex-start; }
+  .im-documents.is-picking .im-rows > tbody > tr { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .im-documents.is-picking .im-rows > tbody > tr > td.mat-table__select { display: flex; align-items: center; justify-content: center; grid-area: 1 / 1 / span 2; min-width: 2.75rem; min-height: 2.75rem; }
+  .im-documents.is-picking .im-rows > tbody > tr > td.mat-table__primary { grid-area: 1 / 2; }
+  .im-documents.is-picking .im-rows > tbody > tr > td.mat-num { grid-area: 1 / 3; }
+  .im-bulk { padding-bottom: calc(var(--mat-space-2) + var(--mat-safe-bottom)); gap: var(--mat-space-1); }
+  .im-bulk .mat-bulk__count { flex-basis: 100%; }
+}
