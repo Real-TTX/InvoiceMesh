@@ -16,6 +16,10 @@
             <div class="mat-alert mat-alert--@(f.Status == FieldStatus.Invalid || (f.Required && f.Value is null) ? "danger" : "info")">@Ui.Icon(f.Status == FieldStatus.Invalid ? "x-circle" : "info")<div class="mat-alert__body">@f.Message</div></div>
         }
         <input type="hidden" name="feld" value="@f.Address" />
+        @if (f.Place is { } place)
+        {
+            <input type="hidden" name="place" value="@place" />
+        }
         <input type="hidden" name="opened" value="@Model.Opened" />
         @if (Model.OpenSource is { } source)
         {

@@ -1,5 +1,6 @@
 using InvoiceMesh.Storage;
 using Microsoft.AspNetCore.Diagnostics;
+using Npgsql;
 
 namespace InvoiceMesh.Configuration;
 
@@ -31,6 +32,23 @@ public static class ErrorAnswers
             pages.UseStatusCodePagesWithReExecute("/Error", "?code={0}");
         });
     }
+
+    /// <summary>
+    /// A character no text can hold (0x00) reaches the database only when somebody puts it into a request on purpose. That is a wrong request (400) and no error of the
+    /// application. Stands inside of the error answers, which say it in words or in JSON.
+    /// </summary>
+    public static void UseTextCheck(this IApplicationBuilder app) => app.Use(async (http, next) =>
+    {
+        try
+        {
+            await next(http);
+        }
+        catch (Exception ex) when (!http.Response.HasStarted && (ex as PostgresException ?? ex.InnerException as PostgresException)?.SqlState is PostgresErrorCodes.CharacterNotInRepertoire or PostgresErrorCodes.UntranslatableCharacter)
+        {
+            http.Response.Clear();
+            http.Response.StatusCode = StatusCodes.Status400BadRequest;
+        }
+    });
 
     private static bool IsApi(PathString path) => path.StartsWithSegments("/api") || path.StartsWithSegments("/signout-backchannel");
 }

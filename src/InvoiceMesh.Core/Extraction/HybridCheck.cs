@@ -25,16 +25,16 @@ public static partial class HybridCheck
 
         if (xml.Get("BT-1") is { } number && !Compact(text).Contains(Compact(number), StringComparison.OrdinalIgnoreCase))
         {
-            yield return Differs($"Die Rechnungsnummer „{number}“ aus dem XML steht nicht auf den Seiten des PDFs. Vergleiche beide, bevor du zahlst.");
+            yield return Differs($"Die Rechnungsnummer „{number}“ aus dem XML steht nicht auf den Seiten des PDFs. Vergleiche beide, bevor du zahlst.", "BT-1");
         }
 
         if (xml.Decimal("BT-112") is { } total && !HasAmount(text, total) && !(xml.Decimal("BT-115") is { } due && HasAmount(text, due)))
         {
-            yield return Differs($"Der Gesamtbetrag {total.ToString("#,##0.00", CultureInfo.GetCultureInfo("de-DE"))} aus dem XML steht nicht auf den Seiten des PDFs. Vergleiche beide, bevor du zahlst.");
+            yield return Differs($"Der Gesamtbetrag {total.ToString("#,##0.00", CultureInfo.GetCultureInfo("de-DE"))} aus dem XML steht nicht auf den Seiten des PDFs. Vergleiche beide, bevor du zahlst.", "BT-112");
         }
     }
 
-    private static ExtractionMessage Differs(string text) => new(MessageSeverity.Warning, Code, text);
+    private static ExtractionMessage Differs(string text, string key) => new(MessageSeverity.Warning, Code, text, Key: key);
 
     /// <summary>Only letters and digits: a number may be printed with spaces or another dash.</summary>
     private static string Compact(string text) => string.Concat(text.Where(char.IsLetterOrDigit));

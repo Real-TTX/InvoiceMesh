@@ -93,7 +93,7 @@ public abstract class InvoicePage(InvoiceService invoices) : PageModelBase
         Head(Title, string.Join(" · ", new[] { Doc.SellerName, amount, Labels.Kind(Ctx.Format) ?? Doc.FormatSummary }.Where(s => !string.IsNullOrWhiteSpace(s))), ("Belege", "/Invoices"), (Title, null));
         ViewData["ActiveHref"] = "/Invoices";
         ViewData["TitlePill"] = Labels.Pill(Doc);
-        var files = Ctx.Files.Count(f => f.RevisionId == Doc.CurrentRevisionId);
+        var files = Ctx.Files.Count(Ctx.IsCurrent);
         Tabs = new LinkTabsModel("Bereiche des Belegs",
         [
             new("document", "Beleg", $"/Invoices/Details?id={Id}", "file-text"),

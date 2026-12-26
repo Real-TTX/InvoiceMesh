@@ -148,8 +148,7 @@ public sealed class DataModel(InvoiceService invoices, DefinitionService definit
             OpenDefinition = Ctx.Schema?.Find(Open.Target)?.Field;
             OpenSource = await SourceOfAsync(Open);
             OpenValue = typed ?? (OpenSource is null ? InputOf(OpenDefinition?.Type, Open.Value) : Ctx.Corrected.Lookup(OpenSource)?.Value);
-            OpenCorrection = Ctx.ActiveCorrections(OpenSource is null ? CorrectionScope.Target : CorrectionScope.Source, report.TargetSchemaId)
-                .FirstOrDefault(c => string.Equals(c.Key, OpenSource ?? Open.Address, StringComparison.OrdinalIgnoreCase))?.Id;
+            OpenCorrection = (OpenSource is null ? Ctx.CorrectionOf(Open) : Ctx.ActiveCorrections(CorrectionScope.Source).FirstOrDefault(c => string.Equals(c.Key, OpenSource, StringComparison.OrdinalIgnoreCase)))?.Id;
         }
     }
 
@@ -199,16 +198,26 @@ public sealed class DataModel(InvoiceService invoices, DefinitionService definit
     /// Saves the open field. One that shows a value of the document as it is corrects the document, so that the page, the list, the XRechnung and every export say the same; any other is set by
     /// hand and counts for the user's fields and exports only.
     /// </summary>
-    public async Task<IActionResult> OnPostFieldAsync(string? feld, string? value, string? reason, string? opened)
+    /// <param name="place">For an entry of a list the item of the document it stands for: its number in <paramref name="feld"/> is another one when somebody deleted a line meanwhile.</param>
+    public async Task<IActionResult> OnPostFieldAsync(string? feld, string? place, string? value, string? reason, string? opened)
     {
-        if (feld is null || !await LoadAsync() || Ctx.Report?.Fields.FirstOrDefault(f => string.Equals(f.Address, feld, StringComparison.OrdinalIgnoreCase)) is not { } outcome || Ctx.Schema?.Find(outcome.Target)?.Field is not { } field)
+        if (feld is null || !await LoadAsync() || Ctx.Report is null)
         {
             return NotFound();
         }
 
+        var target = SchemaDefinition.TargetOf(feld);
+        var outcome = Ctx.Report.Fields.Find(f => place is null ? string.Equals(f.Address, feld, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(f.Place, place, StringComparison.OrdinalIgnoreCase) && string.Equals(f.Target, target, StringComparison.OrdinalIgnoreCase));
+        if (outcome is null || Ctx.Schema?.Find(outcome.Target)?.Field is not { } field)
+        {
+            FlashError("Diesen Eintrag gibt es nicht mehr. Es wurde nichts gespeichert.");
+            return RedirectToPage(new { id = Id });
+        }
+
         var ct = HttpContext.RequestAborted;
         var source = await SourceOfAsync(outcome);
-        var (scope, key) = source is null ? (CorrectionScope.Target, outcome.Address) : (CorrectionScope.Source, source);
+        var (scope, key) = source is null ? (CorrectionScope.Target, feld) : (CorrectionScope.Source, source);
         var shown = await Invoices.ShownAsync(Ctx, FormState.Parse(opened), scope, ct);
         var term = source?[(source.LastIndexOf('/') + 1)..];
         var isUntouched = term is not null ? ValueText.IsUntouched(term, shown(key), value) : string.Equals(InputOf(field.Type, shown(key)).Trim(), (value ?? "").ReplaceLineEndings("\n").Trim(), StringComparison.Ordinal);
@@ -238,7 +247,7 @@ public sealed class DataModel(InvoiceService invoices, DefinitionService definit
 
         try
         {
-            var edit = new DocumentEdit(scope, changes) { Reason = reason, SchemaId = source is null ? Ctx.Report.TargetSchemaId : null, Shown = shown, Looked = source is null ? [] : [key] };
+            var edit = new DocumentEdit(scope, changes) { Reason = reason, SchemaId = source is null ? Ctx.Report.TargetSchemaId : null, Place = source is null ? place : null, Shown = shown, Looked = source is null ? [] : [key] };
             var result = await Invoices.EditAsync(Doc, edit, ct);
             if (result.Conflicts.Count > 0)
             {

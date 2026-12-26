@@ -162,6 +162,7 @@ public sealed class PlatformTests : IClassFixture<AppFixture>
         try
         {
             Assert.Equal("degraded", await CheckAsync("storage"));
+            Assert.DoesNotContain(_app.DataDir, (await api.GetStringAsync("/api/health")).Replace("\\\\", "\\", StringComparison.Ordinal)); // everybody can ask this
         }
         finally
         {

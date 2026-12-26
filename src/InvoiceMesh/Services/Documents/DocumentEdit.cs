@@ -28,6 +28,9 @@ public sealed record DocumentEdit(CorrectionScope Scope, IReadOnlyDictionary<str
     /// <summary>The field list of the changes, when they are about fields of the user.</summary>
     public long? SchemaId { get; init; }
 
+    /// <summary>For an entry of a list of the field list: the item of the document it stands for (<see cref="Core.Mapping.FieldOutcome.Place"/>). The keys of the changes may count it otherwise.</summary>
+    public string? Place { get; init; }
+
     /// <summary>What the form showed under a key. With it a value that somebody else changed meanwhile is not overwritten: nothing is saved, and the answer says what is there now.</summary>
     public Func<string, string?>? Shown { get; init; }
 

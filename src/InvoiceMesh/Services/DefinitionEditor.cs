@@ -134,6 +134,12 @@ public sealed class SchemaFile
         SchemaFile? file;
         try
         {
+            // PostgreSQL keeps no such character, and no name has one.
+            if (text.Contains('\0') || text.Contains("\\u0000", StringComparison.Ordinal))
+            {
+                throw new System.Text.Json.JsonException();
+            }
+
             file = CoreJson.Deserialize<SchemaFile>(text);
             if (file.Schema is null && file.Mapping is null)
             {
@@ -349,8 +355,8 @@ public sealed class DefinitionEditor(ImDbContext db, DefinitionService definitio
     // ------------------------------------------------------------------------------------------------------------ in force
 
     /// <summary>
-    /// Puts the draft in force: the fields and the sources of every mapping, in one transaction. Rules of fields that are gone go with them; corrections and exports follow new
-    /// technical names. The documents are brought up to date in the background afterwards.
+    /// Puts the draft in force: the fields and the sources of every mapping, in one transaction. Rules of fields that are gone go with them, and what was set by hand for such a field ends;
+    /// corrections and exports follow new technical names. The documents are brought up to date in the background afterwards.
     /// </summary>
     public async Task ActivateAsync(long schemaId, string? note, CancellationToken ct = default)
     {
@@ -399,6 +405,7 @@ public sealed class DefinitionEditor(ImDbContext db, DefinitionService definitio
             }
 
             await db.SaveChangesAsync(ct);
+            await EndCorrectionsAsync(work, ct);
             if (work.Renames.Count > 0)
             {
                 await FollowAsync(schemaId, work.Renames, ct);
@@ -410,11 +417,40 @@ public sealed class DefinitionEditor(ImDbContext db, DefinitionService definitio
         updates.Signal();
     }
 
+    /// <summary>
+    /// What a person set by hand for a field that is no longer there ends with it: another field that gets the same technical name has nothing to do with it. The corrections stay in the history
+    /// of their documents, which also says when and by whom the field was deleted.
+    /// </summary>
+    private async Task EndCorrectionsAsync(SchemaWork work, CancellationToken ct)
+    {
+        // A field that stays is in both versions, under its name or under its new one. A name that another field took over is no longer that of the first one.
+        var before = work.ActiveDefinition?.AllFields().Select(f => SchemaDefinition.Target(f.Group.Key, f.Field.Key)).ToList() ?? [];
+        var taken = before.Where(t => KeyRenames.Follow(work.Renames, t) != t).Select(t => KeyRenames.Follow(work.Renames, t)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var stays = before.Where(t => work.Definition.Find(KeyRenames.Follow(work.Renames, t)) is not null && (KeyRenames.Follow(work.Renames, t) != t || !taken.Contains(t))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var corrections = await db.InvoiceCorrection.Where(c => c.Scope == CorrectionScope.Target && c.TargetSchemaId == work.Schema.Id && !c.Ended).ToListAsync(ct);
+        foreach (var document in corrections.Where(c => !stays.Contains(SchemaDefinition.TargetOf(c.Key))).GroupBy(c => c.InvoiceId))
+        {
+            var action = Guid.NewGuid();
+            var active = new InvoiceContext { Doc = new InvoiceDocument { Id = document.Key }, Corrections = [.. document] }.ActiveCorrections().OrderBy(c => c.Id).ToList();
+            db.InvoiceCorrection.AddRange(active.Select(c => new InvoiceCorrection
+            {
+                InvoiceId = c.InvoiceId, Scope = c.Scope, TargetSchemaId = c.TargetSchemaId, Key = c.Key, Place = c.Place, PreviousValue = c.Value, Reverted = true, Ended = true, Reason = "Feld gelöscht", UserName = user.Name, ActionId = action,
+            }));
+            foreach (var correction in document)
+            {
+                correction.Ended = true;
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
     /// <summary>Corrections and exports name fields by their technical names: they take the new ones.</summary>
     private async Task FollowAsync(long schemaId, IReadOnlyList<KeyRename> renames, CancellationToken ct)
     {
         // All new names are worked out before the first is written, so that two fields can swap their names.
-        var corrections = await db.InvoiceCorrection.Where(c => c.Scope == CorrectionScope.Target && c.TargetSchemaId == schemaId).Select(c => new { c.Id, c.Key }).ToListAsync(ct);
+        var corrections = await db.InvoiceCorrection.Where(c => c.Scope == CorrectionScope.Target && c.TargetSchemaId == schemaId && !c.Ended).Select(c => new { c.Id, c.Key }).ToListAsync(ct);
         foreach (var group in corrections.Select(c => (c.Id, c.Key, New: KeyRenames.Follow(renames, c.Key))).Where(c => c.New != c.Key).GroupBy(c => c.New).ToList())
         {
             foreach (var ids in group.Select(c => c.Id).Chunk(1000))

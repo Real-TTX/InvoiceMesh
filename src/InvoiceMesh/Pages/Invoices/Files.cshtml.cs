@@ -21,7 +21,7 @@ public sealed record FileEntry(string Key, string Icon, string Title, string Det
 
 /// <summary>
 /// The outputs of a document, each on its own: the original, the embedded XML, the normalized data, the extracted data, the validation report and the files
-/// InvoiceMesh made (XRechnung, PDF view), each with a preview. Files made from an older revision are marked as such.
+/// InvoiceMesh made (XRechnung, PDF view), each with a preview. Files made before the document changed are marked as such.
 /// </summary>
 public sealed class FilesModel(InvoiceService invoices, FileStoreService files, NavCounts counts) : InvoicePage(invoices)
 {
@@ -60,19 +60,17 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
         (Entries, Older) = ([.. all[true]], [.. all[false]]);
 
         // Without a choice the preview shows what InvoiceMesh made: the XRechnung, else the PDF view, else the data.
-        var key = Show ?? Ctx.Files.Where(IsCurrent).OrderBy(f => f.Kind is GeneratedKind.XRechnungUbl or GeneratedKind.XRechnungCii ? 0 : 1).Select(f => $"g{f.Id}").FirstOrDefault() ?? "normalized";
+        var key = Show ?? Ctx.Files.Where(Ctx.IsCurrent).OrderBy(f => f.Kind is GeneratedKind.XRechnungUbl or GeneratedKind.XRechnungCii ? 0 : 1).Select(f => $"g{f.Id}").FirstOrDefault() ?? "normalized";
         Preview = await PreviewAsync(key, HttpContext.RequestAborted);
         return Page();
     }
 
-    private bool IsCurrent(GeneratedFile f) => f.RevisionId is null || f.RevisionId == Doc.CurrentRevisionId;
-
     private IEnumerable<FileEntry> EntriesOf()
     {
-        foreach (var f in Ctx.Files.OrderByDescending(IsCurrent))
+        foreach (var f in Ctx.Files.OrderByDescending(Ctx.IsCurrent))
         {
             var isPdf = f.Kind == GeneratedKind.Pdf;
-            yield return new FileEntry($"g{f.Id}", isPdf ? "file-text" : "file-code", isPdf ? "PDF-Ansicht" : Labels.Of(f.Kind), $"{f.StoredFile?.FileName} · {Fmt.Moment(f.CreateDate)}", $"/files/generated/{f.Id}?download=1", IsCurrent(f));
+            yield return new FileEntry($"g{f.Id}", isPdf ? "file-text" : "file-code", isPdf ? "PDF-Ansicht" : Labels.Of(f.Kind), $"{f.StoredFile?.FileName} · {Fmt.Moment(f.CreateDate)}", $"/files/generated/{f.Id}?download=1", Ctx.IsCurrent(f));
         }
 
         if (Ctx.NormalizedJson() is not null)

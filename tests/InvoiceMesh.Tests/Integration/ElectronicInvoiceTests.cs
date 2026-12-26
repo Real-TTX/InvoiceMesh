@@ -125,6 +125,44 @@ public sealed class ElectronicInvoiceTests : IClassFixture<AppFixture>
         Assert.NotEqual(ValidationStatus.Invalid, ctx.Doc.ValidationStatus);
         Assert.True(ctx.Doc.XRechnungReady);
         Assert.Contains(ctx.ValidationReport!.Findings, f => f.RuleId == "XSD-ORIGINAL");
+
+        // confirmed as it is now; when the correction is taken back, the error is something to do again
+        await _app.WithScopeAsync(async sp =>
+        {
+            var invoices = sp.GetRequiredService<InvoiceService>();
+            await invoices.MarkReviewedAsync((await invoices.LoadAsync(id))!.Doc);
+        });
+        Assert.False(DocumentViews.IsInReview((await LoadAsync(id)).Doc));
+        await _app.WithScopeAsync(async sp =>
+        {
+            var invoices = sp.GetRequiredService<InvoiceService>();
+            await invoices.RevertCorrectionAsync((await invoices.LoadAsync(id))!.Doc, ctx.Corrections.Single(c => c.Key == "BT-109").Id);
+        });
+        Assert.True(DocumentViews.IsInReview((await LoadAsync(id)).Doc));
+    }
+
+    [DatabaseFact]
+    public async Task What_was_said_about_a_value_is_settled_once_it_is_corrected_or_its_line_deleted()
+    {
+        var id = await AddAsync("xrechnung/simple-ubl.xml", "einv-6", ("<cbc:IssueDate>2016-04-04<", "<cbc:IssueDate>4. April<"), ("<cbc:LineExtensionAmount currencyID=\"EUR\">26.07<", "<cbc:LineExtensionAmount currencyID=\"EUR\">26,07<"));
+        Assert.Equal([("DATE-FORMAT", "BT-2"), ("NUMBER-FORMAT", "BG-25[2]/BT-131")], Said(await LoadAsync(id)));
+
+        await CorrectAsync(id, ("BT-2", "2016-04-04"));
+        var ctx = await LoadAsync(id);
+        Assert.Equal([("NUMBER-FORMAT", "BG-25[2]/BT-131")], Said(ctx));
+
+        // the correction is taken back: the value is the one that was read again, and so is what was said about it
+        await _app.WithScopeAsync(async sp =>
+        {
+            var invoices = sp.GetRequiredService<InvoiceService>();
+            await invoices.RevertCorrectionAsync((await invoices.LoadAsync(id))!.Doc, ctx.Corrections.Single(c => c.Key == "BT-2").Id);
+        });
+        Assert.Equal(2, Said(await LoadAsync(id)).Count());
+
+        await CorrectAsync(id, [.. ctx.Extracted.Items(SemanticCatalog.Lines)[1].All("BG-25[2]").Select(v => (v.Key, (string?)null))]);
+        Assert.Equal([("DATE-FORMAT", "BT-2")], Said(await LoadAsync(id)));
+
+        static IEnumerable<(string, string?)> Said(InvoiceContext c) => c.ValidationReport!.Findings.Where(f => f.RuleId is "DATE-FORMAT" or "NUMBER-FORMAT").Select(f => (f.RuleId, f.Location));
     }
 
     [DatabaseFact]

@@ -60,6 +60,7 @@ public sealed class AccountSecurityTests
         Assert.Equal(10, await AllowedAsync(() => new HttpRequestMessage(HttpMethod.Get, "/Account/Login")));
 
         Assert.Equal(4, await AllowedAsync(() => new HttpRequestMessage(HttpMethod.Get, "/s/11111111-1111-1111-1111-111111111111")));
+        Assert.Equal(10, await AllowedAsync(() => new HttpRequestMessage(HttpMethod.Get, "/s/11111111-1111-1111-1111-111111111111/page/abc/1"))); // the pictures of a long document do not use it up
         Assert.Equal(5, await AllowedAsync(() => new HttpRequestMessage(HttpMethod.Get, "/api/v1/invoices")));
         Assert.Equal(10, await AllowedAsync(() => new HttpRequestMessage(HttpMethod.Get, "/Invoices")));
 

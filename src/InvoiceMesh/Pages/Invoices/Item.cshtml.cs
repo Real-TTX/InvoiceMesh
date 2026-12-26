@@ -64,6 +64,8 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
 
     public bool IsNew { get; private set; }
 
+    private bool IsNewLine => IsNew && string.Equals(Group, SemanticCatalog.Lines, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Values of it were read with doubt; saving the page says that a person has looked at them.</summary>
     public bool IsUnsure { get; private set; }
 
@@ -114,13 +116,19 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
             return Back();
         }
 
-        await ShowAsync(id => Ctx.Corrected.Lookup(Key(id))?.Value);
+        await ShowAsync(id => Ctx.Corrected.Lookup(Key(id))?.Value ?? (id == LineNumbers.Term && IsNewLine ? LineNumbers.Next(Ctx.Corrected.Items(Group)) : null));
         return Page();
     }
 
     private async Task ShowAsync(Func<string, string?> value)
     {
         var (name, main) = Groups[Group];
+        if (IsNewLine)
+        {
+            // The number is filled in, and a person has to see what is filled in.
+            main = [LineNumbers.Term, .. main];
+        }
+
         Head(IsNew ? $"{name} hinzufügen" : Name, Title, ("Belege", "/Invoices"), (Title, $"/Invoices/Details?id={Id}"), (IsNew ? "Neu" : Name, null));
         ViewData["ActiveHref"] = "/Invoices";
         ViewData["Tabs"] = null;
@@ -201,7 +209,7 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
         }
 
         // Its number alone is no line.
-        if (IsNew && ModelState.IsValid && !changes.Any(c => c.Value is not null && c.Key != Key("BT-126")))
+        if (IsNew && ModelState.IsValid && !changes.Any(c => c.Value is not null && c.Key != Key(LineNumbers.Term)))
         {
             ModelState.AddModelError("", "Gib mindestens einen Wert ein.");
         }

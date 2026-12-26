@@ -87,10 +87,10 @@ public sealed class ProcessingTests : IClassFixture<AppFixture>
     public async Task The_two_lanes_do_not_wait_for_each_other()
     {
         var queue = new ProcessingQueue();
-        queue.Enqueue(1, ProcessingQueue.LaneOf("Image"));
-        queue.Enqueue(2, ProcessingQueue.LaneOf("Image"));
-        queue.Enqueue(3, ProcessingQueue.LaneOf("Xml"));
-        queue.Enqueue(4, ProcessingQueue.LaneOf("Pdf"));
+        queue.Enqueue(1, ProcessingQueue.LaneOf("Image", 20_000));
+        queue.Enqueue(2, ProcessingQueue.LaneOf("Image", 20_000));
+        queue.Enqueue(3, ProcessingQueue.LaneOf("Xml", 20_000));
+        queue.Enqueue(4, ProcessingQueue.LaneOf("Pdf", 20_000));
 
         static async Task<long> FirstAsync(IAsyncEnumerable<long> lane)
         {

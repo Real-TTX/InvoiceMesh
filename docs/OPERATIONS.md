@@ -24,7 +24,7 @@ environment variables, which win over the file and are never written back:
 | `MAT_PUBLIC_URL` (or `INVOICEMESH__Server__PublicUrl`) | the address people use: in the links that are handed on, and with `https://` every cookie is `Secure` and HSTS is sent |
 | `INVOICEMESH__Server__TrustedProxies` | addresses or networks of the reverse proxies whose `X-Forwarded-*` headers count, separated by commas; default: the private networks |
 | `INVOICEMESH__Server__ForceSecureCookie` | `true`: cookies are `Secure` whatever the request says (only for an installation that is never opened over http) |
-| `INVOICEMESH__Server__TimeZone` | default `Europe/Berlin` |
+| `INVOICEMESH__Server__TimeZone`, or `TZ` | the time zone for dates and plans, default `Europe/Berlin`; an unknown name is written to the log and stands on *Einstellungen › System* |
 | `INVOICEMESH__Security__SignInsPerMinute` / `__SharesPerMinute` / `__ApiRequestsPerMinute` | limits per address (10 / 60 / 120) |
 | `MATIDENTITY_AUTHORITY`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_INTERNAL_URL` | sign-in through MatIdentity; e-mail and password keep working |
 | `MAT_API_KEY`, `MAT_FRAME_ANCESTORS` | the platform contract (`/api`, see below) and the origins that may show InvoiceMesh in a frame |
@@ -55,7 +55,7 @@ the database does not answer; `degraded` (200) names what does not work. The ima
 - Accounts are local (the e-mail address is the sign-in name); with MatIdentity connected, *Mit MatIdentity anmelden* stands beside it.
 - The first visitor becomes the administrator. Set `INVOICEMESH_SETUP_CODE` when the address can be reached by others before that: then the page asks for the code.
 - A session is a row in the database; the cookie only names it. The keys that protect the cookie are in `/data/keys`, so a restart of the container keeps everybody signed in.
-  **Lose `/data/keys` and everybody has to sign in again; saved passwords (NAS) have to be entered again.**
+  **Lose `/data/keys` and everybody has to sign in again; saved passwords (NAS, mailboxes, webhooks) and second factors have to be set up again.**
 - TOTP (RFC 6238): *Mein Konto › Zweiter Faktor*, QR code, ten recovery codes. A code works once. An administrator can remove it. *Einstellungen › Sicherheit* can require it for
   administrators: who has none is led to it and gets nowhere else.
 - Five wrong passwords from one address lock the account for that address for 15 minutes; the owner can still sign in from elsewhere. Whether the address exists, the password is

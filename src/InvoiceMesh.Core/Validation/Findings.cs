@@ -59,6 +59,9 @@ public sealed class ValidationReport
     /// </summary>
     public ValidationStatus Status => Findings.Any(f => f.Severity == Severity.Error && IsAboutInvoice(f)) ? ValidationStatus.Invalid : Errors + Warnings > 0 ? ValidationStatus.Warnings : ValidationStatus.Valid;
 
+    /// <summary>The verdict about the invoice alone, whatever fields this installation has for it: for a recipient.</summary>
+    public ValidationStatus StatusOfInvoice() => new ValidationReport { Findings = [.. Findings.Where(IsAboutInvoice)] }.Status;
+
     /// <summary>False for what is about the target schema and the mapping of this installation.</summary>
     public static bool IsAboutInvoice(Finding finding) => finding.Scope is not (CheckScope.Schema or CheckScope.Mapping);
 

@@ -33,12 +33,15 @@ public static class RequestLimits
             {
                 var path = http.Request.Path;
                 return HttpMethods.IsPost(http.Request.Method) && SignInPages.Any(p => path.StartsWithSegments(p)) ? Window(http, "signin", signIns)
-                    : path.StartsWithSegments("/s") ? Window(http, "share", shares)
+                    : path.StartsWithSegments("/s", out var shared) ? IsPicture(shared) ? Window(http, "sharepicture", shares * 10) : Window(http, "share", shares)
                     : path.StartsWithSegments("/api/v1") ? Window(http, "api", api)
                     : RateLimitPartition.GetNoLimiter("none");
             });
         });
     }
+
+    /// <summary>A drawn page of a shared document (/s/{token}/page/…): a document has many, and they are only read. In one window with the rest a long one would stay empty at the second look.</summary>
+    private static bool IsPicture(PathString shared) => shared.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries) is [_, "page", ..];
 
     /// <summary>
     /// The body of a request that nobody is signed in for: a form with a few fields, never a file. The large limit of the server is for uploads, and an anonymous

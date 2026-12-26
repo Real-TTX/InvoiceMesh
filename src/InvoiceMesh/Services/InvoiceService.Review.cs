@@ -89,7 +89,7 @@ public sealed partial class InvoiceService
         await EventAsync(doc, "Wiederhergestellt", "Der Beleg ist wieder in den Listen.", ct);
         if (isWaiting)
         {
-            queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind));
+            queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind, doc.SizeBytes));
         }
 
         return doc;

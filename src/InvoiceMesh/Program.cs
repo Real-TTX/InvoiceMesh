@@ -22,6 +22,8 @@ using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 
+CoreFiles.Prevent();
+
 // The image checks itself (HEALTHCHECK in the Dockerfile): it needs no curl.
 if (args.Contains("--healthcheck"))
 {
@@ -212,6 +214,11 @@ builder.Services.AddTrustedProxies();
 builder.Services.AddRequestLimits();
 
 var app = builder.Build();
+if (Fmt.UnknownZone is { } unknownZone)
+{
+    app.Logger.LogWarning("There is no time zone {Unknown}: {Zone} is used (INVOICEMESH__Server__TimeZone or TZ).", unknownZone, Fmt.Zone.Id);
+}
+
 var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
 
 await DatabaseInitializer.InitializeAsync(app.Services, config, logger);
@@ -226,6 +233,7 @@ app.UseErrorAnswers(app.Environment.IsDevelopment());
 
 // The API answers its failures itself, as JSON with a code and a message.
 app.UseInvoiceApiErrors();
+app.UseTextCheck();
 
 app.Use(async (context, next) =>
 {
@@ -407,7 +415,7 @@ app.MapGet("/s/{token:guid}/file/{what}", async (Guid token, string what, long? 
             return await invoices.AttachmentAsync(link.InvoiceId, (int)fileId.Value, http.RequestAborted) is { } attached ? Results.File(attached.Bytes, "application/octet-stream", attached.Name) : Results.NotFound();
         case "generated" when link.AllowGenerated && fileId is { } gid:
             // Only a file made from the data the page shows: one of an earlier state would contradict them.
-            var generated = await ShareService.Current(db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile), link.Invoice!).FirstOrDefaultAsync(f => f.Id == gid);
+            var generated = await GeneratedFiles.Current(db).AsNoTracking().Include(f => f.StoredFile).FirstOrDefaultAsync(f => f.Id == gid && f.InvoiceId == link.InvoiceId);
             return generated?.StoredFile is null ? Results.NotFound() : await FileResults.SendAsync(http, files, generated.StoredFile, generated.StoredFile.FileName, forceDownload: true);
         case "report" when link.AllowGenerated:
             var ctx = await invoices.LoadAsync(link.InvoiceId);

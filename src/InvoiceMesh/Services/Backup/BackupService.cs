@@ -16,7 +16,9 @@ namespace InvoiceMesh.Services.Backup;
 public sealed record BackupFileEntry(long Id, string StorageKey, string Entry, string Sha256, long Size, string? Name = null);
 
 /// <summary>What is inside a backup: the version of the application, the tables with their columns and the files with their checksums.</summary>
-public sealed record BackupManifest(int Format, string App, DateTime CreatedUtc, BackupScope Scope, string? Migration, List<TableInfo> Tables, List<BackupFileEntry> Files, bool HasSettings, List<string> Problems);
+/// <param name="Keys">The names of the keys the passwords in this backup are protected with. The keys themselves are only in a backup with a passphrase.</param>
+public sealed record BackupManifest(
+    int Format, string App, DateTime CreatedUtc, BackupScope Scope, string? Migration, List<TableInfo> Tables, List<BackupFileEntry> Files, bool HasSettings, List<string> Problems, List<string>? Keys = null);
 
 /// <summary>A backup that was just made: the file (the caller deletes it) and what is in it.</summary>
 public sealed record BackupFile(string Path, BackupManifest Manifest);
@@ -34,9 +36,9 @@ public sealed record RestoreResult(int Tables, long Rows, int Files, bool Settin
 public sealed class BackupException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// Makes backups and restores them. A backup is one zip: the tables of the database (binary COPY), the settings (without the database password) and the key
-/// ring that protects the secrets in them, and, when the plan says so, every stored file (pictures of pages are made again when they are needed). It can be
-/// encrypted with a passphrase. A restore reads the whole backup first (<see cref="CheckAsync"/>), makes a safety copy of the current system in the volume, brings
+/// Makes backups and restores them. A backup is one zip: the tables of the database (binary COPY), the settings (without the database password) and, when the
+/// plan says so, every stored file (pictures of pages are made again when they are needed). It can be encrypted with a passphrase. Only then it holds the key ring
+/// too, which opens every stored password and signs the cookies: in a file anybody can open it would be the key to the installation. A restore reads the whole backup first (<see cref="CheckAsync"/>), makes a safety copy of the current system in the volume, brings
 /// the files back, and only then replaces the database in one transaction: until that moment nothing has changed.
 /// </summary>
 public sealed class BackupService(
@@ -73,7 +75,7 @@ public sealed class BackupService(
         string? encryptedPath = null;
         try
         {
-            var manifest = await WriteArchiveAsync(zipPath, scope, ct);
+            var manifest = await WriteArchiveAsync(zipPath, scope, withKeys: !string.IsNullOrEmpty(passphrase), ct);
             if (string.IsNullOrEmpty(passphrase))
             {
                 return new BackupFile(zipPath, manifest);
@@ -101,7 +103,7 @@ public sealed class BackupService(
         }
     }
 
-    private async Task<BackupManifest> WriteArchiveAsync(string path, BackupScope scope, CancellationToken ct)
+    private async Task<BackupManifest> WriteArchiveAsync(string path, BackupScope scope, bool withKeys, CancellationToken ct)
     {
         var problems = new List<string>();
         List<TableInfo> tables;
@@ -112,13 +114,13 @@ public sealed class BackupService(
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
         {
             tables = await database.ExportAsync(zip, ct);
-            hasSettings = AddSettings(zip);
+            hasSettings = AddSettings(zip, withKeys, out var keys);
             if (scope == BackupScope.SystemAndFiles)
             {
                 await AddFilesAsync(zip, fileEntries, problems, ct);
             }
 
-            var manifest = new BackupManifest(FormatVersion, AppVersion.Current, clock.GetUtcNow().UtcDateTime, scope, await database.LatestMigrationAsync(ct), tables, fileEntries, hasSettings, problems);
+            var manifest = new BackupManifest(FormatVersion, AppVersion.Current, clock.GetUtcNow().UtcDateTime, scope, await database.LatestMigrationAsync(ct), tables, fileEntries, hasSettings, problems, keys);
             var entry = zip.CreateEntry("manifest.json", CompressionLevel.Optimal);
             await using var writer = entry.Open();
             await JsonSerializer.SerializeAsync(writer, manifest, Json, ct);
@@ -126,8 +128,8 @@ public sealed class BackupService(
         }
     }
 
-    /// <summary>The settings without the section of the database (its password must not end up in a backup in clear text) and the key ring.</summary>
-    private bool AddSettings(ZipArchive zip)
+    /// <summary>The settings without the section of the database (its password must not end up in a backup in clear text), and the key ring when nobody can open the backup without a passphrase.</summary>
+    private bool AddSettings(ZipArchive zip, bool withKeys, out List<string> names)
     {
         var configPath = Path.Combine(config.DataDir, "config", "app.json");
         var any = false;
@@ -142,10 +144,12 @@ public sealed class BackupService(
             any = true;
         }
 
+        names = [];
         var keys = Path.Combine(config.DataDir, "keys");
-        if (Directory.Exists(keys))
+        foreach (var file in Directory.Exists(keys) ? Directory.EnumerateFiles(keys) : [])
         {
-            foreach (var file in Directory.EnumerateFiles(keys))
+            names.Add(Path.GetFileName(file));
+            if (withKeys)
             {
                 zip.CreateEntryFromFile(file, "settings/keys/" + Path.GetFileName(file), CompressionLevel.Optimal);
                 any = true;
@@ -509,6 +513,11 @@ public sealed class BackupService(
             }
 
             var settings = options.Settings && manifest.HasSettings && RestoreSettings(zip, notes);
+            if (manifest.Keys?.Exists(k => !File.Exists(Path.Combine(config.DataDir, "keys", Path.GetFileName(k)))) == true)
+            {
+                notes.Add("Gespeicherte Passwörter (NAS, Postfächer) und zweite Faktoren sind nicht dabei: Richte sie neu ein.");
+            }
+
             await log.LogAsync("Sicherung wiederhergestellt", "Backup", null, $"Stand {Fmt.Moment(manifest.CreatedUtc)}, Version {manifest.App}");
             return new RestoreResult(manifest.Tables.Count, manifest.Tables.Sum(t => t.Rows), stored.Count, settings, safety, notes);
         }

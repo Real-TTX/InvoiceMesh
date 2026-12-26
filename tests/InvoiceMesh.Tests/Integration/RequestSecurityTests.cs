@@ -1,9 +1,12 @@
 using System.Net;
+using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
 using InvoiceMesh.Services.Automation;
+using InvoiceMesh.Services.Processing;
 using InvoiceMesh.Storage;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -81,6 +84,44 @@ public sealed class RequestSecurityTests : IClassFixture<AppFixture>
     }
 
     [DatabaseFact]
+    public async Task A_document_waits_for_a_database_that_is_away_and_goes_on_by_itself()
+    {
+        await _app.EnsureAdminAsync();
+        var id = (await _app.CreateDocumentAsync("CUT")).Document.Id;
+        await _app.WaitForQueueAsync();
+
+        // Waiting in the table; into the queue it gets while the database is away.
+        await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Invoice.Where(i => i.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.ProcessingStatus, ProcessingStatus.Queued).SetProperty(i => i.InvoiceNumber, (string?)null)));
+
+        await ServerAsync($"ALTER DATABASE \"{_app.DatabaseName}\" ALLOW_CONNECTIONS false");
+        try
+        {
+            await ServerAsync($"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{_app.DatabaseName}'");
+            _app.Services.GetRequiredService<ProcessingQueue>().Enqueue(id);
+            await Task.Delay(1500);
+        }
+        finally
+        {
+            await ServerAsync($"ALTER DATABASE \"{_app.DatabaseName}\" ALLOW_CONNECTIONS true");
+        }
+
+        for (var i = 0; ; i++)
+        {
+            var doc = await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Invoice.AsNoTracking().FirstAsync(d => d.Id == id));
+            if (doc.ProcessingStatus == ProcessingStatus.Processed)
+            {
+                Assert.Equal("RE-CUT", doc.InvoiceNumber);
+                Assert.Equal(0, doc.ProcessingAttempts);
+                break;
+            }
+
+            Assert.True(i < 100, $"{doc.ProcessingStatus} {doc.ProcessingError}");
+            await Task.Delay(200);
+        }
+    }
+
+    [DatabaseFact]
     public async Task The_api_answers_an_error_of_its_own_as_json_with_the_true_status()
     {
         await _app.EnsureAdminAsync();
@@ -108,6 +149,16 @@ public sealed class RequestSecurityTests : IClassFixture<AppFixture>
     }
 
     [DatabaseFact]
+    public async Task A_character_no_text_can_hold_is_a_wrong_request_and_no_error_of_the_application()
+    {
+        await _app.EnsureAdminAsync();
+        using var client = _app.NewClient();
+        await AppFixture.LoginAsync(client, "admin@example.com", "Start12345");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/Invoices?q=%00")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/Invoices?q=%27%25_")).StatusCode);
+    }
+
+    [DatabaseFact]
     public async Task A_missing_original_is_a_sentence_and_not_an_error_page_of_the_server()
     {
         await _app.EnsureAdminAsync();
@@ -120,6 +171,11 @@ public sealed class RequestSecurityTests : IClassFixture<AppFixture>
         var response = await client.GetAsync($"/files/{document.Id}/original");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Contains("Gerade nicht erreichbar", await AppFixture.TextAsync(response));
+
+        // The page of the original says it in its place, with what is known of the file.
+        var page = await client.GetAsync($"/Invoices/Original?id={document.Id}");
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Contains("Die Datei fehlt im Speicher.", await AppFixture.TextAsync(page));
     }
 
     private static async Task ServerAsync(string sql)

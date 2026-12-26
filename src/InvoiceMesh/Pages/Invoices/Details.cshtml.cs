@@ -47,7 +47,7 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
     public string? XRechnungWarning => Ctx.XRechnungLoss(Invoices.DefaultSyntax(Ctx.Format)) is { } loss ? $"{loss} Trotzdem erstellen?" : null;
 
     /// <summary>The XRechnung of the data as they are now; one that was written before a correction does not count.</summary>
-    public GeneratedFile? XRechnung => Ctx.Files.FirstOrDefault(f => f.RevisionId == Doc.CurrentRevisionId && f.Kind is GeneratedKind.XRechnungUbl or GeneratedKind.XRechnungCii);
+    public GeneratedFile? XRechnung => Ctx.Files.FirstOrDefault(f => Ctx.IsCurrent(f) && GeneratedFiles.IsXRechnung(f.Kind));
 
     public async Task<IActionResult> OnGetAsync()
     {

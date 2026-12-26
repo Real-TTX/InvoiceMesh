@@ -279,7 +279,7 @@ public static class InvoiceApi
                 id = f.Id,
                 kind = f.Kind,
                 fileName = f.StoredFile?.FileName,
-                current = f.RevisionId is null || f.RevisionId == d.CurrentRevisionId,
+                current = ctx.IsCurrent(f),
                 check = f.Check,
                 url = $"/api/v1/invoices/{d.Id}/files/{f.Id}",
             }),
@@ -308,7 +308,7 @@ public static class InvoiceApi
         validationStatus = d.ValidationStatus,
         errors = d.ErrorCount,
         warnings = d.WarningCount,
-        needsReview = d.NeedsReview,
+        needsReview = DocumentViews.IsInReview(d),
         xrechnungReady = d.XRechnungReady,
         format = d.FormatSummary ?? d.FormatCode,
         invoiceNumber = d.InvoiceNumber,
@@ -376,9 +376,7 @@ public static class InvoiceApi
             return NoDocument();
         }
 
-        var file = await db.GeneratedFile.AsNoTracking().Include(f => f.StoredFile)
-            .Where(f => f.InvoiceId == id && (f.Kind == GeneratedKind.XRechnungUbl || f.Kind == GeneratedKind.XRechnungCii) && (f.RevisionId == null || f.RevisionId == doc.CurrentRevisionId))
-            .OrderByDescending(f => f.Id).FirstOrDefaultAsync(http.RequestAborted);
+        var file = await GeneratedFiles.CurrentXRechnung(db).AsNoTracking().Include(f => f.StoredFile).Where(f => f.InvoiceId == id).OrderByDescending(f => f.Id).FirstOrDefaultAsync(http.RequestAborted);
         return file?.StoredFile is null
             ? doc.XRechnungReady
                 ? Error(409, ApiError.NotReady, "Für die aktuellen Daten gibt es noch keine XRechnung. Erzeuge sie beim Beleg unter „Ausgaben“.")

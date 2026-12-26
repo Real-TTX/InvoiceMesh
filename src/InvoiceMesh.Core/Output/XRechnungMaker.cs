@@ -116,10 +116,10 @@ public static class XRechnungMaker
     private static List<XRechnungLoss> Lost(XRechnungSource source, XElement? root, InvoiceSyntax original, byte[] xml)
     {
         var written = XmlNames.Load(xml).Root!;
-        var back = XmlInvoiceReader.ReadSemantic(written, XmlInvoiceReader.Classify(written).Syntax, [], out _).All().Select(v => v.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var items = back.Select(ItemOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var back = XmlInvoiceReader.ReadSemantic(written, XmlInvoiceReader.Classify(written).Syntax, [], out _).All().ToDictionary(v => v.Key, v => v.Value.Value, StringComparer.OrdinalIgnoreCase);
+        var items = back.Keys.Select(ItemOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var lost = source.Doc.All()
-            .Where(v => !back.Contains(v.Key) && v.Key is not ("BT-24" or "BT-23") && !IsWithout(source.Doc, v.Key, v.Value.Value))
+            .Where(v => (!back.TryGetValue(v.Key, out var there) || IsOtherNumber(v.Key, v.Value.Value, there)) && v.Key is not ("BT-24" or "BT-23") && !IsWithout(source.Doc, v.Key, v.Value.Value))
             .Select(v => new XRechnungLoss(v.Key, SemanticCatalog.LabelOfKey(v.Key), v.Value.Value, ItemOf(v.Key) is { Length: > 0 } item && !items.Contains(item)))
             .ToList();
         if (root is not null && original is InvoiceSyntax.Ubl or InvoiceSyntax.Cii)
@@ -130,6 +130,9 @@ public static class XRechnungMaker
 
         return lost;
     }
+
+    /// <summary>The number of a line that another line has too cannot stand in the file, which names every line by a number of its own.</summary>
+    private static bool IsOtherNumber(string key, string value, string written) => key.EndsWith("/" + LineNumbers.Term, StringComparison.OrdinalIgnoreCase) && value != written;
 
     /// <summary>The item a key is in ("BG-25[1]/BG-DEX-01[3]"), or nothing for a term of the document.</summary>
     private static string ItemOf(string key) => key.LastIndexOf(']') is var end and > 0 ? key[..(end + 1)] : "";

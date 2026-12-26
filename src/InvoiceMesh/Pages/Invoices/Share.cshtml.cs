@@ -73,6 +73,18 @@ public sealed class ShareModel(InvoiceService invoices, ShareService shares, Act
         return true;
     }
 
+    /// <summary>Whoever can hand a document on can stop that again, without an administrator.</summary>
+    public async Task<IActionResult> OnPostRevokeAsync(long link)
+    {
+        if (!await LoadAsync() || !(await shares.OfInvoiceAsync(Id, HttpContext.RequestAborted)).Exists(l => l.Id == link) || await shares.RevokeAsync(link, HttpContext.RequestAborted) is null)
+        {
+            return NotFound();
+        }
+
+        Flash("Widerrufen. Wer den Link hat, sieht nichts mehr.");
+        return RedirectToPage(new { id = Id });
+    }
+
     public async Task<IActionResult> OnPostAsync()
     {
         if (Input.UsePassword && string.IsNullOrWhiteSpace(Input.Password))

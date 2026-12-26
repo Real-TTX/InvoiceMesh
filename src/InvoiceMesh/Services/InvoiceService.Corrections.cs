@@ -35,6 +35,31 @@ public sealed partial class InvoiceService
         return index < items.Count && items[index].All("").Any() ? edit.Item : throw new InvoiceException($"{DocumentEdit.NameOf(edit.Item)} ist inzwischen gelöscht.");
     }
 
+    /// <summary>
+    /// The field of the user a change is about. The entries of a list are counted again when somebody deletes a line, so the address the form was opened with may be that of another entry now: with
+    /// the item of the document it stands for the right one is found, or none.
+    /// </summary>
+    private static FieldOutcome? FieldOf(DocumentEdit edit, string address, InvoiceContext context)
+        => context.Report is not { } report || report.TargetSchemaId != edit.SchemaId ? null
+            : edit.Place is null ? report.Fields.Find(f => string.Equals(f.Address, address, StringComparison.OrdinalIgnoreCase))
+            : report.Fields.Find(f => string.Equals(f.Place, edit.Place, StringComparison.OrdinalIgnoreCase) && string.Equals(f.Target, SchemaDefinition.TargetOf(address), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// A new line has a number of its own, without one no invoice is valid. The form proposed the next one, and somebody else may have taken it since: then it is the one after that.
+    /// </summary>
+    private static IReadOnlyDictionary<string, string?> WithNumber(DocumentEdit edit, string item, InvoiceContext context)
+    {
+        if (!item.StartsWith(SemanticCatalog.Lines + "[", StringComparison.OrdinalIgnoreCase) || edit.Changes.Values.All(string.IsNullOrWhiteSpace))
+        {
+            return edit.Changes;
+        }
+
+        var (lines, key) = (context.Corrected.Items(SemanticCatalog.Lines), $"{edit.Item}/{LineNumbers.Term}");
+        var number = edit.Changes.GetValueOrDefault(key);
+        return string.IsNullOrWhiteSpace(number) || lines.Any(l => string.Equals(l.Get(LineNumbers.Term), number.Trim(), StringComparison.OrdinalIgnoreCase))
+            ? new Dictionary<string, string?>(edit.Changes, StringComparer.OrdinalIgnoreCase) { [key] = LineNumbers.Next(lines) } : edit.Changes;
+    }
+
     /// <summary>What a form showed when it was opened, by key. Without a state (or with one that is gone) it is what the document says now.</summary>
     public async Task<Func<string, string?>> ShownAsync(InvoiceContext ctx, FormState? opened, CorrectionScope scope, CancellationToken ct = default)
     {
@@ -79,14 +104,17 @@ public sealed partial class InvoiceService
         }
 
         var keys = changed.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var active = context.ActiveCorrections(CorrectionScope.Target, context.Report!.TargetSchemaId).ToDictionary(c => c.Key, StringComparer.OrdinalIgnoreCase);
         var names = new List<string>();
-        foreach (var field in manual.Where(f => active.ContainsKey(f.Address) && sources.All(f).Any(keys.Contains)))
+        foreach (var field in manual.Where(f => sources.All(f).Any(keys.Contains)))
         {
-            var correction = active[field.Address];
+            if (context.CorrectionOf(field) is not { } correction)
+            {
+                continue;
+            }
+
             db.InvoiceCorrection.Add(new InvoiceCorrection
             {
-                InvoiceId = context.Doc.Id, Scope = CorrectionScope.Target, TargetSchemaId = correction.TargetSchemaId, Key = correction.Key, PreviousValue = correction.Value, Reverted = true,
+                InvoiceId = context.Doc.Id, Scope = CorrectionScope.Target, TargetSchemaId = correction.TargetSchemaId, Key = correction.Key, Place = correction.Place, PreviousValue = correction.Value, Reverted = true,
                 Reason = "Der Wert im Beleg wurde geändert", UserName = user.Name, ActionId = action,
             });
             names.Add($"{field.GroupLabel}: {field.FieldLabel}");
@@ -122,8 +150,8 @@ public sealed partial class InvoiceService
     public async Task<string?> UndoAsync(InvoiceDocument doc, Guid action, CancellationToken ct = default)
     {
         using var turn = await TurnAsync(doc, ct);
-        var all = await db.InvoiceCorrection.AsNoTracking().Where(c => c.InvoiceId == doc.Id).OrderBy(c => c.Id).ToListAsync(ct);
-        var perKey = all.ToLookup(c => (c.Scope, c.TargetSchemaId, Key: c.Key.ToUpperInvariant()));
+        var all = await db.InvoiceCorrection.AsNoTracking().Where(c => c.InvoiceId == doc.Id && !c.Ended).OrderBy(c => c.Id).ToListAsync(ct);
+        var perKey = all.ToLookup(c => (c.Scope, c.TargetSchemaId, Subject: c.Subject.ToUpperInvariant()));
         var mine = perKey.Select(g => g.ToList()).Where(g => g[^1].ActionId == action).ToList();
         if (mine.Count == 0)
         {
@@ -138,7 +166,7 @@ public sealed partial class InvoiceService
             var (last, before) = (g[^1], g.Count > 1 ? g[^2] : null);
             return new InvoiceCorrection
             {
-                InvoiceId = doc.Id, Scope = last.Scope, TargetSchemaId = last.TargetSchemaId, Key = last.Key, PreviousValue = last.Value, Reason = reason, ActionId = again, UserName = user.Name,
+                InvoiceId = doc.Id, Scope = last.Scope, TargetSchemaId = last.TargetSchemaId, Key = last.Key, Place = last.Place, PreviousValue = last.Value, Reason = reason, ActionId = again, UserName = user.Name,
                 Value = before is { Reverted: false } ? before.Value : null, Reverted = before is null or { Reverted: true },
             };
         }));

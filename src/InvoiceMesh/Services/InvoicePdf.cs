@@ -221,9 +221,10 @@ public sealed partial class InvoicePdf
             table.Cell().Padding(6).Text("Keine Positionen erkannt.").FontColor(Muted).Italic();
         }
 
+        var numbers = LineNumbers.Unique(lines);
         for (var i = 0; i < lines.Count; i++)
         {
-            LineRows(table, lines[i], (i + 1).ToString(CultureInfo.InvariantCulture), currency, 0);
+            LineRows(table, lines[i], numbers[i], currency, 0);
         }
     });
 
@@ -431,9 +432,10 @@ public sealed partial class InvoicePdf
             text.Span(uncertain == 1 ? " 1 Wert ist unsicher gelesen." : $" {uncertain} Werte sind unsicher gelesen.");
         }
 
-        if (c.Validation is { } v)
+        if (c.ValidationReport is { } report)
         {
-            text.Span($" Prüfung: {InvoiceService.ValidationLabel(v.Status)}.");
+            // The view is handed on and stays when the field list changes: it says what holds for the invoice, not for the fields of this installation.
+            text.Span($" Prüfung: {InvoiceService.ValidationLabel(report.StatusOfInvoice())}.");
         }
     });
 
