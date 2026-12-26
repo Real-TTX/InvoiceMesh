@@ -199,9 +199,13 @@ public sealed class SmbShare(SmbOptions options)
                 }
 
                 CheckStatus(opened, "die Datei öffnen");
-                session.Store.GetFileInformation(out var info, handle, FileInformationClass.FileStandardInformation);
-                var length = info is FileStandardInformation standard ? standard.EndOfFile : 0;
-                return new SmbReadStream(session, handle, length, (int)Math.Clamp(session.Client.MaxReadSize, 4096, MaxChunkBytes));
+                CheckStatus(session.Store.GetFileInformation(out var info, handle, FileInformationClass.FileStandardInformation), "die Datei öffnen");
+                if (info is not FileStandardInformation standard)
+                {
+                    throw new StorageException("Die Freigabe sagt nicht, wie groß die Datei ist."); // never taken for an empty one
+                }
+
+                return new SmbReadStream(session, handle, standard.EndOfFile, (int)Math.Clamp(session.Client.MaxReadSize, 4096, MaxChunkBytes));
             }
             catch
             {
@@ -324,12 +328,18 @@ public sealed class SmbShare(SmbOptions options)
 
             var wanted = (int)Math.Min(Math.Min(count, chunk), remaining);
             var status = session.Store.ReadFile(out var data, handle, _position, wanted);
-            if (status == NTStatus.STATUS_END_OF_FILE || data is null || data.Length == 0)
+            if (status == NTStatus.STATUS_END_OF_FILE)
             {
                 return 0;
             }
 
+            // A connection that broke has no data either: that is not the end of the file.
             CheckStatus(status, "von der Freigabe lesen");
+            if (data is null || data.Length == 0)
+            {
+                throw new StorageException("Die Freigabe konnte die Datei nicht ganz liefern.");
+            }
+
             Buffer.BlockCopy(data, 0, buffer, offset, data.Length);
             _position += data.Length;
             return data.Length;

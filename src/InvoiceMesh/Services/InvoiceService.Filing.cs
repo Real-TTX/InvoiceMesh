@@ -118,12 +118,16 @@ public sealed partial class InvoiceService
         return notes;
     }
 
-    /// <summary>A file of our own. When the storage itself does not answer, that is a fault of the installation; one that is missing or cannot be read there is one of the document.</summary>
+    /// <summary>
+    /// A file of our own, whole and unchanged. When the storage that is in use does not answer, that is a fault of the installation; one that is missing or cannot be read there is one of the
+    /// document, and so is one that still lies on a NAS that was given up.
+    /// </summary>
     private async Task<byte[]> ReadOwnAsync(StoredFile file, CancellationToken ct)
     {
         try
         {
-            return await files.ReadAllAsync(file, ct);
+            var bytes = await files.ReadAllAsync(file, ct);
+            return FileStoreService.HashOf(bytes).Equals(file.Sha256, StringComparison.OrdinalIgnoreCase) ? bytes : throw new StorageException("Die Datei ist nicht mehr die, die gespeichert wurde.");
         }
         catch (Exception ex) when (ex is StorageException or IOException or UnauthorizedAccessException)
         {
@@ -133,7 +137,7 @@ public sealed partial class InvoiceService
             }
             catch (Exception away) when (away is StorageException or IOException or UnauthorizedAccessException)
             {
-                throw StorageFaultException.Of(away);
+                throw files.IsInUse(file) ? StorageFaultException.Of(away) : new StorageException("Eine Datei des Belegs liegt noch in einem Speicher, der nicht mehr erreichbar ist.", away);
             }
 
             throw new StorageException("Eine Datei des Belegs fehlt im Speicher oder ist nicht lesbar.", ex);

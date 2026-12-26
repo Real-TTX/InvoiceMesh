@@ -136,6 +136,22 @@ public sealed class FileStoreService(ConfigStore config, SecretProtector secrets
         _ => throw new StorageException("Unbekannter Speicher.")
     };
 
+    /// <summary>Where new files go.</summary>
+    private string SchemeInUse() => config.Current.Storage.Mode == StorageMode.Smb && ConfiguredShare() is not null ? SmbScheme : LocalScheme;
+
+    /// <summary>Whether a file lies where new ones go as well. Without it nothing works; one that lies elsewhere is alone with that.</summary>
+    public bool IsInUse(StoredFile file)
+    {
+        try
+        {
+            return Split(file.StorageKey).Scheme == SchemeInUse();
+        }
+        catch (StorageException)
+        {
+            return true; // the password of the NAS cannot be read any more
+        }
+    }
+
     private static (string Scheme, string Path) Split(string key)
     {
         var colon = key.IndexOf(':');
@@ -151,7 +167,7 @@ public sealed class FileStoreService(ConfigStore config, SecretProtector secrets
         string scheme;
         try
         {
-            scheme = config.Current.Storage.Mode == StorageMode.Smb && ConfiguredShare() is not null ? SmbScheme : LocalScheme;
+            scheme = SchemeInUse();
             using var stream = new MemoryStream(bytes, writable: false);
             await StoreFor(scheme).SaveAsync(path, stream, ct);
         }
@@ -200,12 +216,13 @@ public sealed class FileStoreService(ConfigStore config, SecretProtector secrets
         return StoreFor(scheme).OpenReadAsync(path, ct);
     }
 
+    /// <exception cref="StorageException">It is not there, or not all of it could be read.</exception>
     public async Task<byte[]> ReadAllAsync(StoredFile file, CancellationToken ct = default)
     {
         await using var stream = await OpenAsync(file, ct);
         using var buffer = new MemoryStream(file.SizeBytes > 0 && file.SizeBytes < int.MaxValue ? (int)file.SizeBytes : 0);
         await stream.CopyToAsync(buffer, ct);
-        return buffer.ToArray();
+        return file.SizeBytes <= 0 || buffer.Length == file.SizeBytes ? buffer.ToArray() : throw new StorageException("Die Datei ließ sich nicht ganz lesen.");
     }
 
     /// <summary>Whether the file is there. It throws when the store itself cannot be asked.</summary>
@@ -240,7 +257,7 @@ public sealed class FileStoreService(ConfigStore config, SecretProtector secrets
     public sealed record MoveResult(int Moved, int Failed, string? FirstError);
 
     /// <summary>
-    /// Moves every file that is not in the store of <paramref name="toScheme"/> into it: copy, write the new key, only then remove the old file.
+    /// Moves every file that is not in the store of <paramref name="toScheme"/> into it: read all of it, copy, write the new key, only then remove the old file.
     /// A file that cannot be moved stays where it is and works as before.
     /// </summary>
     public async Task<MoveResult> MoveAllAsync(string toScheme, CancellationToken ct = default)
@@ -255,9 +272,9 @@ public sealed class FileStoreService(ConfigStore config, SecretProtector secrets
             var (scheme, path) = Split(file.StorageKey);
             try
             {
-                await using (var source = await StoreFor(scheme).OpenReadAsync(path, ct))
+                using (var whole = new MemoryStream(await ReadAllAsync(file, ct), writable: false))
                 {
-                    await target.SaveAsync(path, source, ct);
+                    await target.SaveAsync(path, whole, ct);
                 }
 
                 file.StorageKey = $"{toScheme}:{path}";
