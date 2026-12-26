@@ -14,7 +14,7 @@ namespace InvoiceMesh.Pages.Admin.Intake;
 /// An intake source: a folder, the NAS or a mailbox, how often it is looked at and what happens to what was taken. A new one starts with its kind, then only
 /// the fields of that kind are shown. Saving tries the settings by itself. Passwords are kept protected. What came in last stands beside the form.
 /// </summary>
-public sealed class EditModel(IntakeService intake, AutomationStatus automation, MailboxReader mailboxes, SecretProtector secrets, NavCounts counts, TimeProvider clock) : PageModelBase
+public sealed class EditModel(IntakeService intake, AutomationStatus automation, MailboxReader mailboxes, MailFilingOverview filings, SecretProtector secrets, NavCounts counts, TimeProvider clock) : PageModelBase
 {
     public sealed class InputModel
     {
@@ -53,12 +53,18 @@ public sealed class EditModel(IntakeService intake, AutomationStatus automation,
 
         /// <summary>Empty: the inbox.</summary>
         public string? MailFolder { get; set; }
+
+        /// <summary>Every finished XRechnung goes back into the mailbox, into <see cref="FileFolder"/>.</summary>
+        public bool Files { get; set; }
+
+        [StringLength(200)]
+        public string? FileFolder { get; set; }
     }
 
     private const string Move = "move";
 
-    /// <summary>What every mail server calls the inbox.</summary>
-    private const string Inbox = "INBOX";
+    /// <summary>The folder that is proposed for the finished XRechnungen; the second one when the mails that were taken in already go into the first.</summary>
+    private static readonly string[] FileFolders = ["Processed", "XRechnungen"];
 
     [BindProperty(SupportsGet = true)]
     public long? Id { get; set; }
@@ -72,6 +78,13 @@ public sealed class EditModel(IntakeService intake, AutomationStatus automation,
     public IntakeSource? Source { get; private set; }
 
     public List<IntakeItem> Items { get; private set; } = [];
+
+    /// <summary>What was put back into the mailbox and what waits; null when nothing is and nothing was.</summary>
+    public FilingOverview? Filing { get; private set; }
+
+    /// <summary>Asked before the intake is taken away: with what does not come any more then.</summary>
+    public string DeleteQuestion => $"„{Source?.Name}“ trennen? Die Belege bleiben." + (Source?.FileFolder is null || Filing is not { Waiting: > 0 } filing ? ""
+        : $" {Ui.Plural(filing.Waiting, "XRechnung kommt", "XRechnungen kommen")} dann nicht mehr ins Postfach.");
 
     /// <summary>How many mails or files were set aside and still wait for a person.</summary>
     public int Aside { get; private set; }
@@ -118,8 +131,9 @@ public sealed class EditModel(IntakeService intake, AutomationStatus automation,
             Input = new InputModel
             {
                 Name = s.Name, IsEnabled = s.IsEnabled, IntervalMinutes = s.IntervalMinutes, Path = s.Path, DoneFolder = s.DoneFolder, Host = s.Host, Port = s.Port, Security = s.Security,
-                Done = string.IsNullOrEmpty(s.DoneFolder) ? "keep" : Move, Share = s.Share, Domain = s.Domain, MailFolder = s.MailFolder == Inbox ? null : s.MailFolder,
+                Done = string.IsNullOrEmpty(s.DoneFolder) ? "keep" : Move, Share = s.Share, Domain = s.Domain, MailFolder = s.MailFolder == Mailbox.Inbox ? null : s.MailFolder,
                 Address = s.Kind == IntakeKind.Mailbox && address ? s.UserName : null, UserName = s.Kind == IntakeKind.Mailbox && address ? null : s.UserName,
+                Files = s.FileFolder is not null, FileFolder = s.FileFolder ?? FileFolders.FirstOrDefault(f => !Mailbox.AreSame(f, s.DoneFolder ?? "") && !Mailbox.AreSame(f, s.MailFolder)),
             };
             if (s.Kind != IntakeKind.Mailbox && Input.Done != Move)
             {
@@ -131,6 +145,7 @@ public sealed class EditModel(IntakeService intake, AutomationStatus automation,
             Input.Path = kind == IntakeKind.Folder ? "eingang" : null;
             Input.Done = kind == IntakeKind.Mailbox ? "keep" : Move;
             Input.DoneFolder = kind == IntakeKind.Mailbox ? null : "verarbeitet";
+            Input.FileFolder = FileFolders[0];
         }
 
         return Page();
@@ -157,7 +172,8 @@ public sealed class EditModel(IntakeService intake, AutomationStatus automation,
         }
 
         var said = "";
-        if (!force && Input.IsEnabled)
+        var files = Kind == IntakeKind.Mailbox && Input.Files;
+        if (!force && (Input.IsEnabled || files))
         {
             var (ok, message) = await intake.CheckAsync(Probe(), HttpContext.RequestAborted);
             if (!ok)
@@ -170,9 +186,11 @@ public sealed class EditModel(IntakeService intake, AutomationStatus automation,
         }
 
         var source = Source ?? new IntakeSource();
+        var left = source.FileFolder is null || files ? 0 : await filings.WaitingAsync(source.Id, HttpContext.RequestAborted);
         Apply(source);
         await intake.SaveAsync(source, HttpContext.RequestAborted);
-        Flash(source.IsEnabled ? $"Gespeichert.{said}" : "Gespeichert. Der Eingang ist ausgeschaltet.");
+        said += left == 0 ? "" : $" {Ui.Plural(left, "XRechnung kommt", "XRechnungen kommen")} nicht mehr ins Postfach.";
+        Flash(source.IsEnabled ? $"Gespeichert.{said}" : files ? "Gespeichert. Abgeholt wird nichts mehr, fertige XRechnungen kommen weiter ins Postfach." : $"Gespeichert. Der Eingang ist ausgeschaltet.{said}");
         return RedirectToPage("/Admin/Intake/Index");
     }
 
@@ -288,6 +306,20 @@ public sealed class EditModel(IntakeService intake, AutomationStatus automation,
             {
                 Missing(nameof(Input.Password), Input.Password, "Gib das Passwort ein.");
             }
+
+            if (Input.Files)
+            {
+                Missing(nameof(Input.FileFolder), Input.FileFolder, "Gib den Namen des Ordners ein.");
+                var folder = Input.FileFolder ?? "";
+                if (Mailbox.AreSame(folder, string.IsNullOrWhiteSpace(Input.MailFolder) ? Mailbox.Inbox : Input.MailFolder))
+                {
+                    ModelState.AddModelError("Input.FileFolder", Mailbox.IsReadFrom);
+                }
+                else if (folder.Trim().Length > 0 && Input.Done == Move && Mailbox.AreSame(folder, Input.DoneFolder ?? ""))
+                {
+                    ModelState.AddModelError("Input.FileFolder", Mailbox.IsForDone);
+                }
+            }
         }
 
         if (Input.Done == Move)
@@ -333,7 +365,8 @@ public sealed class EditModel(IntakeService intake, AutomationStatus automation,
         {
             source.Port = Input.Port;
             source.Security = Input.Security;
-            source.MailFolder = string.IsNullOrWhiteSpace(Input.MailFolder) ? Inbox : Input.MailFolder.Trim();
+            source.FileFolder = Input.Files ? Input.FileFolder?.Trim() : null;
+            source.MailFolder = string.IsNullOrWhiteSpace(Input.MailFolder) ? Mailbox.Inbox : Input.MailFolder.Trim();
         }
 
         source.Name = !string.IsNullOrWhiteSpace(Input.Name) ? Input.Name.Trim() : source.Kind switch
@@ -357,6 +390,11 @@ public sealed class EditModel(IntakeService intake, AutomationStatus automation,
             Kind = Source.Kind;
             Items = await intake.ItemsAsync(id, 20, HttpContext.RequestAborted);
             Aside = (await automation.SetAsideAsync(HttpContext.RequestAborted)).GetValueOrDefault(id);
+            if (Kind == IntakeKind.Mailbox)
+            {
+                var filing = await filings.OfAsync(id, HttpContext.RequestAborted);
+                Filing = Source.FileFolder is not null || filing.Filed.Count > 0 ? filing : null;
+            }
         }
 
         var title = Source?.Name ?? (Kind is { } kind ? $"Neuer Eingang: {IndexModel.Of(kind)}" : "Neuer Eingang");

@@ -57,6 +57,8 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
 
     public DbSet<IntakeItem> IntakeItem => Set<IntakeItem>();
 
+    public DbSet<MailFiling> MailFiling => Set<MailFiling>();
+
     public DbSet<ExportPlan> ExportPlan => Set<ExportPlan>();
 
     public DbSet<ExportPlanRun> ExportPlanRun => Set<ExportPlanRun>();
@@ -215,6 +217,13 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
             e.HasIndex(x => new { x.IntakeSourceId, x.ItemKey });
             e.HasOne(x => x.IntakeSource).WithMany().HasForeignKey(x => x.IntakeSourceId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Invoice).WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.SetNull);
+        });
+        b.Entity<MailFiling>(e =>
+        {
+            e.HasIndex(x => new { x.IntakeSourceId, x.InvoiceId }).IsUnique();
+            e.HasIndex(x => x.MailId);
+            e.HasOne(x => x.IntakeSource).WithMany().HasForeignKey(x => x.IntakeSourceId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Invoice).WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade);
         });
         b.Entity<ApiKey>(e =>
         {

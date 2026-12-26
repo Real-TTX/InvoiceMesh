@@ -750,6 +750,21 @@ namespace InvoiceMesh.Data.Migrations
                     b.Property<int>("FailedAttempts")
                         .HasColumnType("integer");
 
+                    b.Property<string>("FileFolder")
+                        .HasColumnType("text");
+
+                    b.Property<int>("FilingAttempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("FilingNextDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("FilingOk")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("FilingStatus")
+                        .HasColumnType("text");
+
                     b.Property<string>("Host")
                         .HasColumnType("text");
 
@@ -1304,6 +1319,89 @@ namespace InvoiceMesh.Data.Migrations
                     b.HasIndex("InvoiceId");
 
                     b.ToTable("InvoiceValidation");
+                });
+
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.MailFiling", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("CoveredById")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CreateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FileHash")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("FiledDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("GeneratedFileId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("IntakeSourceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("InvoiceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("MailId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Message")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("NextTryDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PairedDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PendingHash")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("SeenDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Sender")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("SentDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Subject")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("UpdateUserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("MailId");
+
+                    b.HasIndex("IntakeSourceId", "InvoiceId")
+                        .IsUnique();
+
+                    b.ToTable("MailFiling");
                 });
 
             modelBuilder.Entity("InvoiceMesh.Data.Entities.MappingSet", b =>
@@ -2080,6 +2178,25 @@ namespace InvoiceMesh.Data.Migrations
                         .HasForeignKey("InvoiceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Invoice");
+                });
+
+            modelBuilder.Entity("InvoiceMesh.Data.Entities.MailFiling", b =>
+                {
+                    b.HasOne("InvoiceMesh.Data.Entities.IntakeSource", "IntakeSource")
+                        .WithMany()
+                        .HasForeignKey("IntakeSourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("InvoiceMesh.Data.Entities.InvoiceDocument", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("IntakeSource");
 
                     b.Navigation("Invoice");
                 });

@@ -113,7 +113,9 @@ public sealed class FileStoreService(ConfigStore config, SecretProtector secrets
 
     public const string SmbScheme = "smb";
 
-    public IFileStore Local => new LocalFileStore(Path.Combine(config.DataDir, "files"));
+    private string LocalRoot => Path.Combine(config.DataDir, "files");
+
+    public IFileStore Local => new LocalFileStore(LocalRoot);
 
     /// <summary>A share with the settings of the configuration (the NAS for attachments), or null when it is not set up.</summary>
     public SmbShare? ConfiguredShare()
@@ -204,6 +206,18 @@ public sealed class FileStoreService(ConfigStore config, SecretProtector secrets
         using var buffer = new MemoryStream(file.SizeBytes > 0 && file.SizeBytes < int.MaxValue ? (int)file.SizeBytes : 0);
         await stream.CopyToAsync(buffer, ct);
         return buffer.ToArray();
+    }
+
+    /// <summary>Whether the file is there. It throws when the store itself cannot be asked.</summary>
+    public Task<bool> ExistsAsync(StoredFile file, CancellationToken ct = default)
+    {
+        var (scheme, path) = Split(file.StorageKey);
+        if (scheme != SmbScheme && !Directory.Exists(LocalRoot))
+        {
+            throw new StorageException("Der Ordner der Belege ist nicht da.");
+        }
+
+        return StoreFor(scheme).ExistsAsync(path, ct);
     }
 
     public async Task DeleteAsync(StoredFile file, CancellationToken ct = default)

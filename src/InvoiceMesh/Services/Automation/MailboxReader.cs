@@ -1,4 +1,3 @@
-using InvoiceMesh.Configuration;
 using InvoiceMesh.Data.Entities;
 using MailKit;
 using MailKit.Net.Imap;
@@ -11,9 +10,10 @@ namespace InvoiceMesh.Services.Automation;
 /// <summary>
 /// Reads a mailbox over IMAP: the unread mails of a folder, their attachments taken in as documents. A mail is marked as read afterwards and, when a
 /// done folder is set, moved there (made when missing). A mail that cannot be taken in stays where it is, read and flagged, so that a person finds it. Pictures
-/// inside the text of a mail (a logo in the signature) are not attachments and are left out.
+/// inside the text of a mail (a logo in the signature) are not attachments and are left out. The mails InvoiceMesh itself puts into a mailbox (<see cref="FilingMail"/>) are never taken in,
+/// wherever somebody moves them.
 /// </summary>
-public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader> logger)
+public sealed class MailboxReader(Mailbox mailbox, ILogger<MailboxReader> logger)
 {
     private const int MaxMailsPerRun = 100;
 
@@ -25,18 +25,15 @@ public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader
     /// <remarks>It ends without a word when <see cref="IntakeOutcome.Fault"/> is set: then InvoiceMesh itself takes nothing at the moment, and every mail stays unread where it is.</remarks>
     public async Task FetchAsync(IntakeSource source, IntakeService intake, IntakeOutcome outcome, CancellationToken ct)
     {
-        using var client = await ConnectAsync(source, ct);
-        var folder = await client.GetFolderAsync(source.MailFolder, ct);
+        using var client = await mailbox.ConnectAsync(source, ct);
+        var folder = await Mailbox.FindAsync(client, source.MailFolder, ct) ?? throw new FolderNotFoundException(source.MailFolder);
+        var done = string.IsNullOrWhiteSpace(source.DoneFolder) ? null : await mailbox.GetOrCreateAsync(client, source.DoneFolder, ct);
         await folder.OpenAsync(FolderAccess.ReadWrite, ct);
-        var done = string.IsNullOrWhiteSpace(source.DoneFolder) ? null : await GetOrCreateAsync(client, source.DoneFolder.Trim(), ct);
 
         // The subject and the sender come from the list of the mailbox: they are known also of a mail that cannot be read.
-        var unread = (await folder.SearchAsync(SearchQuery.NotSeen, ct)).Take(MaxMailsPerRun).ToList();
-        var heads = unread.Count == 0 ? [] : (await folder.FetchAsync(unread, MessageSummaryItems.Envelope | MessageSummaryItems.UniqueId, ct)).ToDictionary(m => m.UniqueId);
-        foreach (var uid in unread)
+        foreach (var (uid, envelope) in await UnreadAsync(folder, source, ct))
         {
             ct.ThrowIfCancellationRequested();
-            var envelope = heads.GetValueOrDefault(uid)?.Envelope;
             var subject = envelope?.Subject ?? "";
             var from = envelope?.From.Mailboxes.FirstOrDefault()?.Address ?? "unbekannt";
             var result = await intake.TakeAsync(source, $"{folder.UidValidity}:{uid.Id}", subject, from, (one, into) => TakeAsync(source, folder, uid, subject, from, one, into, ct), ct);
@@ -70,6 +67,32 @@ public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader
         await client.DisconnectAsync(true, ct);
     }
 
+    /// <summary>The next unread mails, without those InvoiceMesh put there itself: however many of them there are, they do not take the place of the others.</summary>
+    private static async Task<List<(UniqueId Uid, Envelope? Envelope)>> UnreadAsync(IMailFolder folder, IntakeSource source, CancellationToken ct)
+    {
+        var unread = new List<(UniqueId, Envelope?)>();
+        foreach (var some in (await folder.SearchAsync(SearchQuery.NotSeen, ct)).OrderBy(u => u.Id).Chunk(MaxMailsPerRun))
+        {
+            // A server may also say something about mails nobody asked for (somebody flags one at the same time), and nothing about one that was asked for: what was searched for counts.
+            var known = new Dictionary<uint, Envelope>();
+            foreach (var mail in await folder.FetchAsync(some, MessageSummaryItems.Envelope | MessageSummaryItems.UniqueId, ct))
+            {
+                if (mail is { UniqueId.IsValid: true, Envelope: { } envelope })
+                {
+                    known[mail.UniqueId.Id] = envelope;
+                }
+            }
+
+            unread.AddRange(some.Select(uid => (uid, known.GetValueOrDefault(uid.Id))).Where(m => !FilingMail.IsOwn(m.Item2, source.UserName)).Take(MaxMailsPerRun - unread.Count));
+            if (unread.Count == MaxMailsPerRun)
+            {
+                break;
+            }
+        }
+
+        return unread;
+    }
+
     private static async Task TakeAsync(IntakeSource source, IMailFolder folder, UniqueId uid, string subject, string from, IntakeService intake, IntakeOutcome outcome, CancellationToken ct)
     {
         var message = await folder.GetMessageAsync(uid, ct);
@@ -79,6 +102,12 @@ public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader
         if (attachments.Count == 0)
         {
             outcome.Nothing = $"Die E-Mail „{subject}“ von {from} hat keinen Anhang, der eine Rechnung sein kann.";
+        }
+
+        if (source.FileFolder is not null)
+        {
+            DateTime? date = message.Date == DateTimeOffset.MinValue ? null : message.Date.UtcDateTime;
+            outcome.Filing = () => new MailFiling { IntakeSourceId = source.Id, MailId = outcome.ItemId, Sender = IntakeService.Short(from, 300), Subject = IntakeService.Short(subject, 300), SentDate = date };
         }
 
         foreach (var part in attachments)
@@ -91,12 +120,20 @@ public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader
 
     public async Task<(bool Ok, string Message)> CheckAsync(IntakeSource source, CancellationToken ct)
     {
-        using var client = await ConnectAsync(source, ct);
-        var folder = await client.GetFolderAsync(source.MailFolder, ct);
+        using var client = await mailbox.ConnectAsync(source, ct);
+        var folder = await Mailbox.FindAsync(client, source.MailFolder, ct) ?? throw new FolderNotFoundException(source.MailFolder);
         await folder.OpenAsync(FolderAccess.ReadOnly, ct);
         var unread = (await folder.SearchAsync(SearchQuery.NotSeen, ct)).Count;
+        var message = unread == 0 ? "Verbunden, keine ungelesene E-Mail." : $"Verbunden, {UiKit.Ui.Plural(unread, "ungelesene E-Mail", "ungelesene E-Mails")} gefunden.";
+        if (source.FileFolder is not null)
+        {
+            message += " " + (await Mailbox.FindForFilingAsync(client, source, ct) is { } filing
+                ? $"Der Ordner „{Mailbox.PathOf(filing)}“ ist da."
+                : $"Der Ordner „{source.FileFolder}“ wird mit der ersten XRechnung angelegt.");
+        }
+
         await client.DisconnectAsync(true, ct);
-        return (true, unread == 0 ? "Verbunden, keine ungelesene E-Mail." : $"Verbunden, {UiKit.Ui.Plural(unread, "ungelesene E-Mail", "ungelesene E-Mails")} gefunden.");
+        return (true, message);
     }
 
     /// <summary>
@@ -158,42 +195,6 @@ public sealed class MailboxReader(SecretProtector secrets, ILogger<MailboxReader
             {
                 yield return part;
             }
-        }
-    }
-
-    private async Task<ImapClient> ConnectAsync(IntakeSource source, CancellationToken ct)
-    {
-        var password = secrets.Require(source.PasswordProtected, "Das Passwort des Postfachs ist nicht mehr lesbar. Gib es im Eingang neu ein.");
-        var client = new ImapClient { Timeout = 60_000 };
-        try
-        {
-            var security = source.Security switch
-            {
-                MailSecurity.Tls => SecureSocketOptions.SslOnConnect,
-                MailSecurity.StartTls => SecureSocketOptions.StartTls,
-                _ => SecureSocketOptions.None,
-            };
-            await client.ConnectAsync(source.Host ?? "", source.Port, security, ct);
-            await client.AuthenticateAsync(source.UserName ?? "", password, ct);
-            return client;
-        }
-        catch
-        {
-            client.Dispose();
-            throw;
-        }
-    }
-
-    private static async Task<IMailFolder> GetOrCreateAsync(ImapClient client, string name, CancellationToken ct)
-    {
-        try
-        {
-            return await client.GetFolderAsync(name, ct);
-        }
-        catch (FolderNotFoundException)
-        {
-            var root = client.GetFolder(client.PersonalNamespaces[0]);
-            return await root.CreateAsync(name, true, ct) ?? throw new FolderNotFoundException(name);
         }
     }
 }

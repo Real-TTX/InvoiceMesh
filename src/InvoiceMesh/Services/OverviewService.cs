@@ -31,6 +31,8 @@ public static class DocumentViews
     /// <summary>The same file came in before, and nobody has said yet whether this one is wanted: it goes into no export that nobody ticked it for.</summary>
     public static readonly Expression<Func<InvoiceDocument, bool>> OpenDouble = i => i.DuplicateOfId != null && i.ReviewedDate == null;
 
+    private static readonly Func<InvoiceDocument, bool> InDone = Done.Compile();
+
     private static readonly Func<InvoiceDocument, bool> InReview = Review.Compile();
 
     private static readonly Func<InvoiceDocument, bool> InOpenDoubles = OpenDouble.Compile();
@@ -39,6 +41,8 @@ public static class DocumentViews
     public static bool IsInReview(InvoiceDocument d) => InReview(d);
 
     public static bool IsOpenDouble(InvoiceDocument d) => InOpenDoubles(d);
+
+    public static bool IsDone(InvoiceDocument d) => InDone(d);
 }
 
 /// <summary>The figures of the installation: for the start page, the menu and the platform API.</summary>
@@ -74,6 +78,9 @@ public sealed class OverviewService(ImDbContext db, TimeProvider clock)
         var review = await db.Invoice.AsNoTracking().Where(DocumentViews.Review).OrderBy(i => i.ReceivedDate).ThenBy(i => i.Id).Take(take).ToListAsync(ct);
         return [.. failed.Concat(review).Take(take)];
     }
+
+    /// <summary>How many documents are done and still wait for something before their XRechnung can go back into the mailbox they came from.</summary>
+    public Task<int> IncompleteForMailboxAsync(CancellationToken ct = default) => Automation.MailFilings.Incomplete(db).CountAsync(ct);
 
     /// <summary>The next document somebody should look at after this one: the oldest that is left.</summary>
     public async Task<long?> NextToReviewAsync(long after, CancellationToken ct = default)

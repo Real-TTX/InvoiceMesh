@@ -55,6 +55,30 @@ public sealed class DocumentListService(ImDbContext db, InvoiceService invoices)
         return written ? query.Where(i => files.Any(f => f.InvoiceId == i.Id)) : query.Where(i => i.XRechnungReady && !files.Any(f => f.InvoiceId == i.Id));
     }
 
+    /// <summary>The documents whose XRechnung does not lie in the mailbox they came from, whatever the reason.</summary>
+    public IQueryable<InvoiceDocument> WaitingForMailbox(IQueryable<InvoiceDocument> query)
+    {
+        var waiting = Automation.MailFilings.Waiting(db);
+        return query.Where(i => waiting.Any(f => f.InvoiceId == i.Id));
+    }
+
+    /// <summary>The documents that are done and still wait for something before their XRechnung can go back into the mailbox they came from.</summary>
+    public IQueryable<InvoiceDocument> IncompleteForMailbox(IQueryable<InvoiceDocument> query)
+    {
+        var incomplete = Automation.MailFilings.Incomplete(db);
+        return query.Where(i => incomplete.Any(d => d.Id == i.Id));
+    }
+
+    /// <summary>Whether one document is among them.</summary>
+    public Task<bool> IsIncompleteForMailboxAsync(long id, CancellationToken ct = default) => Automation.MailFilings.Incomplete(db).AnyAsync(d => d.Id == id, ct);
+
+    /// <summary>The document of the same mail that is the same invoice and whose XRechnung goes into the mailbox instead of the one of this document; null when there is none.</summary>
+    public Task<long?> FiledInsteadAsync(long id, CancellationToken ct = default)
+        => db.MailFiling.Where(f => f.InvoiceId == id && db.IntakeSource.Any(s => s.Id == f.IntakeSourceId && s.FileFolder != null) && db.Invoice.Any(i => i.Id == f.CoveredById)).Select(f => f.CoveredById).FirstOrDefaultAsync(ct);
+
+    /// <summary>When the XRechnung of a document was put into the mailbox it came from; null when it was not.</summary>
+    public Task<DateTime?> FiledDateAsync(long id, CancellationToken ct = default) => db.MailFiling.Where(f => f.InvoiceId == id).MaxAsync(f => f.FiledDate, ct);
+
     public async Task<IReadOnlyList<string>> FormatsAsync(CancellationToken ct = default)
         => await db.Invoice.Where(i => i.FormatCode != "").Select(i => i.FormatCode).Distinct().OrderBy(c => c).ToListAsync(ct);
 

@@ -1,6 +1,7 @@
 using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
+using InvoiceMesh.Services.Automation;
 using InvoiceMesh.Services.Documents;
 using Microsoft.AspNetCore.Mvc;
 
@@ -97,12 +98,13 @@ public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService
         "Korrektur" => "edit",
         "Korrektur zurückgenommen" or "Bestätigung zurückgenommen" or "Wiederhergestellt" => "undo",
         "Freigegeben" => "share",
+        MailFilingService.Filed => "mail",
         _ => "refresh",
     };
 
     public static string Tone(string kind) => kind switch
     {
-        "Verarbeitet" or "Geprüft" or InvoiceService.Confirmed or "Werte bestätigt" or "XRechnung erzeugt" or "PDF erzeugt" => "ok",
+        "Verarbeitet" or "Geprüft" or InvoiceService.Confirmed or "Werte bestätigt" or "XRechnung erzeugt" or "PDF erzeugt" or MailFilingService.Filed => "ok",
         "Verarbeitung fehlgeschlagen" or "XRechnung nicht erzeugt" => "error",
         _ => "info",
     };

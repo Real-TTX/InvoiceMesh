@@ -53,7 +53,8 @@ public sealed partial class InvoiceService(
     public static string? DetailOf(string? sourceDetail) => sourceDetail is { Length: > 500 } ? sourceDetail[..500] : sourceDetail;
 
     /// <summary>Stores the original as it came and queues the document for processing.</summary>
-    public async Task<AddResult> AddAsync(byte[] bytes, string fileName, InvoiceSource source = InvoiceSource.Upload, string? sourceDetail = null, CancellationToken ct = default)
+    /// <param name="filing">Set when its XRechnung belongs back into the mailbox: the row is written together with the document, so that none of the two is ever there alone.</param>
+    public async Task<AddResult> AddAsync(byte[] bytes, string fileName, InvoiceSource source = InvoiceSource.Upload, string? sourceDetail = null, CancellationToken ct = default, MailFiling? filing = null)
     {
         var max = config.Current.Processing.MaxUploadMb * 1024L * 1024L;
         if (bytes.LongLength == 0)
@@ -91,6 +92,11 @@ public sealed partial class InvoiceService(
             DuplicateOfId = duplicate?.Id,
         };
         db.Invoice.Add(doc);
+        if (filing is not null)
+        {
+            filing.Invoice = doc;
+            db.MailFiling.Add(filing);
+        }
 
         // The document and the first entry of its history are written together: a document that is there was also received.
         db.InvoiceEvent.Add(new InvoiceEvent
@@ -398,7 +404,7 @@ public sealed partial class InvoiceService(
             await (isEmbedded ? db.Entry(doc).Reference(d => d.EmbeddedXmlFile) : db.Entry(doc).Reference(d => d.OriginalFile)).LoadAsync(ct);
         }
 
-        return (isEmbedded ? doc.EmbeddedXmlFile : doc.OriginalFile) is { } file ? new ElectronicInvoice(await files.ReadAllAsync(file, ct), read => InvoiceContext.Apply(read, corrections)) : null;
+        return (isEmbedded ? doc.EmbeddedXmlFile : doc.OriginalFile) is { } file ? new ElectronicInvoice(await ReadOwnAsync(file, ct), read => InvoiceContext.Apply(read, corrections)) : null;
     }
 
     /// <summary>The syntax an XRechnung is made in when nobody says one: the one of the settings, else the one of the invoice.</summary>
@@ -632,7 +638,7 @@ public sealed partial class InvoiceService(
             throw new InvoiceException($"Für eine XRechnung fehlt noch etwas: {string.Join(" ", problems.Take(3))}{(problems.Count > 3 ? $" Und {problems.Count - 3} weitere." : "")}");
         }
 
-        var lost = made.Lost.Count == 0 ? null : $"Nicht enthalten: {string.Join(", ", XRechnungLosses.Names(made.Lost))}.";
+        var lost = made.Lost.Count == 0 ? null : $"{LossMark}{string.Join(", ", XRechnungLosses.Names(made.Lost))}.";
         if (lost is not null && onlyComplete)
         {
             throw new InvoiceException($"Sie wäre nicht vollständig. {lost}");

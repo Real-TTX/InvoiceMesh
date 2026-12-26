@@ -117,8 +117,8 @@ public sealed class IndexModel(DocumentListService documents, OverviewService ov
                 new FilterSpec<InvoiceDocument>("doppelt", "Doppelt", [new("ja", "Datei gibt es schon")], (q, _) => q.Where(DocumentViews.OpenDouble)),
                 new FilterSpec<InvoiceDocument>("format", "Format", [.. formats.Select(f => new FilterOption(f, Labels.FormatName(f)))], (q, v) => q.Where(i => i.FormatCode == v)),
                 new FilterSpec<InvoiceDocument>("herkunft", "Herkunft", ListBuilder.EnumOptions<InvoiceSource>(Labels.Of), (q, v) => Enum.TryParse<InvoiceSource>(v, out var source) ? q.Where(i => i.Source == source) : q),
-                new FilterSpec<InvoiceDocument>("xrechnung", "XRechnung", [new("ja", "Erzeugt"), new("bereit", "Möglich, noch nicht erzeugt"), new("nein", "Nicht möglich")],
-                    (q, v) => v == "nein" ? q.Where(i => !i.XRechnungReady) : documents.WithXRechnung(q, v == "ja")),
+                new FilterSpec<InvoiceDocument>("xrechnung", "XRechnung", [new("ja", "Erzeugt"), new("bereit", "Möglich, noch nicht erzeugt"), new("nein", "Nicht möglich"), new("postfach", "Fehlt noch im Postfach"), new("angaben", "Angaben fehlen fürs Postfach")],
+                    (q, v) => v switch { "nein" => q.Where(i => !i.XRechnungReady), "postfach" => documents.WaitingForMailbox(q), "angaben" => documents.IncompleteForMailbox(q), _ => documents.WithXRechnung(q, v == "ja") }),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<InvoiceDocument>, bool, IOrderedQueryable<InvoiceDocument>>)>
             {

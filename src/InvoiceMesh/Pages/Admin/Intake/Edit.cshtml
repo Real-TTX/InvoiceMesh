@@ -83,16 +83,26 @@
             <div class="mat-form__grid">
                 <mat-field name="Input.IsEnabled" label="Holt von selbst ab" kind="switch" value="@input.IsEnabled" full />
                 <mat-field name="Input.IntervalMinutes" label="Wie oft" kind="select" options="@Model.Intervals" value="@input.IntervalMinutes" show-if="Input.IsEnabled" show-value="true" />
-                <mat-field name="Input.Done" label="Danach" kind="select" options="@Model.DoneChoices" value="@input.Done" />
-                <mat-field name="Input.DoneFolder" label="@(kind == IntakeKind.Mailbox ? "Ordner für erledigte E-Mails" : "Unterordner")" value="@input.DoneFolder" autocomplete="off" show-if="Input.Done" show-value="move" />
+                <mat-field name="Input.Done" label="@(kind == IntakeKind.Mailbox ? "Eingegangene E-Mail danach" : "Danach")" kind="select" options="@Model.DoneChoices" value="@input.Done" />
+                <mat-field name="Input.DoneFolder" label="@(kind == IntakeKind.Mailbox ? "Ordner für eingegangene E-Mails" : "Unterordner")" value="@input.DoneFolder" autocomplete="off" show-if="Input.Done" show-value="move" />
                 <mat-field name="Input.Name" label="Name" value="@input.Name" maxlength="200" autocomplete="off" optional />
             </div>
         </im-card>
 
+        @if (kind == IntakeKind.Mailbox)
+        {
+            <im-card title="Fertige XRechnung" icon="file-code">
+                <div class="mat-form__grid">
+                    <mat-field name="Input.Files" label="Ins Postfach legen" kind="switch" value="@input.Files" hint="@(source?.FileFolder is null ? "Gilt für E-Mails, die ab jetzt abgeholt werden." : null)" full />
+                    <mat-field name="Input.FileFolder" label="Ordner für fertige XRechnungen" value="@input.FileFolder" maxlength="200" autocomplete="off" show-if="Input.Files" show-value="true" />
+                </div>
+            </im-card>
+        }
+
         <partial name="_Check" model="Model.Check" />
         @if (source is not null)
         {
-            <mat-buttons save="Speichern" back="/Admin/Intake" delete-handler="Delete" delete-label="Trennen" delete-confirm="@($"„{source.Name}“ trennen? Die Belege bleiben.")">
+            <mat-buttons save="Speichern" back="/Admin/Intake" delete-handler="Delete" delete-label="Trennen" delete-confirm="@Model.DeleteQuestion">
                 <button type="submit" asp-page-handler="Test" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary">@Ui.Icon("activity")<span>Prüfen</span></button>
             </mat-buttons>
         }
@@ -124,7 +134,7 @@
                         @Ui.Icon("alert")
                         <div class="mat-alert__body">
                             @(kind == IntakeKind.Mailbox
-                            ? $"{Ui.Plural(Model.Aside, "E-Mail ist im Postfach markiert", "E-Mails sind im Postfach markiert")}: Lade die Anhänge selbst hoch."
+                            ? $"{Ui.Plural(Model.Aside, "E-Mail ist im Postfach markiert", "E-Mails sind im Postfach markiert")}: {(source.FileFolder is null ? "Lade die Anhänge selbst hoch." : "Schicke die Rechnungen noch einmal an das Postfach.")}"
                             : $"{Ui.Plural(Model.Aside, "Datei liegt", "Dateien liegen")} im Unterordner „{InvoiceMesh.Services.Automation.IntakeService.FailedFolder}“.")
                             <input type="hidden" name="shownAt" value="@Model.ShownAt" />
                             <div class="mat-alert__actions"><button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm">@Ui.Icon("check")<span>Erledigt</span></button></div>
@@ -164,6 +174,55 @@
                 }
                 </div>
             </section>
+            @if (Model.Filing is { } filing)
+            {
+                <section class="mat-card" aria-labelledby="intake-filed">
+                    <div class="mat-card__head">
+                        @Ui.Icon("file-code")
+                        <h2 class="mat-card__title" id="intake-filed">Fertige XRechnungen</h2>
+                    </div>
+                    <div class="mat-card__body">
+                    @if (source is { FileFolder: not null, FilingOk: false })
+                    {
+                        <div class="mat-alert mat-alert--danger im-aside" role="status">@Ui.Icon("alert")<div class="mat-alert__body">@source.FilingStatus@(source.FilingNextDate is { } again ? $" Nächster Versuch um {Fmt.Time(again)} Uhr." : "")</div></div>
+                    }
+                    @if (filing.Waiting > 0)
+                    {
+                        <h3 class="im-subhead">@Ui.Plural(filing.Waiting, "Beleg wartet noch", "Belege warten noch")</h3>
+                        <ul class="im-notes">
+                            @foreach (var line in filing.Next)
+                            {
+                                <li class="im-note">
+                                    @Ui.Icon("clock", "im-note__icon im-note__icon--warn")
+                                    <div class="im-note__body"><a class="im-note__title" href="@line.Url">@line.Name</a><span>@line.Text</span></div>
+                                </li>
+                            }
+                        </ul>
+                        @if (filing.Waiting > filing.Next.Count)
+                        {
+                            <p><a href="/Invoices?xrechnung=postfach">Alle anzeigen</a></p>
+                        }
+                    }
+                    @if (filing.Filed.Count > 0)
+                    {
+                        <h3 class="im-subhead">Im Postfach</h3>
+                        <ul class="im-notes">
+                            @foreach (var line in filing.Filed)
+                            {
+                                <li class="im-note">
+                                    @Ui.Icon("check-circle", "im-note__icon im-note__icon--ok")
+                                    <div class="im-note__body"><a class="im-note__title" href="@line.Url">@line.Name</a><span class="im-note__meta">@line.Text</span></div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    else if (filing.Waiting == 0)
+                    {
+                        <p class="mat-muted">Noch nichts.</p>
+                    }
+                    </div>
+                </section>
+            }
         </aside>
     }
 </div>

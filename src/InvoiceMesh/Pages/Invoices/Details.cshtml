@@ -87,6 +87,22 @@
                     <form method="post" class="mat-alert__actions"><button type="submit" asp-page-handler="TakeBack" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary mat-btn--sm">@Ui.Icon("undo")<span>Zurücknehmen</span></button></form>
                 </div>
             }
+            @if (Model.FiledInstead is { } other && Model.Open is null && !Model.IsAdding)
+            {
+                <div class="mat-alert mat-alert--info">
+                    @Ui.Icon("mail")
+                    <div class="mat-alert__body">Ins Postfach kommt der andere Beleg aus derselben E-Mail.</div>
+                    <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/Invoices/Details?id=@other">@Ui.Icon("eye")<span>Öffnen</span></a></div>
+                </div>
+            }
+            @if (Model.MissesForMailbox && Model.Open is null && !Model.IsAdding)
+            {
+                <div class="mat-alert mat-alert--info">
+                    @Ui.Icon("mail")
+                    <div class="mat-alert__body">@(doc.XRechnungReady ? "Die XRechnung wäre nicht vollständig und kommt nicht von selbst ins Postfach." : "Es fehlen noch Angaben, bevor die XRechnung ins Postfach kommt.")</div>
+                    <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="@(doc.XRechnungReady ? $"/Invoices/Files?id={Model.Id}" : Model.CanPrepareXRechnung ? $"/Invoices/XRechnung?id={Model.Id}" : $"/Invoices/Details?id={Model.Id}&wert=neu")">@Ui.Icon(doc.XRechnungReady ? "download" : "edit")<span>@(doc.XRechnungReady ? "Ausgaben" : "Ergänzen")</span></a></div>
+                </div>
+            }
             @if (review.UnsureCount > 0 && Model.Open is null && !Model.IsAdding)
             {
                 <div class="mat-alert mat-alert--warning">
@@ -178,7 +194,7 @@
             {
                 <button type="submit" asp-page-handler="Reprocess" asp-route-id="@Model.Id" class="mat-btn mat-btn--ghost mat-btn--icon" aria-label="Neu auslesen" data-tip="Neu auslesen" data-confirm="Das Original neu auslesen? Deine Korrekturen bleiben erhalten." data-confirm-ok="Neu auslesen">@Ui.Icon("refresh")</button>
             }
-            <button type="submit" asp-page-handler="Delete" asp-route-id="@Model.Id" class="mat-btn mat-btn--ghost mat-btn--icon im-danger" aria-label="Löschen" data-tip="Löschen" data-confirm="@doc.DisplayName löschen? Exporte und Links zeigen ihn dann nicht mehr." data-confirm-ok="Löschen" data-confirm-danger>@Ui.Icon("trash")</button>
+            <button type="submit" asp-page-handler="Delete" asp-route-id="@Model.Id" class="mat-btn mat-btn--ghost mat-btn--icon im-danger" aria-label="Löschen" data-tip="Löschen" data-confirm="@Model.DeleteQuestion" data-confirm-ok="Löschen" data-confirm-danger>@Ui.Icon("trash")</button>
         </form>
         }
     </section>

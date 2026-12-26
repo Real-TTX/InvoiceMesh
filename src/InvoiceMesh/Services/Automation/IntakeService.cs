@@ -35,6 +35,12 @@ public sealed class IntakeOutcome
     /// <summary>The documents of that earlier attempt.</summary>
     internal List<long> Known { get; } = [];
 
+    /// <summary>The row of the mail or file these belong to.</summary>
+    internal long ItemId { get; set; }
+
+    /// <summary>Set for a mail whose documents go back into the mailbox as an XRechnung: makes the row that says so for one of them.</summary>
+    internal Func<MailFiling>? Filing { get; set; }
+
     public int Duplicates => Added.Count(a => a.DuplicateOf is not null);
 
     public void Add(IntakeOutcome other)
@@ -189,10 +195,11 @@ public sealed class IntakeService(
             if (outcome.ResumedSince is { } since && await FindKnownAsync(outcome, fileName, bytes, source, detail, since, ct) is { } known)
             {
                 outcome.Known.Add(known);
+                await FileKnownAsync(outcome, known, ct);
                 return;
             }
 
-            outcome.Added.Add(await invoices.AddAsync(bytes, fileName, source, detail, ct));
+            outcome.Added.Add(await invoices.AddAsync(bytes, fileName, source, detail, ct, outcome.Filing?.Invoke()));
         }
         catch (InvoiceException ex)
         {
@@ -203,6 +210,17 @@ public sealed class IntakeService(
             logger.LogError(ex, "{File} could not be taken in: the installation takes nothing at the moment.", shown);
             outcome.Fault = fault;
             outcome.NotTaken.Add(shown);
+        }
+    }
+
+    /// <summary>A document of an earlier attempt belongs into the mailbox as well when that was only switched on in between.</summary>
+    private async Task FileKnownAsync(IntakeOutcome outcome, long id, CancellationToken ct)
+    {
+        if (outcome.Filing?.Invoke() is { } filing && !await db.MailFiling.IgnoreQueryFilters().AnyAsync(f => f.IntakeSourceId == filing.IntakeSourceId && f.InvoiceId == id, ct))
+        {
+            filing.InvoiceId = id;
+            db.MailFiling.Add(filing);
+            await db.SaveChangesAsync(ct);
         }
     }
 
@@ -239,7 +257,18 @@ public sealed class IntakeService(
         // Looked at with the next tick, with the new settings.
         source.NextRunDate = null;
         source.FailedAttempts = 0;
+        var filesNoMore = !isNew && source.FileFolder is null && db.Entry(source).Property(s => s.FileFolder).OriginalValue is not null;
         await db.SaveChangesAsync(ct);
+        if (filesNoMore)
+        {
+            // What still waits is dealt with in another way from now on. When filing is switched on again some day, only new mails count: nobody shall book an old invoice twice.
+            await db.MailFiling.IgnoreQueryFilters().Where(f => f.IntakeSourceId == source.Id && f.FiledDate == null && f.CoveredById == null).ExecuteDeleteAsync(ct);
+        }
+
+        // What the mailbox did not take is tried again at once as well. A run may have written these since the page read them, so they are set whatever they were.
+        await db.IntakeSource.Where(s => s.Id == source.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.FilingOk, true).SetProperty(x => x.FilingStatus, (string?)null).SetProperty(x => x.FilingAttempts, 0).SetProperty(x => x.FilingNextDate, (DateTime?)null), ct);
+        await db.MailFiling.Where(f => f.IntakeSourceId == source.Id && f.Attempts > 0)
+            .ExecuteUpdateAsync(s => s.SetProperty(f => f.Attempts, 0).SetProperty(f => f.NextTryDate, (DateTime?)null).SetProperty(f => f.Message, (string?)null), ct);
         await log.LogAsync(isNew ? "Eingang angelegt" : "Eingang geändert", nameof(IntakeSource), source.Id, source.Name);
     }
 
@@ -406,6 +435,7 @@ public sealed class IntakeService(
 
         // The row is there before anything is taken: whatever cuts this off, the next run knows that it had begun, and when.
         await itemDb.SaveChangesAsync(ct);
+        outcome.ItemId = item.Id;
 
         Exception? failure = null;
         try
@@ -473,7 +503,7 @@ public sealed class IntakeService(
         => db.IntakeItem.Where(i => i.Id == result.Id).ExecuteUpdateAsync(s => s.SetProperty(i => i.ItemKey, string.Empty), ct);
 
     /// <summary>Text from outside for a column: without control characters (PostgreSQL refuses a NUL) and not longer than fits.</summary>
-    private static string Short(string text, int max)
+    internal static string Short(string text, int max)
     {
         var clean = XmlText.Clean(text).ReplaceLineEndings(" ").Trim();
         return clean.Length > max ? clean[..(max - 1)] + "…" : clean;

@@ -12,7 +12,7 @@ namespace InvoiceMesh.Pages.Invoices;
 /// A document at work: the original on the left, what was read from it on the right, and above the values what is to do. A value opens for a change with <c>?wert=BT-9</c>;
 /// what a person changes or confirms is laid over the reading, which stays as it was.
 /// </summary>
-public sealed class DetailsModel(InvoiceService invoices, PreviewService previews, OverviewService overview, ActivityLogger log, NavCounts counts) : InvoicePage(invoices)
+public sealed class DetailsModel(InvoiceService invoices, PreviewService previews, OverviewService overview, DocumentListService documents, ActivityLogger log, NavCounts counts) : InvoicePage(invoices)
 {
     protected override string TabKey => "document";
 
@@ -39,6 +39,15 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
 
     /// <summary>"Bestätigt von Anna Müller"; null while nobody confirmed it.</summary>
     public string? ConfirmedText { get; private set; }
+
+    /// <summary>It is done and came out of a mailbox, and its XRechnung cannot go back there yet.</summary>
+    public bool MissesForMailbox { get; private set; }
+
+    /// <summary>The document of the same mail whose XRechnung goes into the mailbox instead of this one's: what is changed here does not get there.</summary>
+    public long? FiledInstead { get; private set; }
+
+    /// <summary>What to ask before the document is deleted: also that a mail with its XRechnung stays where it is.</summary>
+    public string DeleteQuestion { get; private set; } = "";
 
     /// <summary>What to ask before a document is confirmed that has errors; null when it has none.</summary>
     public string? OpenErrorsQuestion => Review.Tasks.Count(t => t.Severity == Core.Validation.Severity.Error) switch { 0 => null, 1 => "1 Fehler ist noch offen. Trotzdem bestätigen?", var n => $"{n} Fehler sind noch offen. Trotzdem bestätigen?" };
@@ -76,6 +85,9 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
 
         NextId = IsOpen ? await overview.NextToReviewAsync(Id, ct) : null;
         First = DocumentViews.IsOpenDouble(Doc) ? await Invoices.FirstOfAsync(Doc, ct) : null;
+        MissesForMailbox = await documents.IsIncompleteForMailboxAsync(Id, ct);
+        FiledInstead = await documents.FiledInsteadAsync(Id, ct);
+        DeleteQuestion = $"{Doc.DisplayName} löschen? Exporte und Links zeigen ihn dann nicht mehr{(await documents.FiledDateAsync(Id, ct) is null ? "." : ", die E-Mail im Postfach bleibt.")}";
         ConfirmedText = Doc.ReviewedDate is null ? null : await Invoices.ConfirmedByAsync(Doc, ct) is { } name ? $"Bestätigt von {name}" : "Bestätigt";
         return Page();
     }

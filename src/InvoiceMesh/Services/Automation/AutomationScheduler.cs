@@ -1,7 +1,7 @@
 namespace InvoiceMesh.Services.Automation;
 
 /// <summary>
-/// Looks every half minute whether an intake source or a planned export is due and runs it. It lives as long as the application; a failure of one tick
+/// Looks every half minute whether an intake source, a finished XRechnung for a mailbox or a planned export is due and runs it. It lives as long as the application; a failure of one tick
 /// never ends it.
 /// </summary>
 public sealed class AutomationScheduler(IServiceScopeFactory scopes, ILogger<AutomationScheduler> logger) : BackgroundService
@@ -25,10 +25,11 @@ public sealed class AutomationScheduler(IServiceScopeFactory scopes, ILogger<Aut
         }
     }
 
-    /// <summary>The intake and the exports are on their own: when one of them fails, the other still runs.</summary>
+    /// <summary>The intake, the filing and the exports are on their own: when one of them fails, the others still run.</summary>
     private async Task RunOnceAsync(CancellationToken ct)
     {
         await TryAsync(services => services.GetRequiredService<IntakeService>().RunDueAsync(ct), "intake", ct);
+        await TryAsync(services => services.GetRequiredService<MailFilingService>().RunDueAsync(ct), "filing", ct);
         await TryAsync(services => services.GetRequiredService<ExportPlanService>().RunDueAsync(ct), "exports", ct);
     }
 

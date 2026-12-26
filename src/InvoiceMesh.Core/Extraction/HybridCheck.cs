@@ -34,6 +34,17 @@ public static partial class HybridCheck
         }
     }
 
+    /// <summary>
+    /// Whether a text is the readable form of the invoice with this number and this total: both stand in it. A text that is too short to tell is not, and neither is anything when the number or
+    /// the total is missing.
+    /// </summary>
+    public static bool IsTextOf(string? number, decimal? total, string? text)
+        => text is not null && total is { } amount && Compact(number ?? "") is { Length: > 0 } digits && text.Count(char.IsLetterOrDigit) >= 100
+           && Compact(text).Contains(digits, StringComparison.OrdinalIgnoreCase) && HasAmount(text, amount);
+
+    /// <summary>Whether two invoice numbers are the same one, however they are written ("RE-2026-08", "RE 2026/08").</summary>
+    public static bool IsSameNumber(string? a, string? b) => Compact(a ?? "") is { Length: > 0 } first && first.Equals(Compact(b ?? ""), StringComparison.OrdinalIgnoreCase);
+
     private static ExtractionMessage Differs(string text, string key) => new(MessageSeverity.Warning, Code, text, Key: key);
 
     /// <summary>Only letters and digits: a number may be printed with spaces or another dash.</summary>

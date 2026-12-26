@@ -36,6 +36,9 @@ public sealed class IndexModel(OverviewService overview, DocumentListService doc
 
     public int ToDoCount => Figures.Review + Figures.Failed;
 
+    /// <summary>Documents that are done, and whose XRechnung cannot go back into the mailbox yet. Whoever books there does not see them.</summary>
+    public int Incomplete { get; private set; }
+
     public DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     public async Task OnGetAsync()
@@ -58,6 +61,7 @@ public sealed class IndexModel(OverviewService overview, DocumentListService doc
         }
 
         ToDo = await overview.ToDoAsync(Shown, ct);
+        Incomplete = await overview.IncompleteForMailboxAsync(ct);
         Reasons = await documents.ReasonsAsync(ToDo, ct);
         Recent = await overview.RecentAsync(Shown, ct);
         Days = await overview.PerDayAsync(14, ct);

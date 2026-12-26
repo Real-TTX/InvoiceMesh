@@ -42,14 +42,14 @@
             @Ui.Icon("list")<h2 class="mat-card__title" id="todo-title">Zu erledigen</h2>
             @if (Model.ToDoCount > 0) { <span class="mat-badge mat-badge--warn">@Fmt.Integer(Model.ToDoCount)</span> }
         </div>
-        @if (Model.ToDo.Count == 0)
+        @if (Model.ToDo.Count == 0 && Model.Incomplete == 0)
         {
             <div class="mat-empty">
                 <span class="mat-empty__icon">@Ui.Icon("check-circle")</span>
                 <div class="mat-empty__title">Alles erledigt</div>
             </div>
         }
-        else
+        else if (Model.ToDo.Count > 0)
         {
             <ul class="mat-itemlist">
                 @foreach (var d in Model.ToDo)
@@ -71,6 +71,13 @@
             {
                 <div class="mat-card__foot"><a href="/Invoices?view=todo">Alle @Fmt.Integer(Model.ToDoCount) anzeigen</a></div>
             }
+        }
+        @if (Model.Incomplete > 0)
+        {
+            <div class="mat-card__foot im-incomplete">
+                @Ui.Icon("mail")
+                <a href="/Invoices?xrechnung=angaben">@(Model.Incomplete == 1 ? "1 Beleg fehlt noch etwas, bevor er ins Postfach kommt." : $"{Fmt.Integer(Model.Incomplete)} Belegen fehlt noch etwas, bevor sie ins Postfach kommen.")</a>
+            </div>
         }
     </section>
 

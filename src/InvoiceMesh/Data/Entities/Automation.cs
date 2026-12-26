@@ -85,6 +85,19 @@ public class IntakeSource : AuditedEntity
     public int LastCount { get; set; }
 
     public int FailedAttempts { get; set; }
+
+    /// <summary>Mailbox: the IMAP folder every finished XRechnung is put into as a new mail (<see cref="MailFiling"/>); null: none is.</summary>
+    public string? FileFolder { get; set; }
+
+    /// <summary>False when the mailbox did not take the last ones: then <see cref="FilingStatus"/> says why.</summary>
+    public bool FilingOk { get; set; } = true;
+
+    public string? FilingStatus { get; set; }
+
+    public int FilingAttempts { get; set; }
+
+    /// <summary>Not before this moment is the mailbox asked again.</summary>
+    public DateTime? FilingNextDate { get; set; }
 }
 
 /// <summary>What became of a mail or a file that an intake source found.</summary>
@@ -144,6 +157,68 @@ public class IntakeItem : AuditedEntity
 
     /// <summary>When a person said that what was set aside is dealt with. Until then the lists and the state of the system point to it.</summary>
     public DateTime? NotedDate { get; set; }
+}
+
+/// <summary>
+/// A document that came out of a mailbox and whose XRechnung belongs back into it (<see cref="IntakeSource.FileFolder"/>): the mail it was in, and what lies in the folder by now. The row is
+/// made together with the document; one without a row is never put into a mailbox.
+/// </summary>
+public class MailFiling : AuditedEntity
+{
+    public long IntakeSourceId { get; set; }
+
+    public IntakeSource? IntakeSource { get; set; }
+
+    public long InvoiceId { get; set; }
+
+    public InvoiceDocument? Invoice { get; set; }
+
+    /// <summary>The <see cref="IntakeItem"/> of the mail: the documents of one mail have the same. That row is removed one day, so it is only its number.</summary>
+    public long MailId { get; set; }
+
+    public string? Sender { get; set; }
+
+    public string? Subject { get; set; }
+
+    public DateTime? SentDate { get; set; }
+
+    // ------------------------------------------------------------------------------------------- the same invoice twice in one mail
+
+    /// <summary>The document of the same mail that is the same invoice and goes into the folder instead of this one (an XML and its PDF); null when this one does.</summary>
+    public long? CoveredById { get; set; }
+
+    /// <summary>The last change of a document of the mail when they were compared. What was changed since is compared again.</summary>
+    public DateTime? PairedDate { get; set; }
+
+    // ------------------------------------------------------------------------------------------- what lies in the folder
+
+    /// <summary>How many mails were made of it; the first one has the number 1.</summary>
+    public int Number { get; set; }
+
+    /// <summary>When the last of them was put into the folder; null as long as there is none.</summary>
+    public DateTime? FiledDate { get; set; }
+
+    /// <summary>The XRechnung of that mail (<see cref="GeneratedFile"/>). As long as it is a current one of the document there is nothing to do.</summary>
+    public long? GeneratedFileId { get; set; }
+
+    /// <summary>Its hash: the same one never comes twice.</summary>
+    public string? FileHash { get; set; }
+
+    /// <summary>The hash of the XRechnung that was about to be put there: when a run is cut off, the next one first looks whether it lies there.</summary>
+    public string? PendingHash { get; set; }
+
+    // ------------------------------------------------------------------------------------------- why it does not lie there yet
+
+    /// <summary>When the document was changed last before an XRechnung could not be made of it. As long as it is the same nothing is tried again.</summary>
+    public DateTime? SeenDate { get; set; }
+
+    /// <summary>How often the mailbox did not take it, since the last time it did.</summary>
+    public int Attempts { get; set; }
+
+    public DateTime? NextTryDate { get; set; }
+
+    /// <summary>What the mailbox said, or what an XRechnung could not carry, in one sentence.</summary>
+    public string? Message { get; set; }
 }
 
 /// <summary>Which documents a planned export takes.</summary>

@@ -447,12 +447,15 @@ public sealed class InvoiceReader(SpecificationRegistry registry, IOcrEngine? oc
         return Interpret(format with { PageCount = recognized.PageCount }, evidence, messages, recognized.Pages.Select(p => new PageText(p.Number, p.Lines)), recognized, mostlyText: false);
     }
 
+    /// <summary>The id of the message that pages were not read.</summary>
+    public const string PagesSkipped = "PAGES-SKIPPED";
+
     /// <summary>Says which pages of a document were not read: what stands there is missing in the data, and nobody else would notice.</summary>
     private static void AddSkipped(List<ExtractionMessage> messages, IReadOnlyCollection<int> skipped, int count)
     {
         if (skipped.Count > 0)
         {
-            messages.Add(new ExtractionMessage(MessageSeverity.Warning, "PAGES-SKIPPED",
+            messages.Add(new ExtractionMessage(MessageSeverity.Warning, PagesSkipped,
                 $"{PageChoice.Name(skipped)} von {count} {(skipped.Count == 1 ? "wurde" : "wurden")} nicht gelesen. Prüfe, ob dort Positionen oder Beträge stehen."));
         }
     }
