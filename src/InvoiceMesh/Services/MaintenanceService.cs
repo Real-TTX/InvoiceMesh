@@ -61,7 +61,8 @@ public sealed class MaintenanceService(IServiceScopeFactory scopes, ILogger<Main
 
         var sessions = await db.UserSession.Where(s => s.ExpiresDate < month || (s.RevokedDate != null && s.RevokedDate < month)).ExecuteDeleteAsync(ct);
         var activity = await db.ActivityLog.Where(a => a.OccurredDate < year).ExecuteDeleteAsync(ct);
-        var runs = await db.BackupRun.Where(r => r.EndDate < year).ExecuteDeleteAsync(ct);
+        // A run whose file is still kept stays: by it the plan knows its own files (BackupService.ApplyRetentionAsync).
+        var runs = await db.BackupRun.Where(r => r.EndDate < year && (r.PlanId == null || r.FileName == null)).ExecuteDeleteAsync(ct);
         var links = await db.ShareLink.Where(l => l.ExpiresDate < month || (l.RevokedDate != null && l.RevokedDate < month)).ExecuteDeleteAsync(ct);
         var attempts = await db.SignInAttempt.Where(a => a.LastDate < day).ExecuteDeleteAsync(ct);
         return new MaintenanceResult(sessions, activity, runs, links, attempts);

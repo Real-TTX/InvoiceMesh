@@ -78,6 +78,17 @@ public sealed class BackupCatalog(ImDbContext db, ConfigStore config, SecretProt
 
     public Task<BackupPlan?> GetPlanAsync(long id, CancellationToken ct = default) => db.BackupPlan.Include(p => p.Target).FirstOrDefaultAsync(p => p.Id == id, ct);
 
+    /// <summary>Another plan writes to the same target under this name: their files could not be told apart.</summary>
+    public async Task<bool> IsNameTakenAsync(string name, long targetId, long? planId, CancellationToken ct = default)
+        => (await db.BackupPlan.Where(p => p.TargetId == targetId && p.Id != planId).Select(p => p.Name).ToListAsync(ct)).Exists(n => BackupNames.Slug(n) == BackupNames.Slug(name));
+
+    /// <summary>The name a new plan gets when nobody chooses one: "Jede Nacht", then "Jede Nacht 2".</summary>
+    public async Task<string> SuggestNameAsync(string name, CancellationToken ct = default)
+    {
+        var taken = await db.BackupPlan.Select(p => p.Name).ToListAsync(ct);
+        return Enumerable.Range(1, taken.Count + 1).Select(i => i == 1 ? name : $"{name} {i}").First(n => !taken.Exists(t => BackupNames.Slug(t) == BackupNames.Slug(n)));
+    }
+
     /// <summary>Saves a plan and works out when it runs next.</summary>
     /// <param name="passphrase">Null: as it is; empty: the backups are not encrypted (any more); a text: the new password.</param>
     public async Task SavePlanAsync(BackupPlan plan, string? passphrase, CancellationToken ct = default)
@@ -180,7 +191,7 @@ public sealed class BackupCatalog(ImDbContext db, ConfigStore config, SecretProt
         }
         catch (Exception ex) when (ex is StorageException or IOException)
         {
-            return (false, ex.Message);
+            return (false, BackupService.Reason(ex));
         }
     }
 
@@ -210,7 +221,7 @@ public sealed class BackupCatalog(ImDbContext db, ConfigStore config, SecretProt
         }
         catch (Exception ex) when (ex is StorageException or IOException or UnauthorizedAccessException or TimeoutException)
         {
-            return (target.Name, [], ex is TimeoutException ? "Das Ziel antwortet nicht." : ex.Message);
+            return (target.Name, [], ex is TimeoutException ? "Das Ziel antwortet nicht." : BackupService.Reason(ex));
         }
     }
 

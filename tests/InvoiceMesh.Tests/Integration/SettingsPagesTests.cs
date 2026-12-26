@@ -174,6 +174,50 @@ public sealed class SettingsPagesTests(AppFixture app) : IClassFixture<AppFixtur
         Assert.Contains("Die letzte ist fehlgeschlagen.", await AppFixture.TextAsync(client, "/Admin/System"));
     }
 
+    /// <summary>The fields of a form as a browser would send them back untouched.</summary>
+    private static Dictionary<string, string> PlanFields(long target, string name) => new()
+    {
+        ["Input.Name"] = name, ["Input.TargetId"] = target.ToString(), ["Input.Scope"] = "SystemOnly", ["Input.Schedule"] = "Daily", ["Input.IntervalHours"] = "6", ["Input.TimeOfDay"] = "02:30",
+        ["Input.DayOfWeek"] = "Sunday", ["Input.DayOfMonth"] = "1", ["Input.KeepLast"] = "7", ["Input.KeepDaily"] = "0", ["Input.KeepWeekly"] = "0", ["Input.KeepMonthly"] = "0", ["Input.IsEnabled"] = "false",
+    };
+
+    [DatabaseFact]
+    public async Task A_backup_plan_can_be_saved_again_and_its_name_is_its_own()
+    {
+        using var client = await AdminAsync();
+        var (here, there) = await app.WithScopeAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<Data.ImDbContext>();
+            var a = new BackupTarget { Name = "Hier", Kind = BackupTargetKind.Local, Path = "hier" };
+            var b = new BackupTarget { Name = "Dort", Kind = BackupTargetKind.Local, Path = "dort" };
+            db.BackupTarget.AddRange(a, b);
+            await db.SaveChangesAsync();
+            return (a.Id, b.Id);
+        });
+        const string address = "/Admin/Backup/Plans/Edit";
+        Task<List<BackupPlan>> PlansAsync() => app.WithScopeAsync(sp => sp.GetRequiredService<Data.ImDbContext>().BackupPlan.AsNoTracking().Where(p => p.TargetId == here || p.TargetId == there).OrderBy(p => p.Id).ToListAsync());
+
+        Assert.Equal("/Admin/Backup/Plans", AppFixture.LocationPath(await AppFixture.PostFormAsync(client, address, PlanFields(here, "Woche"))));
+        var id = (await PlansAsync()).Single().Id;
+
+        // Unchanged, with another time, and with another target.
+        Assert.Equal("/Admin/Backup/Plans", AppFixture.LocationPath(await AppFixture.PostFormAsync(client, $"{address}?id={id}", PlanFields(here, "Woche"))));
+        Assert.Equal("/Admin/Backup/Plans", AppFixture.LocationPath(await AppFixture.PostFormAsync(client, $"{address}?id={id}", new Dictionary<string, string>(PlanFields(here, "Woche")) { ["Input.TimeOfDay"] = "04:15" })));
+        Assert.Equal(new TimeOnly(4, 15), (await PlansAsync()).Single().TimeOfDay);
+        Assert.Equal("/Admin/Backup/Plans", AppFixture.LocationPath(await AppFixture.PostFormAsync(client, $"{address}?id={id}", PlanFields(there, "Woche"))));
+        Assert.Equal(there, (await PlansAsync()).Single().TargetId);
+
+        // The same name at the same target, also when only the file names would be the same; at another target it is no trouble.
+        Assert.Contains("Diesen Namen hat schon ein anderer Plan mit diesem Ziel.", await AppFixture.TextAsync(await AppFixture.PostFormAsync(client, address, PlanFields(there, "woche!"))));
+        Assert.Equal("/Admin/Backup/Plans", AppFixture.LocationPath(await AppFixture.PostFormAsync(client, address, PlanFields(here, "Woche"))));
+        Assert.Equal(2, (await PlansAsync()).Count);
+
+        // The name a new plan is offered is free.
+        Assert.Contains("value=\"Jede Nacht\"", await client.GetStringAsync(address));
+        await AppFixture.PostFormAsync(client, address, PlanFields(here, "Jede Nacht"));
+        Assert.Contains("value=\"Jede Nacht 2\"", await client.GetStringAsync(address));
+    }
+
     [DatabaseFact]
     public async Task A_target_that_a_plan_uses_stays_and_says_which_plan_it_is()
     {

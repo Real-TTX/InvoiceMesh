@@ -58,7 +58,7 @@
     </im-card>
 
     <im-card title="Schutz" icon="lock">
-        <im-switch for="Input.Encrypt" label="Mit Passwort verschlüsseln" />
+        <im-switch for="Input.Encrypt" label="Mit Passwort verschlüsseln" hint="Ohne Passwort kann jeder die Datei lesen, und zweite Faktoren und gespeicherte Passwörter fehlen darin." />
         <im-input for="Input.Passphrase" label="Passwort" type="password" autocomplete="new-password" show-if="Input.Encrypt" show-value="true" hint="@(Model.HasPassphrase ? "Leer lassen, um es zu behalten." : "Bewahre es auf: Ohne das Passwort ist die Sicherung verloren.")" />
     </im-card>
 

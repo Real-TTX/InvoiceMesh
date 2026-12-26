@@ -122,6 +122,7 @@ builder.Services.AddScoped<DocumentHistoryService>();
 builder.Services.AddScoped<ExportService>();
 builder.Services.AddScoped<BackupStoreFactory>();
 builder.Services.AddScoped<DatabaseArchive>();
+builder.Services.AddSingleton<KeyRing>();
 builder.Services.AddScoped<BackupService>();
 builder.Services.AddHostedService<BackupScheduler>();
 builder.Services.AddScoped<FolderFactory>();

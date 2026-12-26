@@ -16,6 +16,11 @@ public static class BackupCrypto
     private const int TagBytes = 16;
     private static readonly byte[] Magic = "MBBENC1\n"u8.ToArray();
 
+    // A person reads these: what happened and what to do.
+    public const string WrongPassphrase = "Das Passwort stimmt nicht, oder die Sicherung ist beschädigt.";
+    public const string CutOff = "Die Datei ist nicht vollständig. Lade sie noch einmal herunter, oder nimm eine andere.";
+    private const string Damaged = "Die Sicherung ist beschädigt. Nimm eine andere.";
+
     /// <summary>True when the stream starts with the marker of an encrypted backup. The position is restored.</summary>
     public static async Task<bool> IsEncryptedAsync(Stream input, CancellationToken ct = default)
     {
@@ -77,12 +82,12 @@ public static class BackupCrypto
 
         var salt = new byte[16];
         var header = new byte[8];
-        await input.ReadExactlyAsync(salt, ct);
-        await input.ReadExactlyAsync(header, ct);
+        await FillAsync(salt);
+        await FillAsync(header);
         var iterations = BinaryPrimitives.ReadInt32LittleEndian(header);
         if (iterations is < 10_000 or > 10_000_000)
         {
-            throw new CryptographicException("Die Sicherung ist beschädigt.");
+            throw new CryptographicException(Damaged);
         }
 
         var prefix = header[4..8];
@@ -92,23 +97,19 @@ public static class BackupCrypto
         long index = 0;
         while (true)
         {
-            if (await input.ReadAtLeastAsync(lengthBytes, 4, throwOnEndOfStream: false, ct) != 4)
-            {
-                throw new CryptographicException("Die Sicherung ist unvollständig.");
-            }
-
+            await FillAsync(lengthBytes);
             var raw = BinaryPrimitives.ReadInt32LittleEndian(lengthBytes);
             var last = raw < 0;
             var length = raw & int.MaxValue;
             if (length > BlockSize)
             {
-                throw new CryptographicException("Die Sicherung ist beschädigt.");
+                throw new CryptographicException(Damaged);
             }
 
             var cipher = new byte[length];
             var tag = new byte[TagBytes];
-            await input.ReadExactlyAsync(cipher, ct);
-            await input.ReadExactlyAsync(tag, ct);
+            await FillAsync(cipher);
+            await FillAsync(tag);
             var plain = new byte[length];
             try
             {
@@ -116,7 +117,7 @@ public static class BackupCrypto
             }
             catch (CryptographicException)
             {
-                throw new CryptographicException(index == 0 ? "Das Passwort stimmt nicht, oder die Sicherung ist beschädigt." : "Die Sicherung ist beschädigt.");
+                throw new CryptographicException(index == 0 ? WrongPassphrase : Damaged);
             }
 
             await output.WriteAsync(plain, ct);
@@ -126,6 +127,14 @@ public static class BackupCrypto
             }
 
             index++;
+        }
+
+        async Task FillAsync(byte[] buffer)
+        {
+            if (await input.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct) != buffer.Length)
+            {
+                throw new CryptographicException(CutOff);
+            }
         }
     }
 

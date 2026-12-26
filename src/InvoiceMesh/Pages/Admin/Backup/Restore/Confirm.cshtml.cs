@@ -33,7 +33,17 @@ public sealed class ConfirmModel(BackupService backups, IMemoryCache cache) : Ba
 
     public RestoreResult? Result { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync() => await LoadAsync() ? Page() : RedirectToPage("/Admin/Backup/Restore/Index");
+    public async Task<IActionResult> OnGetAsync()
+    {
+        if (!await LoadAsync())
+        {
+            return RedirectToPage("/Admin/Backup/Restore/Index");
+        }
+
+        // A backup of another installation moves in with its settings; at home the present ones are the ones to keep.
+        Input.Settings = Check.Keys != BackupKeys.Here;
+        return Page();
+    }
 
     public async Task<IActionResult> OnPostAsync()
     {
