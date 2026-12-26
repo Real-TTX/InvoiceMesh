@@ -147,7 +147,7 @@ public sealed class ShareTests : IClassFixture<AppFixture>
         Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"/s/{link.Token}/file/generated?fileId={after}")).StatusCode);
 
         // nothing of the inside: no validation, no way into the application
-        Assert.DoesNotContain("Warnungen", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("Hinweise", page, StringComparison.Ordinal);
         Assert.DoesNotContain("href=\"/Invoices", page, StringComparison.Ordinal);
     }
 

@@ -1,0 +1,58 @@
+@page
+@model InvoiceMesh.Pages.Invoices.XRechnungModel
+@using InvoiceMesh.Services.Documents
+@section Scripts {
+    <script src="~/js/document.js" asp-append-version="true"></script>
+}
+
+<div class="im-work" data-work>
+    <div class="im-work__switch mat-seg" role="group" aria-label="Ansicht">
+        <button type="button" class="mat-seg__btn" data-work-show="values" aria-pressed="true">Angaben</button>
+        <button type="button" class="mat-seg__btn" data-work-show="paper" aria-pressed="false">Original</button>
+    </div>
+
+    <partial name="_Original" model="(Model.Preview, Model.Doc, Model.ShowsInBrowser)" />
+
+    <form method="post" class="im-values" data-validate novalidate asp-route-id="@Model.Id" data-guard="@(Model.IsRefused ? "changed" : "")">
+        <input type="hidden" name="opened" value="@Model.Opened" />
+        <div class="im-values__scroll">
+            <im-summary />
+            @if (Model.Parts.Count > 0)
+            {
+                <div class="mat-alert mat-alert--info">@Ui.Icon("info")<div class="mat-alert__body"><strong>Das fehlt noch für eine XRechnung.</strong> @if (Model.HasProposals) { <text>Vorschläge sind schon eingetragen, vergleiche sie mit dem Original.</text> }</div></div>
+            }
+            @foreach (var p in Model.Parts)
+            {
+                <section class="im-sec" aria-label="@p.Title">
+                    <div class="im-sec__head"><h2 class="im-sec__title">@p.Title</h2></div>
+                    <div class="mat-form__grid im-item-fields">
+                        @foreach (var e in p.Entries)
+                        {
+                            <input type="hidden" name="keys" value="@e.Keys" />
+                            <partial name="_ValueField" model="new ValueField(e.Gap.Id, e.Name, e.Value, Label: e.Label, Hint: e.Hint)" />
+                        }
+                    </div>
+                </section>
+            }
+            @if (Model.Others.Count > 0)
+            {
+                <section class="im-tasks" aria-labelledby="others-title">
+                    <h2 class="im-tasks__title" id="others-title">Das löst du im Beleg</h2>
+                    <ul class="mat-itemlist mat-itemlist--inset">
+                        @foreach (var t in Model.Others)
+                        {
+                            <partial name="_Task" model="(t, (ReviewValue?)null)" />
+                        }
+                    </ul>
+                </section>
+            }
+        </div>
+        <div class="im-values__foot">
+            @if (Model.Parts.Count > 0)
+            {
+                <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("save")<span>Speichern</span></button>
+            }
+            <a class="mat-btn mat-btn--secondary" href="/Invoices/Details?id=@Model.Id">@Ui.Icon("back")<span>Zurück</span></a>
+        </div>
+    </form>
+</div>

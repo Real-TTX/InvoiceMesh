@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using InvoiceMesh.Core.Schemas;
 using InvoiceMesh.Core.Semantics;
 
 namespace InvoiceMesh.Services.Documents;
@@ -7,10 +8,16 @@ namespace InvoiceMesh.Services.Documents;
 /// <summary>A value of the semantic model as a person reads it: "2026-10-01" is 01.10.2026, "1243.5" is 1.243,50 €, "HUR" is Std.</summary>
 public static partial class ValueText
 {
-    /// <summary>The label of a term without what the section around it says already ("Verkäufer: Name" → "Name") and without "(Code)".</summary>
+    /// <summary>The reasons that exist twice, as a text and as a code of a list: the labels have to tell them apart.</summary>
+    private static readonly HashSet<string> CodesBesideText = ["BT-98", "BT-105", "BT-121", "BT-140", "BT-145"];
+
+    /// <summary>
+    /// The label of a term without what the section around it says already ("Verkäufer: Name" → "Name") and without "(Code)": what is chosen is words. Only where the same thing can also be
+    /// written as text the label says which one it is.
+    /// </summary>
     public static string ShortLabel(string id)
     {
-        var label = SemanticCatalog.LabelOf(id).Replace(" (Code)", "", StringComparison.Ordinal);
+        var label = SemanticCatalog.LabelOf(id).Replace(" (Code)", CodesBesideText.Contains(id) ? " (Auswahl)" : "", StringComparison.Ordinal);
         var colon = label.IndexOf(": ", StringComparison.Ordinal);
         return colon > 0 ? label[(colon + 2)..] : label;
     }
@@ -44,7 +51,7 @@ public static partial class ValueText
     public static decimal? TryAmount(string text)
     {
         var bare = text.Trim().TrimEnd('€', ' ');
-        return bare.Contains(',', StringComparison.Ordinal) || bare.Length < text.Trim().Length ? Typed(bare) : null;
+        return (bare.Contains(',', StringComparison.Ordinal) || bare.Length < text.Trim().Length) && WrittenNumber.TryRead(bare, Notation.Form, out var amount, out _) ? amount : null;
     }
 
     public static string Number(decimal value) => value.ToString("#,##0.####", Fmt.Culture);
@@ -81,7 +88,7 @@ public static partial class ValueText
     private static partial Regex NoteSubject();
 
     /// <summary>
-    /// What a person typed into a field, in the form of the model: a date as "01.10.2026" or "2026-10-01", a number as "1.234,50", "1234,50" or "1234.50". Null with
+    /// What a person typed into a field, in the form of the model: a date as "01.10.2026" or "2026-10-01", a number as "1.234,50", "1234,50" or "1234.50" (<see cref="Notation.Form"/>). Null with
     /// <paramref name="problem"/> set when it is not a value of the type; an empty text is a value that is taken away.
     /// </summary>
     public static string? Parse(string id, string? typed, out string? problem)
@@ -109,25 +116,18 @@ public static partial class ValueText
                 problem = "Das ist kein Datum. Schreibe es als TT.MM.JJJJ.";
                 return null;
             case SemanticType.Amount or SemanticType.UnitPrice or SemanticType.Quantity or SemanticType.Percent:
-                var number = Typed(text.TrimEnd('%', '€', ' '));
-                problem = number is null ? "Das ist keine Zahl. Schreibe sie als 1.234,50." : null;
-                return number is { } n ? SemanticDocument.Format(n) : null;
+                if (WrittenNumber.TryRead(text, Notation.Form, out var number, out var why))
+                {
+                    return SemanticDocument.Format(number);
+                }
+
+                problem = why!.StartsWith("Meinst", StringComparison.Ordinal) ? why : "Das ist keine Zahl. Schreibe sie als 1.234,50.";
+                return null;
             case SemanticType.Code:
                 return id is "BT-5" or "BT-6" or "BT-40" or "BT-55" or "BT-69" or "BT-80" or "BT-159" ? text.ToUpperInvariant() : text;
             default:
-                return id is "BT-84" or "BT-86" or "BT-91" ? text.Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant() : text;
+                return id is "BT-84" or "BT-86" or "BT-91" ? text.Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant() : text.ReplaceLineEndings("\n");
         }
-    }
-
-    /// <summary>A typed number: the last of comma and point is the decimal sign, the other one groups. "1.234" with exactly three digits after a single point is the German thousand.</summary>
-    private static decimal? Typed(string text)
-    {
-        var t = text.Replace(" ", "", StringComparison.Ordinal).Replace("\u00a0", "", StringComparison.Ordinal).Replace("'", "", StringComparison.Ordinal);
-        var comma = t.LastIndexOf(',');
-        var point = t.LastIndexOf('.');
-        var isGerman = comma > point || (comma < 0 && point >= 0 && (t.IndexOf('.') != point || t.Length - point - 1 == 3));
-        t = isGerman ? t.Replace(".", "", StringComparison.Ordinal).Replace(',', '.') : t.Replace(",", "", StringComparison.Ordinal);
-        return decimal.TryParse(t, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d) ? d : null;
     }
 
     /// <summary>The value as it stands in the field of a form: readable, and <see cref="Parse"/> takes it back unchanged.</summary>
@@ -142,7 +142,13 @@ public static partial class ValueText
         {
             SemanticType.Amount or SemanticType.UnitPrice when SemanticDocument.ParseDecimal(value) is { } money => money.ToString("0.00##########", Fmt.Culture),
             SemanticType.Quantity or SemanticType.Percent when SemanticDocument.ParseDecimal(value) is { } number => number.ToString("0.############", Fmt.Culture),
-            _ => value,
+            _ => value.ReplaceLineEndings("\n"),
         };
     }
+
+    /// <summary>
+    /// Whether a field still says what the form showed. A browser sends line breaks in its own way; that is no change by a person.
+    /// </summary>
+    public static bool IsUntouched(string id, string? shown, string? typed)
+        => string.Equals(ForInput(id, shown).ReplaceLineEndings("\n").Trim(), (typed ?? "").ReplaceLineEndings("\n").Trim(), StringComparison.Ordinal);
 }

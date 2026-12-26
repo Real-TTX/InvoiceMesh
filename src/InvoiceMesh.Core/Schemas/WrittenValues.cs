@@ -19,6 +19,12 @@ public enum Notation
 
     /// <summary>Typed by a person into the program: a comma before the decimals, a dot between thousands, the day before the month.</summary>
     German,
+
+    /// <summary>
+    /// Typed into the form of a document, where a wrong value would stand in the invoice: as <see cref="German"/>, but "158.125" is asked back. It is German for 158125, and just as often
+    /// copied from an XML that says 158,125.
+    /// </summary>
+    Form,
 }
 
 /// <summary>
@@ -66,9 +72,15 @@ public static partial class WrittenNumber
             {
                 digits = $"{whole}.{fraction}";
             }
-            else if (notation == Notation.German)
+            else if (notation == Notation.German || (notation == Notation.Form && isComma))
             {
                 digits = isComma ? $"{whole}.{fraction}" : whole + fraction;
+            }
+            else if (notation == Notation.Form)
+            {
+                value = 0;
+                problem = $"Meinst du {whole},{fraction} oder {whole}.{fraction},00?";
+                return false;
             }
             else
             {
@@ -203,7 +215,7 @@ public static partial class WrittenDate
         if (Numeric().Match(t) is { Success: true } numeric)
         {
             var (a, b) = (Int(numeric, 1), Int(numeric, 3));
-            if (a > 12 || b > 12 || a == b || numeric.Groups[2].Value == "." || notation == Notation.German)
+            if (a > 12 || b > 12 || a == b || numeric.Groups[2].Value == "." || notation is Notation.German or Notation.Form)
             {
                 // Only one order can be meant: 10/25/2026 is the 25th of October, everything else has the day first.
                 return b > 12 && a <= 12 ? Date(numeric, 4, 1, 3, t, out date, out problem) : Date(numeric, 4, 3, 1, t, out date, out problem);

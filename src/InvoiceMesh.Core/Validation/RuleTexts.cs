@@ -113,12 +113,12 @@ public static partial class RuleTexts
         BR-B-01|BG-23|Split Payment gibt es nur zwischen italienischen Firmen.
         BR-B-02|BG-23|Split Payment (B) und Normalsatz (S) dürfen nicht in einer Rechnung stehen.
         BR-DE-1|BT-81|Eine XRechnung braucht eine Zahlungsart (BT-81).
-        BR-DE-2|BT-41|Eine XRechnung braucht einen Ansprechpartner des Verkäufers.
+        BR-DE-2|BT-41|Eine XRechnung braucht eine Kontaktperson des Verkäufers.
         BR-DE-3|BT-37|Eine XRechnung braucht den Ort des Verkäufers (BT-37).
         BR-DE-4|BT-38|Eine XRechnung braucht die Postleitzahl des Verkäufers (BT-38).
-        BR-DE-5|BT-41|Eine XRechnung braucht den Namen des Ansprechpartners (BT-41).
-        BR-DE-6|BT-42|Eine XRechnung braucht die Telefonnummer des Ansprechpartners (BT-42).
-        BR-DE-7|BT-43|Eine XRechnung braucht die E-Mail-Adresse des Ansprechpartners (BT-43).
+        BR-DE-5|BT-41|Eine XRechnung braucht den Namen der Kontaktperson (BT-41).
+        BR-DE-6|BT-42|Eine XRechnung braucht die Telefonnummer der Kontaktperson (BT-42).
+        BR-DE-7|BT-43|Eine XRechnung braucht die E-Mail-Adresse der Kontaktperson (BT-43).
         BR-DE-8|BT-52|Eine XRechnung braucht den Ort des Käufers (BT-52).
         BR-DE-9|BT-53|Eine XRechnung braucht die Postleitzahl des Käufers (BT-53).
         BR-DE-10|BT-77|Zur Lieferanschrift fehlt der Ort (BT-77).
@@ -254,8 +254,8 @@ public static partial class RuleTexts
         CII-SR-475|BT-123|Mehr als eine Anlage hat eine Beschreibung (BT-123).
         CII-SR-476|BT-125|Mehr als eine Anlage enthält eine Datei (BT-125).
         CII-DT-037||Die Steuerart ist nicht Umsatzsteuer („VAT“).
-        CII-SR-455|BT-41|Der Ansprechpartner des Verkäufers darf nur einmal vorkommen.
-        CII-SR-456|BT-56|Der Ansprechpartner des Käufers darf nur einmal vorkommen.
+        CII-SR-455|BT-41|Die Kontaktperson des Verkäufers darf nur einmal vorkommen.
+        CII-SR-456|BT-56|Die Kontaktperson des Käufers darf nur einmal vorkommen.
         CII-SR-459|BT-34|1x
         CII-SR-460|BT-49|1x
         CII-SR-462|BT-8|1x

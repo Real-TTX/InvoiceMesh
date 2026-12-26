@@ -1,6 +1,6 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using InvoiceMesh.Core.Extraction;
+using InvoiceMesh.Core.Mapping;
 using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Core.Validation;
 using InvoiceMesh.Data.Entities;
@@ -47,25 +47,37 @@ public sealed record ReviewItem(string Group, int Number, string Title, string D
 public sealed record ReviewItems(string Group, string Title, string Icon, string? AddLabel, bool IsCommon, IReadOnlyList<ReviewItem> Items, IReadOnlyList<string> Unsure);
 
 /// <summary>Something a person has to look at: a finding of the validation in plain words.</summary>
-/// <param name="Key">The value it is about; null when it is about the document or the schema.</param>
-/// <param name="Href">The page to go to when it is about no single value.</param>
+/// <param name="Key">The value it is about; null when it is about the document, a whole list or a field of the user.</param>
+/// <param name="Href">The page where it can be put right.</param>
 public sealed record ReviewTask(Severity Severity, string Title, string Text, string? Key, string? Href, string RuleId);
 
 /// <summary>What the page of a document shows of its data: what is to do, the values by section, the items. Built from the document as it is after the corrections; reads nothing itself.</summary>
-public sealed partial class DocumentReview
+public sealed class DocumentReview
 {
-    [GeneratedRegex(@"Zeile (\d+)")]
-    private static partial Regex LineNumber();
-
     private readonly InvoiceContext _ctx;
-    private readonly IReadOnlyList<PreviewLine> _lines;
+    private readonly ValuePlaces _places;
+    private readonly FieldSources? _sources;
     private readonly Dictionary<string, InvoiceCorrection> _corrections;
 
-    public DocumentReview(InvoiceContext ctx, IReadOnlyList<PreviewLine> lines)
+    /// <param name="lines">The text of the pages that stand beside the values; without it nothing is marked.</param>
+    /// <param name="isRendered">The pages are the readable view of an XML invoice and show what counts now, not what was read.</param>
+    /// <param name="sources">With them a field of the user that needs a value leads to the value of the document it shows.</param>
+    /// <param name="only">Only this group is wanted: the page of one of its rows needs neither the values of the document nor the other lists.</param>
+    public DocumentReview(InvoiceContext ctx, IReadOnlyList<PreviewLine> lines, bool isRendered = false, FieldSources? sources = null, string? only = null)
     {
         _ctx = ctx;
-        _lines = lines;
+        _places = new ValuePlaces(lines, isRendered ? ctx.Corrected : null);
+        _sources = sources;
         _corrections = ctx.ActiveCorrections(CorrectionScope.Source).ToDictionary(c => c.Key, StringComparer.OrdinalIgnoreCase);
+        if (only is not null)
+        {
+            Groups = [.. GroupTexts.Where(g => string.Equals(g.Id, only, StringComparison.OrdinalIgnoreCase)).Select(g => new ReviewItems(g.Id, g.Title, g.Icon, g.Add, g.IsCommon, [], UnsureOf(g.Id)))];
+            Sections = [];
+            Technical = [];
+            Tasks = [];
+            return;
+        }
+
         Sections = [.. Order.Select(o => new ReviewSection(o.Title, o.Icon, [.. SemanticCatalog.FieldsOf(null).Where(f => SectionOf(f) == o.Title && IsShown(f.Id)).Select(f => Value(f.Id))])).Where(s => s.Values.Count > 0)];
         Technical = [.. SemanticCatalog.FieldsOf(null).Where(f => SectionOf(f).Length == 0 && Doc.Has(f.Id)).Select(f => Value(f.Id))];
         Groups = [.. GroupTexts.Select(g => new ReviewItems(g.Id, g.Title, g.Icon, g.Add, g.IsCommon, ItemsOf(g.Id), UnsureOf(g.Id)))];
@@ -117,7 +129,14 @@ public sealed partial class DocumentReview
     /// <summary>The terms the invoice does not have, for "Angabe ergänzen".</summary>
     public IEnumerable<SemanticField> MissingFields => SemanticCatalog.FieldsOf(null).Where(f => !IsShown(f.Id) && !Doc.Has(f.Id));
 
-    private static string SectionOf(SemanticField f) => IsForMachines(f.Id) ? "" : f.Section == "Summen" ? "Beträge" : f.Section;
+    private static string SectionOf(SemanticField f) => IsForMachines(f.Id) ? "" : f.Section;
+
+    /// <summary>Whether the rows of a group have a list on the page, and a page of their own.</summary>
+    public static bool HasGroup(string group) => GroupTexts.Any(g => string.Equals(g.Id, group, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>"Positionen" for BG-25, "Umsatzsteuer" for BG-23; what is no list of the page is called as in the standard.</summary>
+    public static string? TitleOfGroup(string group)
+        => GroupTexts.FirstOrDefault(g => string.Equals(g.Id, group, StringComparison.OrdinalIgnoreCase)).Title ?? SemanticCatalog.Group(group)?.Label;
 
     private bool IsShown(string id) => Doc.Has(id) || Expected.Contains(id) || _corrections.ContainsKey(id);
 
@@ -128,17 +147,26 @@ public sealed partial class DocumentReview
         var current = Doc.Lookup(key);
         var correction = _corrections.GetValueOrDefault(key);
         var read = _ctx.Extracted.Lookup(key);
-        var state = current is null ? ValueState.Missing
-            : correction is not null ? string.Equals(correction.Value, read?.Value, StringComparison.Ordinal) ? ValueState.Confirmed : ValueState.Corrected
-            : current.Confidence switch { Confidence.High => ValueState.Sure, Confidence.Medium => ValueState.Read, _ => _ctx.Doc.ReviewedDate is null ? ValueState.Unsure : ValueState.Read };
+        var state = StateOf(key, current);
         var before = state == ValueState.Corrected || (correction is not null && current is null) ? ValueText.Of(id, read?.Value, Currency) : null;
-        return new ReviewValue(key, id, ValueText.ShortLabel(id), current?.Value, ValueText.Of(id, current?.Value, Currency), state, read?.Source, before, correction?.Id, Locate(id, read ?? current));
+        return new ReviewValue(key, id, ValueText.ShortLabel(id), current?.Value, ValueText.Of(id, current?.Value, Currency), state, read?.Source, before, correction?.Id, _places.Of(key, read, current));
     }
+
+    private ValueState StateOf(string key, SemanticValue? current)
+        => current is null ? ValueState.Missing
+            : _corrections.TryGetValue(key, out var correction)
+                ? string.Equals(correction.Value, _ctx.Extracted.Lookup(key)?.Value, StringComparison.Ordinal) ? ValueState.Confirmed : ValueState.Corrected
+            : current.Confidence switch { Confidence.High => ValueState.Sure, Confidence.Medium => ValueState.Read, _ => _ctx.Doc.ReviewedDate is null ? ValueState.Unsure : ValueState.Read };
 
     private string? Currency => Doc.Get("BT-5");
 
     private List<string> UnsureOf(string group)
-        => [.. Doc.Items(group).SelectMany((item, i) => item.All($"{group}[{i + 1}]")).Select(v => v.Key).Where(k => Value(k).State == ValueState.Unsure)];
+        => [.. Doc.Items(group).SelectMany((item, i) => item.All($"{group}[{i + 1}]")).Where(v => StateOf(v.Key, v.Value) == ValueState.Unsure).Select(v => v.Key)];
+
+    /// <summary>Where the values of a row stand: up to three lines are enough to find it.</summary>
+    public IReadOnlyList<TextLineBox> MarksOf(string group, int number)
+        => Doc.Items(group) is var items && number >= 1 && number <= items.Count
+            ? [.. items[number - 1].All($"{group}[{number}]").SelectMany(v => _places.Of(v.Key, _ctx.Extracted.Lookup(v.Key), v.Value)).DistinctBy(m => m.Line).Take(3)] : [];
 
     private List<ReviewItem> ItemsOf(string group)
     {
@@ -169,10 +197,9 @@ public sealed partial class DocumentReview
                 SemanticCatalog.FurtherSellerIds => (item.Get("BT-29") ?? "Ohne Kennung", "", ""),
                 _ => (item.Get("BT-DEX-003") ?? item.Get("BT-DEX-001") ?? "Zahlung", item.Get("BT-DEX-003") is null ? "" : item.Get("BT-DEX-001") ?? "", Text("BT-DEX-002")),
             };
-            var states = item.All($"{group}[{i + 1}]").Select(v => Value(v.Key)).ToList();
-            var state = states.Any(s => s.State == ValueState.Unsure) ? ValueState.Unsure : states.Any(s => s.State == ValueState.Read) ? ValueState.Read
-                : states.Any(s => s.State == ValueState.Corrected) ? ValueState.Corrected : ValueState.Sure;
-            result.Add(new ReviewItem(group, i + 1, title, detail, amount, state, [.. states.SelectMany(s => s.Marks).DistinctBy(m => m.Line).Take(3)], item.Get(SemanticCatalog.AttachmentSize) is not null));
+            var states = item.All($"{group}[{i + 1}]").Select(v => StateOf(v.Key, v.Value)).ToHashSet();
+            var state = states.Contains(ValueState.Unsure) ? ValueState.Unsure : states.Contains(ValueState.Read) ? ValueState.Read : states.Contains(ValueState.Corrected) ? ValueState.Corrected : ValueState.Sure;
+            result.Add(new ReviewItem(group, i + 1, title, detail, amount, state, MarksOf(group, i + 1), item.Get(SemanticCatalog.AttachmentSize) is not null));
         }
 
         return result;
@@ -200,110 +227,8 @@ public sealed partial class DocumentReview
         }
     }
 
-    /// <summary>The page where a finding can be put right: the value, the line, or the field of the target schema; null when it is about the file as a whole.</summary>
-    public static string? LinkOf(long documentId, Finding f)
-    {
-        if (f.Location is null)
-        {
-            return null;
-        }
-
-        if (f.Scope is CheckScope.Schema or CheckScope.Mapping)
-        {
-            return $"/Invoices/Data?id={documentId}&feld={Uri.EscapeDataString(f.Location)}";
-        }
-
-        return SemanticDocument.TryParseItemKey(f.Location, out var group, out var index, out _) ? $"/Invoices/Item?id={documentId}&group={group}&n={index + 1}"
-            : f.Location.StartsWith("BG-", StringComparison.Ordinal) ? GroupTexts.Any(g => g.Id == f.Location) ? $"/Invoices/Item?id={documentId}&group={f.Location}" : null
-            : SemanticCatalog.Field(f.Location) is { Group: null } ? $"/Invoices/Details?id={documentId}&wert={Uri.EscapeDataString(f.Location)}" : null;
-    }
-
-    /// <summary>Findings the page already says in another way: every guessed value has its mark, and the line above them says how many there are.</summary>
-    private static readonly HashSet<string> SaidElsewhere = ["PLAUS-UNSURE", "TEXT-LINES"];
-
     private List<ReviewTask> BuildTasks()
-    {
-        var tasks = new List<ReviewTask>();
-        foreach (var f in (_ctx.ValidationReport?.Findings ?? []).Where(f => f.Severity != Severity.Info && !SaidElsewhere.Contains(f.RuleId)).OrderByDescending(f => f.Severity))
-        {
-            var isSource = f.Location?.StartsWith('B') == true && f.Scope is not (CheckScope.Schema or CheckScope.Mapping) && IsKnown(f.Location);
-            var isItem = isSource && SemanticDocument.TryParseItemKey(f.Location!, out _, out _, out _);
-            var isGroup = isSource && !isItem && f.Location!.StartsWith("BG-", StringComparison.Ordinal);
-            var title = !isSource ? ValidationReport.ScopeLabel(f.Scope) : isGroup ? GroupTexts.FirstOrDefault(g => g.Id == f.Location).Title ?? SemanticCatalog.Group(f.Location!)?.Label ?? "Rechnung"
-                : SemanticCatalog.LabelOfKey(f.Location!).Replace(" (Code)", "", StringComparison.Ordinal);
-            var href = isSource && !isGroup ? null : LinkOf(_ctx.Doc.Id, f) ?? $"/Invoices/Validation?id={_ctx.Doc.Id}";
-            var text = FindingText.Plain(f);
-            if (text.StartsWith(title + ": ", StringComparison.OrdinalIgnoreCase))
-            {
-                text = text[(title.Length + 2)..]; // the title says it already
-            }
-
-            tasks.Add(new ReviewTask(f.Severity, title, text, isSource && !isGroup ? f.Location : null, href, f.RuleId));
-        }
-
-        // Two rules may say the same about a value ("the country is missing", once for the standard and once for the profile): a person reads it once.
-        return [.. tasks.DistinctBy(t => (t.Title, t.Text))];
-    }
-
-    /// <summary>Whether the page can show the value a finding is about.</summary>
-    private static bool IsKnown(string location)
-        => SemanticDocument.TryParseItemKey(location, out var group, out _, out _) ? GroupTexts.Any(g => g.Id == group) : location.StartsWith("BG-", StringComparison.Ordinal) || SemanticCatalog.Field(location) is { Group: null };
-
-    // ------------------------------------------------------------------------------------------------ where a value stands
-
-    /// <summary>
-    /// The lines of the original a value was read from. Values read from text name their line; for structured data the line is looked for that shows the value (a date and an amount in
-    /// the usual ways of writing them). What is not found stays without a mark.
-    /// </summary>
-    private IReadOnlyList<TextLineBox> Locate(string id, SemanticValue? value)
-    {
-        if (value is null || _lines.Count == 0)
-        {
-            return [];
-        }
-
-        var numbers = value.Source is null ? [] : LineNumber().Matches(value.Source).Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).ToHashSet();
-        if (numbers.Count > 0)
-        {
-            return [.. _lines.Where(l => numbers.Contains(l.Box.Line)).Select(l => l.Box)];
-        }
-
-        var forms = Forms(id, value.Value);
-        var hits = _lines.Where(l => forms.Any(f => Contains(l.Text, f))).ToList();
-        var hit = SemanticCatalog.Field(id)?.Section == "Summen" ? hits.LastOrDefault() : hits.FirstOrDefault();
-        return hit is null ? [] : [hit.Box];
-    }
-
-    private static List<string> Forms(string id, string value)
-    {
-        var type = SemanticCatalog.Field(id)?.Type ?? SemanticType.Text;
-        if (type == SemanticType.Date && SemanticDocument.ParseDate(value) is { } d)
-        {
-            return [d.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture), d.ToString("d.M.yyyy", CultureInfo.InvariantCulture), value, d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), d.ToString("MM/dd/yyyy", CultureInfo.InvariantCulture),
-                d.ToString("d. MMMM yyyy", Fmt.Culture), d.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture)];
-        }
-
-        if (type is SemanticType.Amount or SemanticType.UnitPrice && SemanticDocument.ParseDecimal(value) is { } n)
-        {
-            return [n.ToString("#,##0.00##", Fmt.Culture), n.ToString("0.00##", Fmt.Culture), n.ToString("#,##0.00##", CultureInfo.InvariantCulture), n.ToString("0.00##", CultureInfo.InvariantCulture)];
-        }
-
-        // A code, a percentage or a quantity is too short to be found by its text.
-        return type is SemanticType.Text or SemanticType.Identifier && value.Length >= 3 ? [value, ValueText.Of(id, value, null)] : [];
-    }
-
-    /// <summary>Whether the text shows the value as a word of its own: "1.234,50" is not in "11.234,50".</summary>
-    private static bool Contains(string text, string form)
-    {
-        for (var at = text.IndexOf(form, StringComparison.OrdinalIgnoreCase); at >= 0; at = text.IndexOf(form, at + 1, StringComparison.OrdinalIgnoreCase))
-        {
-            var end = at + form.Length;
-            if ((at == 0 || !char.IsLetterOrDigit(text[at - 1]) && !(char.IsDigit(form[0]) && text[at - 1] is '.' or ',')) && (end == text.Length || !char.IsLetterOrDigit(text[end])))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        => [.. DocumentFindings.ToDo(_ctx, (_ctx.ValidationReport?.Findings ?? []).Where(f => f.Severity != Severity.Info), _sources).Select(f => new ReviewTask(f.Severity, DocumentFindings.TitleOf(f), DocumentFindings.TextOf(f),
+            f.Scope is not (CheckScope.Schema or CheckScope.Mapping) && f.Location is { } key && DocumentFindings.IsValue(key) ? key : null,
+            DocumentFindings.LinkOf(_ctx.Doc.Id, f, Doc) ?? $"/Invoices/Validation?id={_ctx.Doc.Id}", f.RuleId))];
 }

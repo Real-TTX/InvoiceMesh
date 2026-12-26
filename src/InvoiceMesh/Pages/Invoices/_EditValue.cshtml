@@ -1,16 +1,18 @@
-@model (long Id, InvoiceMesh.Services.Documents.ReviewValue V, IEnumerable<InvoiceMesh.Services.Documents.ReviewTask> Tasks)
+@model InvoiceMesh.Pages.Invoices.DetailsModel
+@using InvoiceMesh.Core.Validation
 @using InvoiceMesh.Services.Documents
 @* The value that is open: its field, where it was read, and what can be done with it. *@
-@{ var v = Model.V; }
+@{ var v = Model.Open!; }
 <section class="mat-card im-edit" aria-labelledby="edit-title" data-swap-focus>
-    <form method="post" class="mat-card__body mat-form" data-validate novalidate data-swap>
+    <form method="post" class="mat-card__body mat-form" data-validate novalidate data-swap data-guard="@(Model.IsRefused ? "changed" : "")">
         <h2 class="im-edit__title" id="edit-title">@(InvoiceMesh.Core.Semantics.SemanticCatalog.Field(v.Id)?.Section)</h2>
-        @foreach (var t in Model.Tasks)
+        @foreach (var t in Model.Review.Tasks.Where(t => t.Key == v.Key))
         {
-            <div class="mat-alert mat-alert--@(t.Severity == InvoiceMesh.Core.Validation.Severity.Error ? "danger" : "warning")">@Ui.Icon(t.Severity == InvoiceMesh.Core.Validation.Severity.Error ? "x-circle" : "alert")<div class="mat-alert__body">@t.Text</div></div>
+            <div class="mat-alert mat-alert--@(t.Severity == Severity.Error ? "danger" : "warning")">@Ui.Icon(t.Severity == Severity.Error ? "x-circle" : "alert")<div class="mat-alert__body">@t.Text</div></div>
         }
         <input type="hidden" name="key" value="@v.Key" />
-        <partial name="_ValueField" model='(v.Id, "value", v.Value, true)' />
+        <input type="hidden" name="opened" value="@Model.Opened" />
+        <partial name="_ValueField" model='new ValueField(v.Id, "value", v.Value, Autofocus: true)' />
         @if (v.Before is not null)
         {
             <p class="mat-hint">Ausgelesen wurde: @(v.Before.Length == 0 ? "nichts" : v.Before)</p>
@@ -20,12 +22,12 @@
             <button type="submit" asp-page-handler="Value" asp-route-id="@Model.Id" class="mat-btn mat-btn--primary">@Ui.Icon("save")<span>Speichern</span></button>
             @if (v.State is ValueState.Unsure or ValueState.Read)
             {
-                <button type="submit" asp-page-handler="Confirm" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary" formnovalidate>@Ui.Icon("check")<span>Stimmt so</span></button>
+                <button type="submit" asp-page-handler="Confirm" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary" formnovalidate data-discards>@Ui.Icon("check")<span>Stimmt so</span></button>
             }
             <a class="mat-btn mat-btn--secondary" href="?id=@Model.Id" data-swap>@Ui.Icon("back")<span>Zurück</span></a>
             @if (v.CorrectionId is { } c)
             {
-                <button type="submit" asp-page-handler="Revert" asp-route-id="@Model.Id" asp-route-correctionId="@c" class="mat-btn mat-btn--ghost mat-btn--end" formnovalidate>@Ui.Icon("undo")<span>Zurücknehmen</span></button>
+                <button type="submit" asp-page-handler="Revert" asp-route-id="@Model.Id" asp-route-correctionId="@c" class="mat-btn mat-btn--ghost mat-btn--end" formnovalidate data-discards>@Ui.Icon("undo")<span>Zurücknehmen</span></button>
             }
         </div>
     </form>

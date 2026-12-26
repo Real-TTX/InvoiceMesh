@@ -92,9 +92,12 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
             var service = sp.GetRequiredService<InvoiceService>();
             await service.AddAsync(DemoData.TextPdf("Papierladen Probe GmbH\nRechnung Nr. L-77\nRechnungsdatum: 01.12.2026\nGesamtbetrag 119,00 EUR"), "liste-papier.pdf");
             await service.AddAsync([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00], "liste-kaputt.docx");
+            await service.AddAsync(System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(Core.Samples.Bytes("xrechnung-ubl.xml")).Replace("RE-2026-0815", "LISTE-1", StringComparison.Ordinal)), "liste-gut.xml");
         });
+        var good = await DocAsync("liste-gut.xml");
         var paper = await DocAsync("liste-papier.pdf");
         var failed = await DocAsync("liste-kaputt.docx");
+        await app.ProcessedAsync(good.Id);
         await app.ProcessedAsync(paper.Id);
         await app.ProcessedAsync(failed.Id);
 
@@ -105,12 +108,14 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
             return await client.PostAsync($"/Invoices?handler={handler}&view=review&q=a%26b", new FormUrlEncodedContent(fields));
         }
 
-        // a file that could not be read cannot be confirmed; the answer leads back to the same view and search
-        var reviewed = await PostAsync("Reviewed", paper.Id, failed.Id);
+        // one with errors is confirmed on its own page, where they can be seen, and a file that could not be read not at all; the answer leads back to the same view and search
+        var reviewed = await PostAsync("Reviewed", good.Id, paper.Id, failed.Id);
         Assert.Equal(HttpStatusCode.Redirect, reviewed.StatusCode);
         Assert.Equal("/Invoices?view=review&q=a%26b", reviewed.Headers.Location!.ToString());
-        Assert.NotNull((await DocAsync(paper.FileName)).ReviewedDate);
+        Assert.NotNull((await DocAsync(good.FileName)).ReviewedDate);
+        Assert.Null((await DocAsync(paper.FileName)).ReviewedDate);
         Assert.Null((await DocAsync(failed.FileName)).ReviewedDate);
+        Assert.Contains("1 Beleg bestätigt. 2 nicht:", await AppFixture.TextAsync(client, "/Invoices"), StringComparison.Ordinal);
 
         Assert.Equal($"/Exports?ids={paper.Id},{failed.Id}", (await PostAsync("Export", paper.Id, failed.Id)).Headers.Location!.ToString());
 
@@ -148,5 +153,56 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
         var id = await app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().InvoiceCorrection.Where(c => c.InvoiceId == doc.Id).Select(c => c.Id).FirstAsync());
         await AppFixture.PostFormAsync(client, $"/Invoices/History?id={doc.Id}", new Dictionary<string, string>(), $"/Invoices/History?id={doc.Id}&correctionId={id}&handler=Revert");
         Assert.Contains("zurückgenommen", await AppFixture.TextAsync(client, $"/Invoices/History?id={doc.Id}"));
+    }
+
+    [DatabaseFact]
+    public async Task An_action_for_everything_that_fits_takes_the_search_and_leaves_the_rest()
+    {
+        using var client = await SignedInAsync();
+        Assert.Contains("2 von", await AppFixture.TextAsync(client, "/Invoices?q=RE-2026-08"), StringComparison.Ordinal);
+        await AppFixture.PostFormAsync(client, "/Invoices?q=RE-2026-08", new Dictionary<string, string> { ["All"] = "true", ["ids"] = "0" }, "/Invoices?handler=Delete&q=RE-2026-08");
+        Assert.Equal((UpdateState.Deleted, UpdateState.Deleted), ((await DocAsync("RE-2026-0815.xml")).UpdateState, (await DocAsync("RE-2026-0816.xml")).UpdateState));
+        Assert.NotEqual(UpdateState.Deleted, (await DocAsync("Notizen.docx")).UpdateState);
+
+        // the message offers the way back
+        var page = await AppFixture.TextAsync(client, "/Invoices");
+        Assert.Contains("2 Belege sind gelöscht.", page, StringComparison.Ordinal);
+        var way = System.Text.RegularExpressions.Regex.Match(page, "/Invoices\\?handler=Undelete&ids=[0-9,]+").Value;
+        await AppFixture.PostFormAsync(client, "/Invoices", new Dictionary<string, string>(), way);
+        Assert.NotEqual(UpdateState.Deleted, (await DocAsync("RE-2026-0815.xml")).UpdateState);
+    }
+
+    [DatabaseFact]
+    public async Task Many_files_go_up_in_rounds_and_the_last_one_says_what_came()
+    {
+        using var client = await SignedInAsync();
+        var token = await AppFixture.TokenAsync(client, "/Invoices/Upload");
+        async Task<System.Text.Json.JsonElement> RoundAsync(string number, int added, bool last, string missing = "", string ending = ".xml")
+        {
+            using var body = new MultipartFormDataContent
+            {
+                { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(Core.Samples.Bytes("xrechnung-ubl.xml")).Replace("RE-2026-0815", number, StringComparison.Ordinal))), "Files", number + ending },
+                { new StringContent(token), "__RequestVerificationToken" }, { new StringContent($"{added}"), "added" }, { new StringContent("0"), "doubles" }, { new StringContent(missing), "missing" }, { new StringContent(last ? "true" : "false"), "last" },
+            };
+            using var answer = await client.PostAsync("/Invoices/Upload?handler=Round", body);
+            return System.Text.Json.JsonDocument.Parse(await answer.Content.ReadAsStringAsync()).RootElement.Clone();
+        }
+
+        var one = await RoundAsync("RUNDE-1", 0, last: false);
+        Assert.Equal((1, System.Text.Json.JsonValueKind.Null), (one.GetProperty("added").GetInt32(), one.GetProperty("url").ValueKind));
+        var two = await RoundAsync("RUNDE-2", 1, last: true);
+        Assert.Equal((2, "/Invoices"), (two.GetProperty("added").GetInt32(), two.GetProperty("url").GetString()));
+        Assert.Contains("2 Belege sind da und werden gelesen.", await AppFixture.TextAsync(client, "/Invoices"), StringComparison.Ordinal);
+
+        // What did not come in of any round is named at the end, on the page, not in a message that disappears.
+        var three = await RoundAsync("RUNDE-3", 0, last: true, missing: "Bild.gif ging nicht", ending: ".exe");
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, three.GetProperty("url").ValueKind);
+        var names = three.GetProperty("missing").GetString()!;
+        Assert.StartsWith("Bild.gif ging nicht\n", names, StringComparison.Ordinal);
+        Assert.Contains("RUNDE-3.exe", names, StringComparison.Ordinal);
+        using var report = await client.PostAsync("/Invoices/Upload?handler=Report", new FormUrlEncodedContent([new("added", "4"), new("missing", names), new("__RequestVerificationToken", token)]));
+        var text = await AppFixture.TextAsync(report);
+        Assert.Contains("4 Belege aufgenommen, 2 nicht.", text, StringComparison.Ordinal);
+        Assert.Contains("RUNDE-3.exe", text, StringComparison.Ordinal);
     }
 }

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using MatUi.Razor;
 using Microsoft.EntityFrameworkCore;
 
@@ -51,8 +52,51 @@ public static class ListBuilder
     public static async Task<ListResult<T>> RunAsync<T>(IQueryable<T> all, HttpRequest request, ListSpec<T> spec, CancellationToken ct = default)
     {
         var total = await all.CountAsync(ct);
-        var query = all;
+        var (query, search, selected, sort, descending) = Read(all, request, spec);
+        var matching = await query.CountAsync(ct);
 
+        var pageSize = spec.PageSize;
+        var pages = Math.Max(1, (int)Math.Ceiling(matching / (double)pageSize));
+        var page = Math.Min(ListQuery.Page(request), pages);
+        var items = await Ordered(query, spec, sort, descending).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+
+        var toolbar = new ToolbarModel
+        {
+            Id = spec.Id,
+            Action = spec.Action,
+            Label = spec.Label,
+            Noun = matching == total ? spec.Noun : Dative(spec.Noun),
+            Search = search,
+            SearchPlaceholder = spec.SearchPlaceholder,
+            Filters = [.. spec.Filters.Select(f => new FilterField(f.Name, f.Label, f.Options, selected.GetValueOrDefault(f.Name)))],
+            SortOptions = [.. spec.Sorts.Select(s => new SortOption(s.Key, s.Value.Label))],
+            Sort = sort,
+            Descending = descending,
+            DefaultSort = spec.DefaultSort,
+            DefaultDescending = spec.DefaultDescending,
+            DescendingLabel = spec.DescendingLabel!, // null: the words of the toolkit
+            AscendingLabel = spec.AscendingLabel!,
+            Total = total,
+            Matching = matching,
+            Keep = spec.Keep,
+        };
+        var pager = new PagerModel { Page = page, PageSize = pageSize, Total = matching, Url = toolbar.UrlWithPage };
+        return new ListResult<T>(items, toolbar, pager, query);
+    }
+
+    /// <summary>What the first <paramref name="most"/> rows of the request have (their ids), from all pages: for an action on everything that fits the search.</summary>
+    public static async Task<IReadOnlyList<TKey>> FirstAsync<T, TKey>(IQueryable<T> all, HttpRequest request, ListSpec<T> spec, Expression<Func<T, TKey>> key, int most, CancellationToken ct = default)
+    {
+        var (query, _, _, sort, descending) = Read(all, request, spec);
+        return await Ordered(query, spec, sort, descending).Take(most).Select(key).ToListAsync(ct);
+    }
+
+    private static IQueryable<T> Ordered<T>(IQueryable<T> query, ListSpec<T> spec, string sort, bool descending)
+        => spec.Sorts.TryGetValue(sort, out var order) ? order.Order(query, descending) : query;
+
+    /// <summary>Applies the search and the filters of the request and says which sort it asks for.</summary>
+    private static (IQueryable<T> Query, string? Search, Dictionary<string, string?> Selected, string Sort, bool Descending) Read<T>(IQueryable<T> query, HttpRequest request, ListSpec<T> spec)
+    {
         var search = ListQuery.Text(request, "q");
         if (search is not null && spec.Search is not null)
         {
@@ -76,39 +120,11 @@ public static class ListBuilder
             sort = spec.DefaultSort;
         }
 
-        var descending = request.Query.ContainsKey("dir") ? ListQuery.Descending(request) : sort == spec.DefaultSort && spec.DefaultDescending;
-        var matching = await query.CountAsync(ct);
-
-        var pageSize = spec.PageSize;
-        var pages = Math.Max(1, (int)Math.Ceiling(matching / (double)pageSize));
-        var page = Math.Min(ListQuery.Page(request), pages);
-
-        IQueryable<T> ordered = spec.Sorts.TryGetValue(sort, out var order) ? order.Order(query, descending) : query;
-        var items = await ordered.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-
-        var toolbar = new ToolbarModel
-        {
-            Id = spec.Id,
-            Action = spec.Action,
-            Label = spec.Label,
-            Noun = spec.Noun,
-            Search = search,
-            SearchPlaceholder = spec.SearchPlaceholder,
-            Filters = [.. spec.Filters.Select(f => new FilterField(f.Name, f.Label, f.Options, selected.GetValueOrDefault(f.Name)))],
-            SortOptions = [.. spec.Sorts.Select(s => new SortOption(s.Key, s.Value.Label))],
-            Sort = sort,
-            Descending = descending,
-            DefaultSort = spec.DefaultSort,
-            DefaultDescending = spec.DefaultDescending,
-            DescendingLabel = spec.DescendingLabel!, // null: the words of the toolkit
-            AscendingLabel = spec.AscendingLabel!,
-            Total = total,
-            Matching = matching,
-            Keep = spec.Keep,
-        };
-        var pager = new PagerModel { Page = page, PageSize = pageSize, Total = matching, Url = toolbar.UrlWithPage };
-        return new ListResult<T>(items, toolbar, pager, query);
+        return (query, search, selected, sort, request.Query.ContainsKey("dir") ? ListQuery.Descending(request) : sort == spec.DefaultSort && spec.DefaultDescending);
     }
+
+    /// <summary>"4 von 120 Belegen": the plural of a German noun after "von".</summary>
+    private static string Dative(string noun) => noun.EndsWith('n') || noun.EndsWith('s') ? noun : noun + "n";
 
     /// <summary>The options of a filter from an enum: the value is the name, the label comes from <paramref name="label"/>.</summary>
     public static IReadOnlyList<FilterOption> EnumOptions<TEnum>(Func<TEnum, string> label) where TEnum : struct, Enum

@@ -1,4 +1,4 @@
-@model (ExportPreview? Preview, string? Problem, int Invalid, string Nothing)
+@model (ExportPreview? Preview, string? Problem, int Invalid, int Doubles, string Nothing)
 @*
     The start of the file: rows of a CSV file as they stand in it, or the first lines of JSON and XML. It is made again with every change of the form beside it
     (exchange.js), so it is what the download will hold.
@@ -23,17 +23,18 @@
         <div class="mat-empty">
             <span class="mat-empty__icon">@Ui.Icon("file-text")</span>
             <div class="mat-empty__title">Keine Belege</div>
-            <p>@(Model.Invalid > 0 ? $"{Ui.Plural(Model.Invalid, "ungültiger Beleg ist", "ungültige Belege sind")} ausgelassen." : Model.Nothing)</p>
+            <p>@(Model.Invalid > 0 ? $"{Ui.Plural(Model.Invalid, "ungültiger Beleg ist", "ungültige Belege sind")} ausgelassen." : Model.Doubles == 0 ? Model.Nothing : "") @if (Model.Doubles > 0) { <text>@Ui.Plural(Model.Doubles, "doppelter Beleg wartet", "doppelte Belege warten") auf dich: <a href="/Invoices?doppelt=ja">Ansehen</a></text> }</p>
         </div>
     }
     else
     {
-        @if (Model.Invalid > 0 || preview.Skipped.Count > 0)
+        @if (Model.Invalid > 0 || Model.Doubles > 0 || preview.Skipped.Count > 0)
         {
             <p class="im-preview__note">
                 @Ui.Icon("info")
                 <span>
                     @if (Model.Invalid > 0) { <text>@Ui.Plural(Model.Invalid, "ungültiger Beleg ist", "ungültige Belege sind") nicht dabei. </text> }
+                    @if (Model.Doubles > 0) { <text>@Ui.Plural(Model.Doubles, "doppelter Beleg ist", "doppelte Belege sind") nicht dabei, bis du entscheidest. <a href="/Invoices?doppelt=ja">Ansehen</a> </text> }
                     @if (preview.Skipped.Count > 0) { <text>Ohne Daten: @string.Join(", ", preview.Skipped.Take(3).Select(s => $"{s.Name} ({s.Reason})")).</text> }
                 </span>
             </p>

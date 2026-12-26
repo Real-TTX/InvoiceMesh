@@ -1,37 +1,37 @@
 @page
 @model InvoiceMesh.Pages.Invoices.HistoryModel
-@{
-    // A confirmed value is no change: it stands in the history below.
-    var corrections = Model.Ctx.Corrections.Where(c => c.PreviousValue != c.Value).OrderByDescending(c => c.Id).ToList();
-}
 <div class="im-stack im-stack--narrow">
-    @if (corrections.Count > 0)
+    @if (Model.Changes.Count > 0)
     {
         <section class="mat-card" aria-labelledby="changes-title">
             <div class="mat-card__head">@Ui.Icon("edit")<h2 class="mat-card__title" id="changes-title">Von Hand geändert</h2></div>
             <ul class="mat-itemlist">
-                @foreach (var c in corrections)
+                @foreach (var c in Model.Changes)
                 {
-                    var name = Model.NameOf(c);
-                    var taken = !Model.Active.Contains(c.Id);
-                    <li class="mat-item @(taken ? "is-taken-back" : "")">
+                    <li class="mat-item @(c.Past is not null ? "is-taken-back" : "")">
                         <div class="mat-item__row">
                             <div class="mat-item__main">
                                 <span class="mat-item__body">
-                                    <span class="mat-item__title">@name</span>
-                                    <span class="mat-item__text"><span class="im-break">@Model.TextOf(c, c.PreviousValue) → @Model.TextOf(c, c.Value)</span></span>
-                                    <span class="mat-item__text">@string.Join(" · ", new[] { c.UserName, Fmt.Moment(c.CreateDate), c.Reason }.Where(t => !string.IsNullOrWhiteSpace(t)))</span>
+                                    <span class="mat-item__title">@c.Title</span>
+                                    @if (c.Detail is not null) { <span class="mat-item__text"><span class="im-break">@c.Detail</span></span> }
+                                    <span class="mat-item__text">@c.Meta</span>
                                 </span>
                             </div>
                             <div class="mat-item__aside">
-                                @if (taken)
+                                @if (c.Past is not null)
                                 {
-                                    @Ui.Pill(c.Reverted ? "zurückgenommen" : "überholt", "plain")
+                                    @Ui.Pill(c.Past, "plain")
                                 }
-                                else
+                                else if (c.Action is { } action)
                                 {
-                                    <form method="post" asp-page-handler="Revert" asp-route-id="@Model.Id" asp-route-correctionId="@c.Id">
-                                        <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon" aria-label="@name: Änderung zurücknehmen" data-tip="Zurücknehmen" data-confirm="@name: wieder den ausgelesenen Wert verwenden?" data-confirm-ok="Zurücknehmen">@Ui.Icon("undo")</button>
+                                    <form method="post" asp-page-handler="Undo" asp-route-id="@Model.Id" asp-route-done="@action">
+                                        <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon" aria-label="@c.Title: zurücknehmen" data-tip="Zurücknehmen">@Ui.Icon("undo")</button>
+                                    </form>
+                                }
+                                else if (c.Correction is { } correction)
+                                {
+                                    <form method="post" asp-page-handler="Revert" asp-route-id="@Model.Id" asp-route-correctionId="@correction">
+                                        <button type="submit" class="mat-btn mat-btn--ghost mat-btn--icon" aria-label="@c.Title: Änderung zurücknehmen" data-tip="Zurücknehmen" data-confirm="@c.Title: wieder den ausgelesenen Wert verwenden?" data-confirm-ok="Zurücknehmen">@Ui.Icon("undo")</button>
                                     </form>
                                 }
                             </div>
@@ -101,14 +101,14 @@
         <div class="mat-table-wrap">
             <table class="mat-table">
                 <caption>Prüfungen</caption>
-                <thead><tr><th scope="col">Ergebnis</th><th scope="col" class="mat-num">Fehler</th><th scope="col" class="mat-num">Warnungen</th><th scope="col">XRechnung</th><th scope="col">Zeit</th></tr></thead>
+                <thead><tr><th scope="col">Ergebnis</th><th scope="col" class="mat-num">Fehler</th><th scope="col" class="mat-num">Hinweise</th><th scope="col">XRechnung</th><th scope="col">Zeit</th></tr></thead>
                 <tbody>
                     @foreach (var v in Model.History.Validations)
                     {
                         <tr>
                             <td data-label="Ergebnis">@Labels.Pill(v.Status)</td>
                             <td data-label="Fehler" class="mat-num">@v.Errors</td>
-                            <td data-label="Warnungen" class="mat-num">@v.Warnings</td>
+                            <td data-label="Hinweise" class="mat-num">@v.Warnings</td>
                             <td data-label="XRechnung">@(v.XRechnungReady ? "möglich" : "nicht möglich")</td>
                             <td data-label="Zeit">@Fmt.Moment(v.CreateDate)</td>
                         </tr>

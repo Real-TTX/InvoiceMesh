@@ -106,17 +106,6 @@ public class DocumentReviewTests
         Assert.Equal(("Gesamtbetrag mit USt", "In der Rechnung steht 1.300,00, gerechnet sind es 1.243,50."), (gross.Title, gross.Text));
     }
 
-    [Theory]
-    [InlineData("BT-10", CheckScope.XRechnung, "/Invoices/Details?id=7&wert=BT-10")]
-    [InlineData("BG-25[2]/BT-131", CheckScope.En16931, "/Invoices/Item?id=7&group=BG-25&n=2")]
-    [InlineData("BG-25[2]/BG-27[1]/BT-139", CheckScope.En16931, "/Invoices/Item?id=7&group=BG-25&n=2")]
-    [InlineData("BG-25", CheckScope.En16931, "/Invoices/Item?id=7&group=BG-25")]
-    [InlineData("invoice.number", CheckScope.Schema, "/Invoices/Data?id=7&feld=invoice.number")]
-    [InlineData("/Invoice/cbc:ID", CheckScope.Structure, null)]
-    [InlineData(null, CheckScope.Structure, null)]
-    public void A_finding_leads_to_the_page_where_it_can_be_put_right(string? location, CheckScope scope, string? href)
-        => Assert.Equal(href, DocumentReview.LinkOf(7, new Finding("X", Severity.Error, scope, "Text.", location)));
-
     [Fact]
     public async Task A_value_is_found_in_the_original_as_it_is_printed()
     {

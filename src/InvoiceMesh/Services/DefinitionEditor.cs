@@ -437,10 +437,11 @@ public sealed class DefinitionEditor(ImDbContext db, DefinitionService definitio
         var corrections = await db.InvoiceCorrection.Where(c => c.Scope == CorrectionScope.Target && c.TargetSchemaId == work.Schema.Id && !c.Ended).ToListAsync(ct);
         foreach (var document in corrections.Where(c => !stays.Contains(SchemaDefinition.TargetOf(c.Key))).GroupBy(c => c.InvoiceId))
         {
+            var action = Guid.NewGuid();
             var active = new InvoiceContext { Doc = new InvoiceDocument { Id = document.Key }, Corrections = [.. document] }.ActiveCorrections().OrderBy(c => c.Id).ToList();
             db.InvoiceCorrection.AddRange(active.Select(c => new InvoiceCorrection
             {
-                InvoiceId = c.InvoiceId, Scope = c.Scope, TargetSchemaId = c.TargetSchemaId, Key = c.Key, Place = c.Place, PreviousValue = c.Value, Reverted = true, Ended = true, Reason = "Feld gelöscht", UserName = user.Name,
+                InvoiceId = c.InvoiceId, Scope = c.Scope, TargetSchemaId = c.TargetSchemaId, Key = c.Key, Place = c.Place, PreviousValue = c.Value, Reverted = true, Ended = true, Reason = "Feld gelöscht", UserName = user.Name, ActionId = action,
             }));
             foreach (var correction in document)
             {

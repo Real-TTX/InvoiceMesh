@@ -168,6 +168,69 @@
 
   // A form with data-autosubmit sends itself as soon as files are chosen. When one of them was refused (too large, not a file that can be read) it waits: the reason is shown and the
   // button sends the rest.
+  // More files than one request takes (data-round-files, data-round-size in bytes) go up one request after the other; the server adds up what came of them and says where to go at the end.
+  function sendInRounds(form) {
+    var input = $('input[type=file]', form), most = parseInt(form.getAttribute('data-round-files'), 10), size = parseInt(form.getAttribute('data-round-size'), 10);
+    var rounds = [[]], bytes = 0, files = Array.prototype.slice.call(input.files);
+    files.forEach(function (f) {
+      var round = rounds[rounds.length - 1];
+      if (round.length > 0 && (round.length >= most || bytes + f.size > size)) { round = []; rounds.push(round); bytes = 0; }
+      round.push(f);
+      bytes += f.size;
+    });
+    if (rounds.length < 2) { return false; }
+    var sent = 0, sum = { added: 0, doubles: 0, fault: '', missing: '' };
+    var token = $('input[name=__RequestVerificationToken]', form).value;
+
+    // Something did not come in: the page of the upload says what, as after a single request.
+    function report() {
+      var answer = doc.createElement('form');
+      answer.method = 'post';
+      answer.action = form.action + '?handler=Report';
+      [['added', sum.added], ['fault', sum.fault], ['missing', sum.missing], ['__RequestVerificationToken', token]].forEach(function (v) {
+        var field = doc.createElement('input');
+        field.type = 'hidden';
+        field.name = v[0];
+        field.value = v[1];
+        answer.appendChild(field);
+      });
+      doc.body.appendChild(answer);
+      answer.submit();
+    }
+
+    rounds.reduce(function (before, round, i) {
+      return before.then(function (done) {
+        if (done) { return done; }
+        var data = new FormData();
+        round.forEach(function (f) { data.append(input.name, f); });
+        ['added', 'doubles', 'fault', 'missing'].forEach(function (k) { data.append(k, sum[k]); });
+        data.append('last', i === rounds.length - 1 ? 'true' : 'false');
+        data.append('__RequestVerificationToken', token);
+        return fetch(form.action + '?handler=Round', { method: 'POST', body: data, credentials: 'same-origin' })
+          .then(function (answer) { if (!answer.ok) { throw new Error(answer.status); } return answer.json(); })
+          .then(function (now) {
+            sum = now;
+            sent += round.length;
+            if (now.url) { location.assign(now.url); return true; }
+            if (now.fault) {
+              // InvoiceMesh cannot store anything at the moment: the rest would only be sent in vain.
+              rounds.slice(i + 1).forEach(function (r) { r.forEach(function (f) { sum.missing += '\n' + f.name; }); });
+            }
+            if (now.fault || i === rounds.length - 1) { report(); return true; }
+            toast(sent + ' von ' + files.length + ' Dateien sind oben.', 'info');
+            return false;
+          });
+      });
+    }, Promise.resolve(false)).catch(function () {
+      form.classList.remove('is-busy');
+      toast(sent + ' von ' + files.length + ' Dateien sind oben. Lade die letzten ' + (files.length - sent) + ' noch einmal hoch.', 'danger');
+    });
+    return true;
+  }
+
+  // A phone has no key to paste with: the zone does not speak of it there.
+  if (window.matchMedia('(pointer: coarse)').matches) { $$('[data-upload][data-paste]').forEach(function (zone) { zone.removeAttribute('data-paste'); }); }
+
   $$('form[data-autosubmit]').forEach(function (form) {
     var button = $('[data-autosubmit-button]', form), refused = false;
     if (button) { button.hidden = true; }
@@ -180,7 +243,7 @@
         refused = false;
       }, 0);
     });
-    form.addEventListener('submit', function () { form.classList.add('is-busy'); });
+    form.addEventListener('submit', function (e) { form.classList.add('is-busy'); if (sendInRounds(form)) { e.preventDefault(); } });
     window.addEventListener('pageshow', function (e) { if (e.persisted) { form.classList.remove('is-busy'); } });
   });
 
@@ -310,7 +373,7 @@ document.addEventListener('mat:upload-change', function (event) {
     areas.forEach(function (a) { a.classList.add('is-loading'); });
     return fetch(url, Object.assign({ credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }, options || {})).then(function (r) {
       if (!r.ok) { throw new Error(String(r.status)); }
-      return r.text().then(function (html) { return { html: html, url: r.url }; });
+      return r.text().then(function (html) { return { html: html, url: r.url, isPage: !options || r.redirected }; });
     }).then(function (answer) {
       var next = new DOMParser().parseFromString(answer.html, 'text/html');
       var target = new URL(answer.url), same = target.pathname === location.pathname && target.searchParams.get('id') === new URL(location.href).searchParams.get('id');
@@ -338,9 +401,21 @@ document.addEventListener('mat:upload-change', function (event) {
       // the state in the head and the counts of the tabs belong to the values
       ['.mat-page__title', '.im-linktabs'].forEach(function (sel) { var a = $(sel), b = next.querySelector(sel); if (a && b) { a.replaceWith(document.importNode(b, true)); } });
       showTab();
-      if (push !== false) { history.pushState({ swap: true }, '', answer.url); }
+      // A form that comes back with an error has no address of its own: that one could only be posted to.
+      if (push !== false && answer.isPage) { history.pushState({ swap: true }, '', answer.url); }
+      // The readable view of an XML invoice shows the data as they are now; the original of everything else stays as it is.
+      var fresh = next.querySelector('[data-paper]');
+      if (paper && fresh && fresh.getAttribute('data-paper') !== paper.getAttribute('data-paper')) {
+        var pages = $('.im-paper__scroll', paper), at = pages.scrollTop;
+        paper.setAttribute('data-paper', fresh.getAttribute('data-paper'));
+        pages.replaceChildren.apply(pages, Array.prototype.slice.call(document.importNode(fresh.querySelector('.im-paper__scroll'), true).childNodes));
+        shown = null;
+        pages.scrollTop = at;
+      }
+      if (answer.isPage) { $$('.mat-toast--danger').forEach(function (t) { t.remove(); }); }
       $$('[data-toast]', next).forEach(function (t) { if (window.MatUi) { MatUi.toast(t.getAttribute('data-toast'), { tone: t.getAttribute('data-tone') }); } });
       if (openRow()) { mark(openRow(), true); } else { clear(); }
+      document.dispatchEvent(new CustomEvent('im:swapped'));
     }).catch(function () { if (options) { areas.forEach(function (a) { a.classList.remove('is-loading'); }); if (window.MatUi) { MatUi.toast('Das hat nicht geklappt. Versuche es noch einmal.', { tone: 'danger' }); } } else { location.href = url; } });
   }
 

@@ -1,4 +1,3 @@
-using InvoiceMesh.Core.Formats;
 using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services;
@@ -29,8 +28,20 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
 
     public bool IsAdding { get; private set; }
 
+    /// <summary>What the person typed was not saved: the field shows it with the reason, and leaving it asks first.</summary>
+    public bool IsRefused { get; private set; }
+
     /// <summary>The next document somebody should look at: confirming this one goes on with it.</summary>
     public long? NextId { get; private set; }
+
+    /// <summary>The document that holds the same file and was there before this one, while nobody has decided about this one.</summary>
+    public InvoiceDocument? First { get; private set; }
+
+    /// <summary>"Bestätigt von Anna Müller"; null while nobody confirmed it.</summary>
+    public string? ConfirmedText { get; private set; }
+
+    /// <summary>What to ask before a document is confirmed that has errors; null when it has none.</summary>
+    public string? OpenErrorsQuestion => Review.Tasks.Count(t => t.Severity == Core.Validation.Severity.Error) switch { 0 => null, 1 => "1 Fehler ist noch offen. Trotzdem bestätigen?", var n => $"{n} Fehler sind noch offen. Trotzdem bestätigen?" };
 
     /// <summary>What to ask before an XRechnung is made that would leave something out; null when it has everything.</summary>
     public string? XRechnungWarning => Ctx.XRechnungLoss(Invoices.DefaultSyntax(Ctx.Format)) is { } loss ? $"{loss} Trotzdem erstellen?" : null;
@@ -40,15 +51,22 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
 
     public async Task<IActionResult> OnGetAsync()
     {
-        if (!await LoadAsync())
+        if (await LoadAsync())
         {
-            return NotFound();
+            return await ShowAsync();
         }
 
+        // A bookmark or the history of the browser may lead to a document that was deleted: it can still be brought back.
+        return await Invoices.IsDeletedAsync(Id, HttpContext.RequestAborted) ? RedirectToPage("/Invoices/Deleted", new { id = Id }) : NotFound();
+    }
+
+    private async Task<IActionResult> ShowAsync()
+    {
+        var ct = HttpContext.RequestAborted;
         ViewData["Width"] = "wide";
         ViewData["PageClass"] = "im-workpage";
-        Preview = IsPending ? Preview.None : await previews.GetAsync(Ctx, HttpContext.RequestAborted);
-        Review = new DocumentReview(Ctx, Preview.Lines);
+        Preview = IsPending ? Preview.None : await previews.GetAsync(Ctx, ct);
+        Review = new DocumentReview(Ctx, Preview.Lines, Preview.IsRendered, Sources);
         if (Ctx.Extraction is not null && !IsPending)
         {
             IsAdding = OpenKey == "neu";
@@ -56,14 +74,13 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
             Open = !IsAdding && OpenKey is not null && IsHeaderTerm(OpenKey) ? Review.Value(SemanticCatalog.Field(OpenKey)!.Id) : null;
         }
 
-        NextId = IsOpen ? await overview.NextToReviewAsync(Id, HttpContext.RequestAborted) : null;
+        NextId = IsOpen ? await overview.NextToReviewAsync(Id, ct) : null;
+        First = DocumentViews.IsOpenDouble(Doc) ? await Invoices.FirstOfAsync(Doc, ct) : null;
+        ConfirmedText = Doc.ReviewedDate is null ? null : await Invoices.ConfirmedByAsync(Doc, ct) is { } name ? $"Bestätigt von {name}" : "Bestätigt";
         return Page();
     }
 
     private static bool IsHeaderTerm(string key) => SemanticCatalog.Field(key) is { Group: null };
-
-    /// <summary>The options of a value that has a list of codes; the code the document has is always among them.</summary>
-    public static IReadOnlyList<Choice>? ChoicesOf(string id, string? current) => FieldChoices.Of(id, current);
 
     private async Task<IActionResult> RunAsync(Func<InvoiceDocument, Task<string?>> action, object? route = null)
     {
@@ -89,26 +106,60 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
         return route is null ? Back() : RedirectToPage(route);
     }
 
-    /// <summary>Saves the value that is open. A text that does not have the form of its type is refused, and the field stays open.</summary>
-    public async Task<IActionResult> OnPostValueAsync(string? key, string? value, string? reason)
+    /// <summary>
+    /// Saves the value that is open. What was typed stays in the field, with the reason beside it, when it does not have the form of its type or when somebody else changed the value meanwhile.
+    /// </summary>
+    public async Task<IActionResult> OnPostValueAsync(string? key, string? value, string? reason, string? opened)
     {
         if (key is null || !IsHeaderTerm(key))
         {
             return BadRequest();
         }
 
-        var parsed = ValueText.Parse(key, value, out var problem);
-        if (problem is not null)
+        if (!await LoadAsync())
         {
-            FlashError(problem);
-            return RedirectToPage(new { id = Id, wert = key });
+            return NotFound();
         }
 
-        return await RunAsync(async doc =>
+        var shown = await Invoices.ShownAsync(Ctx, FormState.Parse(opened), CorrectionScope.Source, HttpContext.RequestAborted);
+        var changes = new Dictionary<string, string?>();
+        if (!ValueText.IsUntouched(key, shown(key), value))
         {
-            await Invoices.CorrectAsync(doc, CorrectionScope.Source, new Dictionary<string, string?> { [key] = parsed }, reason, null);
-            return null; // the page shows the new value
-        });
+            changes[key] = ValueText.Parse(key, value, out var problem);
+            if (problem is not null)
+            {
+                return await RefuseAsync(key, problem);
+            }
+        }
+
+        try
+        {
+            var result = await Invoices.EditAsync(Doc, new DocumentEdit(CorrectionScope.Source, changes) { Reason = reason, Shown = shown, Looked = [key] }, HttpContext.RequestAborted);
+            if (result.Conflicts.Count > 0)
+            {
+                await LoadAsync(); // the field says what is there now
+                return await RefuseAsync(key, ConflictText(result.Conflicts[0], ValueText.Of(key, result.Conflicts[0].Now, Ctx.Corrected.Get("BT-5"))));
+            }
+
+            counts.Invalidate();
+            if (result.Count > 0)
+            {
+                Flash("Gespeichert.");
+            }
+        }
+        catch (Exception ex) when (ex is InvoiceException or DefinitionException)
+        {
+            FlashError(ex.Message);
+        }
+
+        return Back();
+    }
+
+    private Task<IActionResult> RefuseAsync(string key, string message)
+    {
+        ModelState.AddModelError("value", message);
+        (OpenKey, IsRefused) = (key, true);
+        return ShowAsync();
     }
 
     /// <summary>A person says that the values are right as they were read: one that is open, or all doubtful ones of a section.</summary>
@@ -124,17 +175,35 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
         return null;
     });
 
+    /// <summary>Takes back what was done in one go: a deleted line is there again with all its values.</summary>
+    public Task<IActionResult> OnPostUndoAsync(Guid done) => RunAsync(async doc => await Invoices.UndoAsync(doc, done) is { } item ? $"{item} ist wieder da." : "Es ist wieder wie vorher.");
+
     /// <summary>The document is right as it stands: it leaves the queue, and the next one comes up.</summary>
     public async Task<IActionResult> OnPostReviewedAsync()
     {
         var next = await overview.NextToReviewAsync(Id, HttpContext.RequestAborted);
+        var isDone = false;
         var result = await RunAsync(async doc =>
         {
             await Invoices.MarkReviewedAsync(doc);
-            return next is null ? $"{doc.DisplayName} ist bestätigt. Es wartet kein weiterer Beleg." : $"{doc.DisplayName} ist bestätigt. Hier ist der nächste.";
+            isDone = true;
+            if (next is null)
+            {
+                return $"{doc.DisplayName} ist bestätigt. Es wartet kein weiterer Beleg.";
+            }
+
+            Offer(new UndoNotice($"{doc.DisplayName} ist bestätigt. Hier ist der nächste.", "Zurücknehmen", $"/Invoices/Details?id={doc.Id}&handler=TakeBack"));
+            return null;
         });
-        return next is { } id && result is RedirectToPageResult ? RedirectToPage(new { id }) : result;
+        return isDone && next is { } id ? RedirectToPage(new { id }) : result;
     }
+
+    /// <summary>The confirmation was a mistake: the document is to be looked at again.</summary>
+    public Task<IActionResult> OnPostTakeBackAsync() => RunAsync(async doc =>
+    {
+        await Invoices.TakeBackReviewAsync(doc);
+        return $"{doc.DisplayName} ist nicht mehr bestätigt.";
+    });
 
     public Task<IActionResult> OnPostReprocessAsync() => RunAsync(async doc =>
     {
@@ -158,10 +227,7 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
         await Invoices.DeleteAsync(doc);
         await log.LogAsync("Beleg gelöscht", nameof(InvoiceDocument), doc.Id, doc.DisplayName);
         counts.Invalidate();
-        Flash($"{doc.DisplayName} ist gelöscht.");
+        Offer(new UndoNotice($"{doc.DisplayName} ist gelöscht.", "Rückgängig", $"/Invoices?handler=Undelete&ids={doc.Id}"));
         return RedirectToPage("/Invoices/Index");
     }
-
-    /// <summary>An image is shown by the browser itself when no pages could be drawn; everything else that is a PDF gets the browser's own view.</summary>
-    public bool ShowsInBrowser => Doc.FileKind == nameof(FileKind.Pdf) || (Doc.FileKind == nameof(FileKind.Image) && Doc.ContentType != "image/tiff");
 }

@@ -2,6 +2,9 @@
 @model InvoiceMesh.Pages.Invoices.DetailsModel
 @using InvoiceMesh.Core.Validation
 @using InvoiceMesh.Services.Documents
+@section Scripts {
+    <script src="~/js/document.js" asp-append-version="true"></script>
+}
 @{
     var doc = Model.Doc;
     var review = Model.Review;
@@ -28,6 +31,18 @@
 
     <section class="im-values" id="values" aria-label="Ausgelesene Werte" data-swap-area>
         <div class="im-values__scroll">
+            @if (Model.Notice is { } notice)
+            {
+                <partial name="_Undo" model="notice" />
+            }
+            @if (Model.First is { } first)
+            {
+                <div class="mat-alert mat-alert--warning">
+                    @Ui.Icon("copy")
+                    <div class="mat-alert__body"><strong>Diese Datei gibt es schon:</strong> <a href="/Invoices/Details?id=@first.Id">@first.DisplayName</a></div>
+                    <form method="post" class="mat-alert__actions"><button type="submit" asp-page-handler="Delete" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary mat-btn--sm" data-confirm="@doc.DisplayName löschen? Der andere Beleg mit dieser Datei bleibt." data-confirm-ok="Löschen" data-confirm-danger>@Ui.Icon("trash")<span>Löschen</span></button></form>
+                </div>
+            }
             @if (Model.IsFailed)
             {
                 <div class="mat-alert mat-alert--danger" role="alert">
@@ -41,9 +56,9 @@
             {
                 <partial name="_AddValue" model="Model" />
             }
-            else if (Model.Open is { } open)
+            else if (Model.Open is not null)
             {
-                <partial name="_EditValue" model="(Model.Id, open, review.Tasks.Where(t => t.Key == open.Key))" />
+                <partial name="_EditValue" model="Model" />
             }
             else if (review.Tasks.Count > 0 && !Model.IsFailed)
             {
@@ -52,16 +67,24 @@
                     <ul class="mat-itemlist mat-itemlist--inset">
                         @foreach (var t in review.Tasks)
                         {
-                            <partial name="_Task" model="(Model.Id, t, t.Key is null ? null : review.Value(t.Key))" />
+                            <partial name="_Task" model="(t, t.Key is null ? null : review.Value(t.Key))" />
                         }
                     </ul>
                 </section>
             }
-            else if (review.UnsureCount == 0 && !Model.IsFailed)
+            else if (review.UnsureCount == 0 && !Model.IsFailed && Model.ConfirmedText is null)
             {
                 <div class="mat-alert mat-alert--success">
                     @Ui.Icon("check-circle")
                     <div class="mat-alert__body"><strong>Keine Fehler gefunden.</strong> @if (Model.IsOpen) { <text>Vergleiche die Werte noch mit dem Original.</text> }</div>
+                </div>
+            }
+            @if (Model.ConfirmedText is { } confirmed && Model.Open is null && !Model.IsAdding)
+            {
+                <div class="mat-alert mat-alert--success">
+                    @Ui.Icon("check-circle")
+                    <div class="mat-alert__body"><strong>@confirmed.</strong> @Fmt.Moment(doc.ReviewedDate!.Value)</div>
+                    <form method="post" class="mat-alert__actions"><button type="submit" asp-page-handler="TakeBack" asp-route-id="@Model.Id" class="mat-btn mat-btn--secondary mat-btn--sm">@Ui.Icon("undo")<span>Zurücknehmen</span></button></form>
                 </div>
             }
             @if (review.UnsureCount > 0 && Model.Open is null && !Model.IsAdding)
@@ -102,10 +125,11 @@
                 {
                     <partial name="_Items" model="(Model.Id, g)" />
                 }
-                @if (review.Technical.Count > 0)
+                @if (review.Technical.Count > 0 || doc.FormatSummary is not null)
                 {
                     <details class="im-more">
                         <summary>Technische Angaben</summary>
+                        <p class="mat-hint">@doc.FormatSummary</p>
                         <div class="im-vals">
                             @foreach (var v in review.Technical)
                             {
@@ -124,10 +148,13 @@
             }
         </div>
 
+        @* While a value is open there is one thing to do: save it or go back. What concerns the whole document comes after that. *@
+        @if (Model.Open is null && !Model.IsAdding)
+        {
         <form method="post" class="im-values__foot" asp-route-id="@Model.Id" asp-route-wert="">
             @if (Model.IsOpen)
             {
-                <button type="submit" asp-page-handler="Reviewed" asp-route-id="@Model.Id" class="mat-btn mat-btn--primary">@Ui.Icon("check")<span>@(Model.NextId is null ? "Bestätigen" : "Bestätigen und weiter")</span></button>
+                <button type="submit" asp-page-handler="Reviewed" asp-route-id="@Model.Id" class="mat-btn mat-btn--primary" data-confirm="@Model.OpenErrorsQuestion" data-confirm-ok="Bestätigen">@Ui.Icon("check")<span>@(Model.NextId is null ? "Bestätigen" : "Bestätigen und weiter")</span></button>
             }
             else if (Model.IsFailed)
             {
@@ -141,13 +168,18 @@
             {
                 <button type="submit" asp-page-handler="XRechnung" asp-route-id="@Model.Id" class="mat-btn @(Model.IsOpen ? "mat-btn--secondary" : "mat-btn--primary")" data-confirm="@Model.XRechnungWarning" data-confirm-ok="Erstellen">@Ui.Icon("file-code")<span>XRechnung erstellen</span></button>
             }
+            else if (Model.CanPrepareXRechnung && doc.ErrorCount == 0)
+            {
+                <a class="mat-btn mat-btn--secondary" href="/Invoices/XRechnung?id=@Model.Id">@Ui.Icon("file-code")<span>XRechnung vorbereiten</span></a>
+            }
             <a class="mat-btn mat-btn--secondary im-short" href="/Invoices/Share?id=@Model.Id" aria-label="Freigeben">@Ui.Icon("share")<span>Freigeben</span></a>
             <span class="mat-btn-row__spacer"></span>
             @if (!Model.IsFailed)
             {
                 <button type="submit" asp-page-handler="Reprocess" asp-route-id="@Model.Id" class="mat-btn mat-btn--ghost mat-btn--icon" aria-label="Neu auslesen" data-tip="Neu auslesen" data-confirm="Das Original neu auslesen? Deine Korrekturen bleiben erhalten." data-confirm-ok="Neu auslesen">@Ui.Icon("refresh")</button>
             }
-            <button type="submit" asp-page-handler="Delete" asp-route-id="@Model.Id" class="mat-btn mat-btn--ghost mat-btn--icon im-danger" aria-label="Löschen" data-tip="Löschen" data-confirm="@doc.DisplayName löschen? Original und Verlauf bleiben gespeichert." data-confirm-ok="Löschen" data-confirm-danger>@Ui.Icon("trash")</button>
+            <button type="submit" asp-page-handler="Delete" asp-route-id="@Model.Id" class="mat-btn mat-btn--ghost mat-btn--icon im-danger" aria-label="Löschen" data-tip="Löschen" data-confirm="@doc.DisplayName löschen? Exporte und Links zeigen ihn dann nicht mehr." data-confirm-ok="Löschen" data-confirm-danger>@Ui.Icon("trash")</button>
         </form>
+        }
     </section>
 </div>

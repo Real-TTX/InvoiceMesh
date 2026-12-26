@@ -21,6 +21,16 @@ public sealed partial class InvoicePdf
     private const string Line = "#d9e2ec";
     private const string Soft = "#eef5fc";
     private const string Accent = "#1a73c8";
+    private const string LineSum = "Summe der Positionen";
+    private const string AllowanceSum = "Summe der Nachlässe";
+    private const string ChargeSum = "Summe der Zuschläge";
+    private const string NetSum = "Netto";
+    private const string VatSum = "Summe Umsatzsteuer";
+    private const string VatSumIn = "Umsatzsteuer in";
+    private const string GrossSum = "Brutto";
+    private const string Prepaid = "Bereits gezahlt";
+    private const string Rounding = "Rundung";
+    private const string Payable = "Zahlbetrag";
 
     /// <summary>Lato comes with QuestPDF, DejaVu has the other letters of Europe, Hebrew and Arabic, Micro Hei the Chinese, Japanese and Korean ones. A font that is not installed is passed over.</summary>
     private static readonly string[] Fonts = ["Lato", "DejaVu Sans", "WenQuanYi Micro Hei"];
@@ -283,7 +293,7 @@ public sealed partial class InvoicePdf
         string Money(string id) => Show(id, d.Get(id), currency);
         container.AlignRight().Width(112, Unit.Millimetre).Column(totals =>
         {
-            Total(totals, "Summe der Positionen", Money("BT-106"));
+            Total(totals, LineSum, Money("BT-106"));
 
             // Each allowance with its reason; the sum of them only when there is more than one, or when nothing else says it.
             var allowances = d.Items(SemanticCatalog.Allowances);
@@ -294,7 +304,7 @@ public sealed partial class InvoicePdf
 
             if (d.Decimal("BT-107") is { } off && (allowances.Count > 1 || allowances.Count == 0 && off != 0))
             {
-                Total(totals, "Summe der Nachlässe", "− " + Money("BT-107"));
+                Total(totals, AllowanceSum, "− " + Money("BT-107"));
             }
 
             var charges = d.Items(SemanticCatalog.Charges);
@@ -305,10 +315,10 @@ public sealed partial class InvoicePdf
 
             if (d.Decimal("BT-108") is { } on && (charges.Count > 1 || charges.Count == 0 && on != 0))
             {
-                Total(totals, "Summe der Zuschläge", Money("BT-108"));
+                Total(totals, ChargeSum, Money("BT-108"));
             }
 
-            Total(totals, "Netto", Money("BT-109"), isStrong: true);
+            Total(totals, NetSum, Money("BT-109"), isStrong: true);
             foreach (var v in d.Items(SemanticCatalog.VatBreakdown))
             {
                 var category = v.Get("BT-118");
@@ -322,22 +332,22 @@ public sealed partial class InvoicePdf
 
             if (d.Get("BT-110") is not null && d.Items(SemanticCatalog.VatBreakdown).Count != 1)
             {
-                Total(totals, "Summe Umsatzsteuer", Money("BT-110"));
+                Total(totals, VatSum, Money("BT-110"));
             }
 
-            Total(totals, "Brutto", Money("BT-112"), isStrong: true);
-            Total(totals, "Bereits gezahlt", d.Decimal("BT-113") is null or 0 ? "" : "− " + Money("BT-113"));
-            Total(totals, "Rundung", d.Decimal("BT-114") is null or 0 ? "" : Money("BT-114"));
+            Total(totals, GrossSum, Money("BT-112"), isStrong: true);
+            Total(totals, Prepaid, d.Decimal("BT-113") is null or 0 ? "" : "− " + Money("BT-113"));
+            Total(totals, Rounding, d.Decimal("BT-114") is null or 0 ? "" : Money("BT-114"));
             foreach (var p in d.Items(SemanticCatalog.ThirdPartyPayments))
             {
                 Total(totals, NamedValue(p.Get("BT-DEX-001"), p.Get("BT-DEX-003")) ?? "Zahlung für Dritte", Show("BT-DEX-002", p.Get("BT-DEX-002"), currency));
             }
 
             totals.Item().PaddingTop(2).BorderTop(0.75f).BorderColor(Accent);
-            Total(totals, "Zahlbetrag", Money("BT-115"), isStrong: true);
+            Total(totals, Payable, Money("BT-115"), isStrong: true);
             if (d.Get("BT-111") is not null)
             {
-                Total(totals, "Umsatzsteuer in " + (d.Get("BT-6") ?? "der Steuerwährung"), Show("BT-111", d.Get("BT-111"), d.Get("BT-6")));
+                Total(totals, VatSumIn + " " + (d.Get("BT-6") ?? "der Steuerwährung"), Show("BT-111", d.Get("BT-111"), d.Get("BT-6")));
             }
             else if (d.Get("BT-6") is { } vatCurrency && vatCurrency != currency)
             {
@@ -368,6 +378,13 @@ public sealed partial class InvoicePdf
             Fact(box, "Belastetes Konto", Show("BT-91", d.Get("BT-91"), currency));
         }, ids.Any(id => d.Get(id) is not null) || accounts.Count > 0);
     }
+
+    /// <summary>What stands before the totals of the readable view: with it the page finds the line of an amount that is there more than once.</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> LabelsOfTotals = new Dictionary<string, string[]>
+    {
+        ["BT-106"] = [LineSum], ["BT-107"] = [AllowanceSum, "Nachlass"], ["BT-108"] = [ChargeSum, "Zuschlag"], ["BT-109"] = [NetSum], ["BT-110"] = [VatSum, "USt"], ["BT-111"] = [VatSumIn], ["BT-112"] = [GrossSum],
+        ["BT-113"] = [Prepaid], ["BT-114"] = [Rounding], ["BT-115"] = [Payable], ["BT-116"] = ["USt"], ["BT-117"] = ["USt"], ["BT-92"] = ["Nachlass"], ["BT-99"] = ["Zuschlag"],
+    };
 
     /// <summary>"DE02 1203 0000 0000 2020 51 · BIC BYLADEM1001 · Nordlicht IT GmbH", or the card.</summary>
     private static string? Account(Func<string, string?> get)

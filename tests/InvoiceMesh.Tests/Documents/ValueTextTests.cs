@@ -47,7 +47,12 @@ public class ValueTextTests
     [InlineData("BT-112", "1234,50 €", "1234.5")]
     [InlineData("BT-112", "1234.50", "1234.5")]
     [InlineData("BT-112", "1,234.50", "1234.5")]
-    [InlineData("BT-112", "1.234", "1234")]
+    [InlineData("BT-146", "0.125", "0.125")]
+    [InlineData("BT-129", "0.500", "0.5")]
+    [InlineData("BT-129", ".125", "0.125")]
+    [InlineData("BT-146", "1234.567", "1234.567")]
+    [InlineData("BT-146", "158,125", "158.125")]
+    [InlineData("BT-146", "158.125,00", "158125")]
     [InlineData("BT-112", "1.234.567", "1234567")]
     [InlineData("BT-112", "-12,5", "-12.5")]
     [InlineData("BT-152", "19 %", "19")]
@@ -71,6 +76,27 @@ public class ValueTextTests
         Assert.Null(ValueText.Parse(id, typed, out var problem));
         Assert.Contains(word, problem);
     }
+
+    [Theory]
+    [InlineData("158.125", "Meinst du 158,125 oder 158.125,00?")]
+    [InlineData("1.250", "Meinst du 1,250 oder 1.250,00?")]
+    [InlineData("-1.250 €", "Meinst du 1,250 oder 1.250,00?")]
+    public void A_number_that_can_mean_two_things_is_asked_back(string typed, string question)
+    {
+        Assert.Null(ValueText.Parse("BT-146", typed, out var problem));
+        Assert.Equal(question, problem);
+    }
+
+    [Theory]
+    [InlineData("BT-154", "eine Zeile\nund noch eine", "eine Zeile\r\nund noch eine", true)]
+    [InlineData("BT-153", "Schraube", " Schraube ", true)]
+    [InlineData("BT-146", "1234.5", "1234,50", true)]
+    [InlineData("BT-146", "zwölf", "zwölf", true)]
+    [InlineData("BT-84", "DE02 1203", "DE02 1203", true)]
+    [InlineData("BT-153", null, "", true)]
+    [InlineData("BT-153", "Schraube", "", false)]
+    [InlineData("BT-146", "1234.5", "1234,51", false)]
+    public void A_field_is_untouched_as_long_as_it_says_what_the_form_showed(string id, string? shown, string typed, bool untouched) => Assert.Equal(untouched, ValueText.IsUntouched(id, shown, typed));
 
     [Theory]
     [InlineData(null)]
@@ -99,5 +125,6 @@ public class ValueTextTests
         Assert.Equal("Name", ValueText.ShortLabel("BT-27"));
         Assert.Equal("Land", ValueText.ShortLabel("BT-40"));
         Assert.Equal("Rechnungsart", ValueText.ShortLabel("BT-3"));
+        Assert.Equal(("Grund", "Grund (Auswahl)"), (ValueText.ShortLabel("BT-139"), ValueText.ShortLabel("BT-140"))); // both stand in one form
     }
 }

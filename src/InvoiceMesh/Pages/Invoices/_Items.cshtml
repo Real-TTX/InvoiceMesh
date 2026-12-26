@@ -2,7 +2,7 @@
 @using InvoiceMesh.Services.Documents
 @* The lines (or the VAT rows, allowances, charges): each row opens the page of its item. *@
 @{ var g = Model.G; }
-<section class="im-sec" aria-labelledby="sec-@g.Group">
+<section class="im-sec" id="g-@g.Group" aria-labelledby="sec-@g.Group">
     <partial name="_SectionHead" model='(Model.Id, "sec-" + g.Group, g.Icon, g.Title, g.Items.Count, g.Unsure)' />
     @if (g.Items.Count > 0)
     {

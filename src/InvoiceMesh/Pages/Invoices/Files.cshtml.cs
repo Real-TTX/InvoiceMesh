@@ -35,6 +35,9 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
 
     public IReadOnlyList<FileEntry> Entries { get; private set; } = [];
 
+    /// <summary>What was made of data that changed since: it stays, and does not stand in the way.</summary>
+    public IReadOnlyList<FileEntry> Older { get; private set; } = [];
+
     /// <summary>What to ask before an XRechnung is made that would leave something out; null when it has everything.</summary>
     public string? Warning(InvoiceSyntax syntax) => Ctx.XRechnungLoss(syntax) is { } loss ? $"{loss} Trotzdem erstellen?" : null;
 
@@ -53,7 +56,8 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
 
         ViewData["Width"] = "wide";
         ViewData["PageClass"] = "im-workpage";
-        Entries = [.. EntriesOf()];
+        var all = EntriesOf().ToLookup(e => e.IsCurrent);
+        (Entries, Older) = ([.. all[true]], [.. all[false]]);
 
         // Without a choice the preview shows what InvoiceMesh made: the XRechnung, else the PDF view, else the data.
         var key = Show ?? Ctx.Files.Where(Ctx.IsCurrent).OrderBy(f => f.Kind is GeneratedKind.XRechnungUbl or GeneratedKind.XRechnungCii ? 0 : 1).Select(f => $"g{f.Id}").FirstOrDefault() ?? "normalized";
@@ -71,7 +75,7 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
 
         if (Ctx.NormalizedJson() is not null)
         {
-            yield return new FileEntry("normalized", "columns", "Zieldaten", $"JSON · Feldliste „{Ctx.Report?.SchemaName}“", $"/files/{Doc.Id}/normalized.json");
+            yield return new FileEntry("normalized", "columns", "Meine Felder", $"JSON · Feldliste „{Ctx.Report?.SchemaName}“", $"/files/{Doc.Id}/normalized.json");
         }
 
         if (Ctx.Extraction is not null)
@@ -114,7 +118,7 @@ public sealed class FilesModel(InvoiceService invoices, FileStoreService files, 
             case "extracted" when Ctx.ExtractedJson() is { } json:
                 return new FilePreview(key, "Ausgelesene Daten", null, json);
             case "normalized" when Ctx.NormalizedJson() is { } json:
-                return new FilePreview(key, "Zieldaten", null, json);
+                return new FilePreview(key, "Meine Felder", null, json);
             case "report" when Ctx.ValidationReport is not null:
                 return new FilePreview(key, "Prüfbericht", $"/files/{Doc.Id}/report.pdf", null);
             case "original" when Doc.FileKind == nameof(FileKind.Xml) && Doc.OriginalFile is { } original:

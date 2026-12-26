@@ -249,7 +249,7 @@ a.im-note__title:hover { color: var(--mat-accent-text); }
 /* On a tablet the names need the room of the format (it is on the page of the document and in the filter). */
 @media screen and (max-width: 1000px) { .im-documents .im-rows :is(th, td):nth-child(6) { display: none; } }
 @media screen and (max-width: 720px) {
-  /* On a phone a row is two lines: the name with the amount, and under it the rest. Several rows are ticked on a larger screen. */
+  /* On a phone a row is two lines: the name with the amount, and under it the rest. The tick boxes come with "Auswählen" (invoice.css). */
   .im-rows > tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--mat-space-1) var(--mat-space-3); align-items: center; }
   .im-rows > tbody > tr > td, .im-rows > tbody > tr > td.mat-num { display: block; width: auto; padding: 0; text-align: left; }
   .im-rows > tbody > tr > td::before { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

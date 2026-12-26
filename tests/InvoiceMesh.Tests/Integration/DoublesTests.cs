@@ -66,4 +66,36 @@ public sealed class DoublesTests(AppFixture app) : IClassFixture<AppFixture>
         Assert.True(await IsInAsync("review", first.Id));
         Assert.Null(await app.WithScopeAsync(sp => sp.GetRequiredService<InvoiceService>().RestoreAsync(first.Id)));
     }
+
+    [DatabaseFact]
+    public async Task An_open_double_is_in_no_export_until_a_person_decides()
+    {
+        await app.EnsureAdminAsync();
+        await app.WaitForQueueAsync();
+        var first = await AddAsync("DOPPELT-3", "doppelt-3a.xml");
+        var second = await AddAsync("DOPPELT-3", "doppelt-3b.xml");
+        Task<List<long>> SelectAsync(ExportChoice choice, DateTime? last = null) => app.WithScopeAsync(async sp =>
+        {
+            var exports = sp.GetRequiredService<ExportService>();
+            return (await exports.SelectAsync(choice, new ExportProfile { Name = "Probe", LastExportDate = last })).Where(i => i == first.Id || i == second.Id).ToList();
+        });
+
+        Assert.Equal([first.Id], await SelectAsync(new ExportChoice(ExportScope.All, [])));
+        Assert.Equal([first.Id], await SelectAsync(new ExportChoice(ExportScope.New, []), DateTime.UtcNow.AddHours(-1)));
+        Assert.Equal([second.Id], await SelectAsync(new ExportChoice(ExportScope.Selected, [second.Id]))); // ticked by hand
+        var exported = DateTime.UtcNow;
+
+        using var client = app.NewClient();
+        await AppFixture.LoginAsync(client, "admin@example.com", "Start12345");
+        Assert.Contains("nicht dabei, bis du entscheidest", await AppFixture.TextAsync(client, "/Exports?scope=All"), StringComparison.Ordinal);
+        var list = await AppFixture.TextAsync(client, "/Invoices?doppelt=ja");
+        Assert.Contains($"/Invoices/Details?id={second.Id}\"", list, StringComparison.Ordinal);
+        Assert.DoesNotContain($"/Invoices/Details?id={first.Id}\"", list, StringComparison.Ordinal);
+        Assert.Contains("Diese Datei gibt es schon", await AppFixture.TextAsync(client, $"/Invoices/Details?id={second.Id}"), StringComparison.Ordinal);
+
+        // confirmed: it counts, and an export that asks for what is new brings it although it was read before the last one
+        await DoAsync(second.Id, (s, d) => s.MarkReviewedAsync(d));
+        Assert.Contains(second.Id, await SelectAsync(new ExportChoice(ExportScope.All, [])));
+        Assert.Equal([second.Id], await SelectAsync(new ExportChoice(ExportScope.New, []), exported));
+    }
 }

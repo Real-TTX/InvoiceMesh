@@ -1,6 +1,9 @@
 @page
 @model InvoiceMesh.Pages.Invoices.DataModel
 @using InvoiceMesh.Core.Mapping
+@section Scripts {
+    <script src="~/js/document.js" asp-append-version="true"></script>
+}
 @{
     var report = Model.Ctx.Report;
 }
@@ -17,7 +20,7 @@
 else
 {
     <im-tabs id="data" label="Daten des Belegs" selected="@(Model.RawSearch is null ? null : "raw")">
-        <im-tab id="target" title="Zieldaten" icon="columns">
+        <im-tab id="target" title="Meine Felder" icon="columns">
             <div id="fields" data-swap-area>
                 @if (Model.Ctx.IsOldRevision)
                 {
@@ -29,7 +32,7 @@ else
                 }
                 @if (report is null)
                 {
-                    <div class="mat-alert mat-alert--danger">@Ui.Icon("x-circle")<div class="mat-alert__body">@(Model.Doc.ProcessingError ?? "Es gibt noch keine Zieldaten.")</div></div>
+                    <div class="mat-alert mat-alert--danger">@Ui.Icon("x-circle")<div class="mat-alert__body">@(Model.Doc.ProcessingError ?? "Es gibt noch keine Daten.")</div></div>
                 }
                 else
                 {
@@ -152,7 +155,7 @@ else
     <div class="mat-btn-row">
         @if (Model.Ctx.Data is not null)
         {
-            <a class="mat-btn mat-btn--primary" href="/files/@Model.Id/normalized.json">@Ui.Icon("download")<span>Zieldaten (JSON)</span></a>
+            <a class="mat-btn mat-btn--primary" href="/files/@Model.Id/normalized.json">@Ui.Icon("download")<span>Meine Felder (JSON)</span></a>
         }
         <a class="mat-btn mat-btn--secondary" href="/files/@Model.Id/extracted.json">@Ui.Icon("download")<span>Ausgelesen (JSON)</span></a>
         @if (Model.SchemaChoices.Count > 1)

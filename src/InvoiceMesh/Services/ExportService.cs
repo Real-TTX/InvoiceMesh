@@ -33,7 +33,8 @@ public enum ExportScope
 }
 
 /// <summary>The answer to "which documents": the scope and, for a period, its days.</summary>
-public sealed record ExportChoice(ExportScope Scope, IReadOnlyList<long> Ids, DateOnly? From = null, DateOnly? To = null, bool ByReceipt = false, bool OnlyValid = true);
+/// <param name="WithDoubles">With the files that came in twice and that nobody has decided about; they are left out, so that no invoice is booked two times.</param>
+public sealed record ExportChoice(ExportScope Scope, IReadOnlyList<long> Ids, DateOnly? From = null, DateOnly? To = null, bool ByReceipt = false, bool OnlyValid = true, bool WithDoubles = false);
 
 /// <summary>A document that is not in the file, and why.</summary>
 public sealed record SkippedDocument(long Id, string Name, string Reason);
@@ -122,7 +123,17 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
         var query = Candidates(choice, profile);
 
         // What a person ticked is exported, whatever its state.
-        return choice.OnlyValid && choice.Scope != ExportScope.Selected ? query.Where(i => i.ValidationStatus != ValidationStatus.Invalid) : query;
+        if (choice.Scope == ExportScope.Selected)
+        {
+            return query;
+        }
+
+        if (!choice.WithDoubles && choice.Scope != ExportScope.Review)
+        {
+            query = query.Where(i => i.DuplicateOfId == null || i.ReviewedDate != null); // the same file came in twice: a person decides first which one counts
+        }
+
+        return choice.OnlyValid ? query.Where(i => i.ValidationStatus != ValidationStatus.Invalid) : query;
     }
 
     /// <summary>All documents of a choice, also those that will be left out: <see cref="RememberAsync"/> works out from them what the profile still owes.</summary>
@@ -135,7 +146,8 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
                 return query.Where(i => choice.Ids.Contains(i.Id));
             case ExportScope.New when profile.LastExportDate is { } last:
                 var owed = profile.LeftOutIds ?? [];
-                query = query.Where(i => i.ProcessedDate > last || db.InvoiceCorrection.Any(c => c.InvoiceId == i.Id && c.CreateDate > last) || owed.Contains(i.Id));
+                // A double that was left out so far is new on the day a person confirms it.
+                query = query.Where(i => i.ProcessedDate > last || (i.DuplicateOfId != null && i.ReviewedDate > last) || db.InvoiceCorrection.Any(c => c.InvoiceId == i.Id && c.CreateDate > last) || owed.Contains(i.Id));
                 break;
             case ExportScope.Done:
                 query = query.Where(DocumentViews.Done);

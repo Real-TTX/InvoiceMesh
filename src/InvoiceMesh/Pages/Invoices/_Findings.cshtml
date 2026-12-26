@@ -1,0 +1,17 @@
+@model IReadOnlyList<InvoiceMesh.Pages.Invoices.ValidationModel.Row>
+@using InvoiceMesh.Core.Validation
+@* The rows of the validation; a row leads to where it can be put right. *@
+@foreach (var f in Model)
+{
+    var (tone, icon) = f.Severity switch { Severity.Error => ("error", "x-circle"), Severity.Warning => ("warn", "alert"), _ => ("info", "info") };
+    <li class="mat-item im-task im-task--@tone">
+        @if (f.Href is null)
+        {
+            <div class="mat-item__main">@Ui.Icon(icon, "im-task__icon")<span class="mat-item__body"><span class="mat-item__title">@f.Title</span><span class="mat-item__text">@f.Text</span></span></div>
+        }
+        else
+        {
+            <a class="mat-item__main" href="@f.Href">@Ui.Icon(icon, "im-task__icon")<span class="mat-item__body"><span class="mat-item__title">@f.Title</span><span class="mat-item__text">@f.Text</span></span></a>
+        }
+    </li>
+}

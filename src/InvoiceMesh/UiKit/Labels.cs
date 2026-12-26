@@ -1,3 +1,4 @@
+using InvoiceMesh.Core.Formats;
 using InvoiceMesh.Core.Mapping;
 using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Core.Validation;
@@ -41,6 +42,17 @@ public static class Labels
         _ => code,
     };
 
+    /// <summary>What a document is, in one word for the line below its title: "XRechnung", "ZUGFeRD", "PDF", "Scan". Null when that is not known.</summary>
+    public static string? Kind(DetectedFormat? format) => format switch
+    {
+        null => null,
+        { Standard: { } standard } => standard.Split(" / ")[0],
+        { Kind: FileKind.Pdf } => format.HasTextLayer || format.PageCount is null ? "PDF" : "Scan",
+        { Kind: FileKind.Image } => "Bild",
+        { Kind: FileKind.Xml } => "XML",
+        _ => null,
+    };
+
     public static string Of(ProcessingStatus s) => s switch
     {
         ProcessingStatus.Queued => "Wartet",
@@ -60,7 +72,7 @@ public static class Labels
     public static string Of(ValidationStatus s) => s switch
     {
         ValidationStatus.Valid => "Gültig",
-        ValidationStatus.Warnings => "Warnungen",
+        ValidationStatus.Warnings => "Hinweise",
         ValidationStatus.Invalid => "Ungültig",
         _ => "Nicht geprüft",
     };
@@ -68,7 +80,7 @@ public static class Labels
     public static IHtmlContent Pill(ValidationStatus s) => s switch
     {
         ValidationStatus.Valid => Ui.Pill("Gültig", "ok", "check-circle"),
-        ValidationStatus.Warnings => Ui.Pill("Warnungen", "warn", "alert"),
+        ValidationStatus.Warnings => Ui.Pill("Hinweise", "warn", "alert"),
         ValidationStatus.Invalid => Ui.Pill("Ungültig", "error", "x-circle"),
         _ => Ui.Pill("Nicht geprüft", "plain", "minus"),
     };
@@ -76,6 +88,7 @@ public static class Labels
     /// <summary>The state of a document as one pill for lists: processing first, then validation, then whether a person should look.</summary>
     public static IHtmlContent Pill(InvoiceDocument d)
         => d.ProcessingStatus != ProcessingStatus.Processed ? Pill(d.ProcessingStatus)
+            : DocumentViews.IsOpenDouble(d) ? Ui.Pill("Doppelt", "warn", "copy")
             : d.NeedsReview && d.ReviewedDate is null && d.ValidationStatus != ValidationStatus.Invalid ? Ui.Pill("Prüfen", "warn", "eye")
             : Pill(d.ValidationStatus);
 
@@ -99,15 +112,15 @@ public static class Labels
     public static string Of(Severity s) => s switch
     {
         Severity.Error => "Fehler",
-        Severity.Warning => "Warnung",
-        _ => "Hinweis",
+        Severity.Warning => "Hinweis",
+        _ => "Info",
     };
 
     public static IHtmlContent Pill(Severity s) => s switch
     {
         Severity.Error => Ui.Pill("Fehler", "error", "x-circle"),
-        Severity.Warning => Ui.Pill("Warnung", "warn", "alert"),
-        _ => Ui.Pill("Hinweis", "info", "info"),
+        Severity.Warning => Ui.Pill("Hinweis", "warn", "alert"),
+        _ => Ui.Pill("Info", "info", "info"),
     };
 
     public static string Of(FieldStatus s) => s switch

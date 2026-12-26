@@ -1,0 +1,22 @@
+@page
+@model InvoiceMesh.Pages.Invoices.DeletedModel
+@{ var doc = Model.Doc; }
+
+<section class="mat-card" aria-labelledby="deleted-title">
+    <div class="mat-card__head">@Ui.Icon("trash")<h2 class="mat-card__title" id="deleted-title">Dieser Beleg ist gelöscht</h2></div>
+    <div class="mat-card__body im-stack">
+        <p>Solange er gelöscht ist, fehlt er in Listen und Exporten, und Links zu ihm öffnen sich nicht.</p>
+        <dl class="mat-kv">
+            <dt>Verkäufer</dt><dd>@(doc.SellerName ?? "–")</dd>
+            <dt>Rechnungsnummer</dt><dd>@(doc.InvoiceNumber ?? "–")</dd>
+            <dt>Rechnungsdatum</dt><dd>@(doc.InvoiceDate is null ? "–" : Fmt.Date(doc.InvoiceDate))</dd>
+            <dt>Betrag</dt><dd>@Ui.Amount(doc.GrossTotal, doc.Currency)</dd>
+            <dt>Datei</dt><dd>@doc.FileName</dd>
+            <dt>Gelöscht am</dt><dd>@Fmt.Moment(doc.UpdateDate)</dd>
+        </dl>
+        <form method="post" class="mat-btn-row mat-btn-row--plain">
+            <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("undo")<span>Wiederherstellen</span></button>
+            <a class="mat-btn mat-btn--secondary" href="/Invoices?view=deleted">@Ui.Icon("back")<span>Zurück</span></a>
+        </form>
+    </div>
+</section>

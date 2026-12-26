@@ -2,10 +2,12 @@
 @inject InvoiceMesh.Configuration.ConfigStore Config
 @*
     The way in for a person: files are dropped, pasted or chosen, and the upload starts by itself (app.js, data-autosubmit). Model: true on the page of its own, where the zone is large.
-    A file that cannot be taken stops the start, so that the person sees why; the button then sends the rest. Without the script the button is always there.
+    A file that cannot be taken stops the start, so that the person sees why; the button then sends the rest. More files than one request takes go up in several rounds by themselves.
+    Without the script the button is always there.
 *@
-<form class="im-dropform" method="post" action="/Invoices/Upload" enctype="multipart/form-data" asp-antiforgery="true" novalidate data-autosubmit>
-    <div class="mat-upload im-drop @(Model ? "im-drop--large" : "")" data-upload data-paste data-max-files="@InvoiceMesh.Pages.Invoices.UploadModel.MaxFiles" data-max-size="@(Config.Current.Processing.MaxUploadMb)MB">
+<form class="im-dropform" method="post" action="/Invoices/Upload" enctype="multipart/form-data" asp-antiforgery="true" novalidate
+      data-autosubmit data-round-files="@InvoiceMesh.Pages.Invoices.UploadModel.MaxFiles" data-round-size="@InvoiceMesh.Pages.Invoices.UploadModel.MaxRound">
+    <div class="mat-upload im-drop @(Model ? "im-drop--large" : "")" data-upload data-paste data-max-size="@(Config.Current.Processing.MaxUploadMb)MB">
         <input class="mat-upload__input" type="file" id="files" name="Files" multiple required aria-label="Rechnungen hochladen: PDF, XML, Bild oder ZIP"
                accept=".pdf,.xml,.zip,.png,.jpg,.jpeg,.tif,.tiff,application/pdf,application/zip,application/xml,text/xml,image/png,image/jpeg,image/tiff" />
     </div>

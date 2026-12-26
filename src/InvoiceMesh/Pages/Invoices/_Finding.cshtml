@@ -1,9 +1,0 @@
-@model InvoiceMesh.Pages.Invoices.ValidationModel.Row
-@using InvoiceMesh.Core.Validation
-@{ var f = Model.Finding; }
-@Ui.Icon(f.Severity switch { Severity.Error => "x-circle", Severity.Warning => "alert", _ => "info" }, "im-task__icon")
-<span class="mat-item__body"><span class="mat-item__title">@Model.Title</span><span class="mat-item__text">@Model.Text</span></span>
-@if (Model.HasRule)
-{
-    <span class="mat-item__end im-rule" data-tip="@f.Message">@f.RuleId</span>
-}

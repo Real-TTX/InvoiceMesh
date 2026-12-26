@@ -165,7 +165,7 @@ public static class KnownFields
                 }
                 else
                 {
-                    Add(section.Key switch { "Verkäufer" => "seller", "Käufer" => "buyer", "Summen" => "totals", _ => "invoice" }, fields);
+                    Add(section.Key switch { "Verkäufer" => "seller", "Käufer" => "buyer", "Beträge" => "totals", _ => "invoice" }, fields);
                 }
             }
             else if (groups.FirstOrDefault(g => g.List == "bg:" + list) is { } known)

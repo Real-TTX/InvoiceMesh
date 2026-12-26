@@ -8,7 +8,11 @@ using Microsoft.EntityFrameworkCore;
 namespace InvoiceMesh.Services.Documents;
 
 /// <summary>What happened to the documents an action was meant for.</summary>
-public sealed record BulkResult(int Done, int Skipped);
+public sealed record BulkResult(int Done, int Skipped)
+{
+    /// <summary>The documents it was done to.</summary>
+    public IReadOnlyList<long> Ids { get; init; } = [];
+}
 
 /// <summary>The list of the documents: its views, what a search looks at, the filters, and the actions for several documents at once.</summary>
 public sealed class DocumentListService(ImDbContext db, InvoiceService invoices)
@@ -23,8 +27,13 @@ public sealed class DocumentListService(ImDbContext db, InvoiceService invoices)
         ["done"] = DocumentViews.Done,
     };
 
+    /// <summary>The view of the deleted documents. It is no part of the whole list and stands beside the others.</summary>
+    public const string Deleted = "deleted";
+
+    public static bool IsView(string? key) => key is not null && (key == Deleted || Views.ContainsKey(key));
+
     public IQueryable<InvoiceDocument> Documents(string? view)
-        => view is not null && Views.TryGetValue(view, out var where) ? db.Invoice.AsNoTracking().Where(where) : db.Invoice.AsNoTracking();
+        => view == Deleted ? invoices.Deleted : view is not null && Views.TryGetValue(view, out var where) ? db.Invoice.AsNoTracking().Where(where) : db.Invoice.AsNoTracking();
 
     /// <summary>A search looks at everything a person remembers of an invoice: the number, the names, the file and an amount typed the German way.</summary>
     public static IQueryable<InvoiceDocument> Search(IQueryable<InvoiceDocument> query, string text)
@@ -55,6 +64,8 @@ public sealed class DocumentListService(ImDbContext db, InvoiceService invoices)
     public async Task<IReadOnlyDictionary<long, string>> ReasonsAsync(IReadOnlyCollection<InvoiceDocument> documents, CancellationToken ct = default)
     {
         var reasons = new Dictionary<long, string>();
+        var firsts = documents.Where(DocumentViews.IsOpenDouble).Select(d => d.DuplicateOfId!.Value).ToHashSet();
+        var names = firsts.Count == 0 ? [] : await db.Invoice.AsNoTracking().Where(i => firsts.Contains(i.Id)).ToDictionaryAsync(i => i.Id, i => i.DisplayName, ct);
         foreach (var failed in documents.Where(d => d.ProcessingStatus == ProcessingStatus.Failed))
         {
             reasons[failed.Id] = failed.ProcessingError ?? "Die Datei konnte nicht gelesen werden.";
@@ -76,14 +87,35 @@ public sealed class DocumentListService(ImDbContext db, InvoiceService invoices)
             }
         }
 
+        foreach (var d in documents.Where(d => DocumentViews.IsOpenDouble(d) && names.ContainsKey(d.DuplicateOfId!.Value)))
+        {
+            reasons[d.Id] = $"Diese Datei gibt es schon: {names[d.DuplicateOfId!.Value]}."; // the first thing to decide, whatever else is wrong with it
+        }
+
         return reasons;
     }
 
     // ------------------------------------------------------------------------------------------------ several documents at once
 
-    /// <summary>Says for each of them that a person looked at it. A document that is not processed yet is left out.</summary>
+    /// <summary>
+    /// Says for each of them that a person looked at it. A document that is not processed yet is left out, and so is one with errors: whoever confirms it in spite of them is asked on its page.
+    /// </summary>
     public Task<BulkResult> MarkReviewedAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
-        => EachAsync(ids, d => d.ProcessingStatus == ProcessingStatus.Processed && d.ReviewedDate is null, d => invoices.MarkReviewedAsync(d, ct), ct);
+        => EachAsync(ids, d => d.ProcessingStatus == ProcessingStatus.Processed && d.ReviewedDate is null && d.ErrorCount == 0, d => invoices.MarkReviewedAsync(d, ct), ct);
+
+    public Task<BulkResult> TakeBackAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default) => EachAsync(ids, d => d.ReviewedDate is not null, d => invoices.TakeBackReviewAsync(d, ct), ct);
+
+    /// <summary>Brings deleted documents back.</summary>
+    public async Task<BulkResult> RestoreAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
+    {
+        var done = 0;
+        foreach (var id in ids.Order())
+        {
+            done += await invoices.RestoreAsync(id, ct) is null ? 0 : 1;
+        }
+
+        return new BulkResult(done, ids.Count - done);
+    }
 
     public Task<BulkResult> ReprocessAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
         => EachAsync(ids, d => d.ProcessingStatus is ProcessingStatus.Processed or ProcessingStatus.Failed, d => invoices.ReprocessAsync(d, ct), ct);
@@ -93,13 +125,13 @@ public sealed class DocumentListService(ImDbContext db, InvoiceService invoices)
     private async Task<BulkResult> EachAsync(IReadOnlyCollection<long> ids, Func<InvoiceDocument, bool> applies, Func<InvoiceDocument, Task> action, CancellationToken ct)
     {
         var documents = await db.Invoice.Where(i => ids.Contains(i.Id)).OrderBy(i => i.Id).ToListAsync(ct);
-        var done = 0;
+        var done = new List<long>();
         foreach (var d in documents.Where(applies))
         {
             await action(d);
-            done++;
+            done.Add(d.Id);
         }
 
-        return new BulkResult(done, documents.Count - done);
+        return new BulkResult(done.Count, documents.Count - done.Count) { Ids = done };
     }
 }

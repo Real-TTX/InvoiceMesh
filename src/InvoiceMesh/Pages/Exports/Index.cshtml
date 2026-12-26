@@ -12,6 +12,17 @@
     return;
 }
 
+@if (Model.IsEmpty)
+{
+    <div class="mat-empty mat-empty--framed">
+        <span class="mat-empty__icon">@Ui.Icon("file-text")</span>
+        <div class="mat-empty__title">Noch keine Belege</div>
+        <p>Lade zuerst eine Rechnung hoch.</p>
+        <a class="mat-btn mat-btn--primary" href="/Invoices/Upload">@Ui.Icon("upload")<span>Hochladen</span></a>
+    </div>
+    return;
+}
+
 <div class="im-export">
     <form class="mat-form im-export__choice" method="post" asp-page-handler="Download" data-live-preview="@Url.Page("/Exports/Index", "Preview")" novalidate>
         <input type="hidden" name="ids" value="@Model.Ids" />
@@ -32,5 +43,5 @@
             </div>
         </div>
     </form>
-    <partial name="_Preview" model="(Model.Preview, Model.Problem, Model.Invalid, Model.Nothing)" />
+    <partial name="_Preview" model="(Model.Preview, Model.Problem, Model.Invalid, Model.Doubles, Model.Nothing)" />
 </div>

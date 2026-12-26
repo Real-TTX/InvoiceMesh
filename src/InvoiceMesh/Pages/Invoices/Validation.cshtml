@@ -29,25 +29,13 @@
             else
             {
                 <ul class="mat-itemlist">
-                    @foreach (var f in Model.Findings)
-                    {
-                        <li class="mat-item im-task im-task--@(f.Finding.Severity switch { Severity.Error => "error", Severity.Warning => "warn", _ => "info" })">
-                            @if (f.Href is null)
-                            {
-                                <div class="mat-item__main"><partial name="_Finding" model="f" /></div>
-                            }
-                            else
-                            {
-                                <a class="mat-item__main" href="@f.Href"><partial name="_Finding" model="f" /></a>
-                            }
-                        </li>
-                    }
+                    <partial name="_Findings" model="Model.Findings" />
                     @if (Model.UnsureCount > 0)
                     {
                         <li class="mat-item im-task im-task--warn">
                             <a class="mat-item__main" href="/Invoices/Details?id=@Model.Id">
                                 @Ui.Icon("alert", "im-task__icon")
-                                <span class="mat-item__body"><span class="mat-item__title">@(Model.UnsureCount == 1 ? "1 Wert ist" : $"{Model.UnsureCount} Werte sind") unsicher gelesen</span><span class="mat-item__text">Vergleiche sie mit dem Original.</span></span>
+                                <span class="mat-item__body"><span class="mat-item__title">@(Model.UnsureCount == 1 ? "1 Wert ist" : $"{Model.UnsureCount} Werte sind") unsicher gelesen</span><span class="mat-item__text">Vergleiche @(Model.UnsureCount == 1 ? "ihn" : "sie") mit dem Original.</span></span>
                             </a>
                         </li>
                     }
@@ -56,72 +44,31 @@
         </section>
 
         <section class="mat-card" aria-labelledby="xrechnung">
-            <div class="mat-card__head">@Ui.Icon("file-code")<h2 class="mat-card__title" id="xrechnung">XRechnung</h2>@(v.XRechnungReady ? Ui.Pill("möglich", "ok", "check") : Ui.Pill("nicht möglich", "plain"))</div>
-            @if (!v.XRechnungReady && Model.Missing.Count > 0)
-            {
-                <ul class="mat-itemlist">
-                    @foreach (var f in Model.Missing)
-                    {
-                        <li class="mat-item im-task im-task--info">
-                            @if (f.Href is null)
-                            {
-                                <div class="mat-item__main"><partial name="_Finding" model="f" /></div>
-                            }
-                            else
-                            {
-                                <a class="mat-item__main" href="@f.Href"><partial name="_Finding" model="f" /></a>
-                            }
-                        </li>
-                    }
-                </ul>
-            }
-            else if (!v.XRechnungReady)
-            {
-                <div class="mat-card__body"><p class="mat-muted">@(Model.Findings.Any(f => f.Finding.Severity == Severity.Error) ? "Erst müssen die Fehler oben behoben sein." : "Der Beleg konnte nicht ausgelesen werden.")</p></div>
-            }
-            else
+            <div class="mat-card__head">@Ui.Icon("file-code")<h2 class="mat-card__title" id="xrechnung">XRechnung</h2>@(v.XRechnungReady ? Ui.Pill("möglich", "ok", "check") : Ui.Pill("noch nicht möglich", "plain"))</div>
+            @if (v.XRechnungReady)
             {
                 <div class="mat-card__body"><p class="mat-muted">Alle Pflichtangaben sind da. Erstellen kannst du sie unter <a href="/Invoices/Files?id=@Model.Id">Ausgaben</a>.</p></div>
                 if (Model.Lost.Count > 0)
                 {
-                    <ul class="mat-itemlist">
-                        @foreach (var f in Model.Lost)
-                        {
-                            <li class="mat-item im-task im-task--@(f.Finding.Severity switch { Severity.Error => "error", Severity.Warning => "warn", _ => "info" })">
-                                @if (f.Href is null)
-                                {
-                                    <div class="mat-item__main"><partial name="_Finding" model="f" /></div>
-                                }
-                                else
-                                {
-                                    <a class="mat-item__main" href="@f.Href"><partial name="_Finding" model="f" /></a>
-                                }
-                            </li>
-                        }
-                    </ul>
+                    <ul class="mat-itemlist"><partial name="_Findings" model="Model.Lost" /></ul>
                 }
+            }
+            else if (Model.CanPrepareXRechnung)
+            {
+                <div class="mat-card__body"><p class="mat-muted">@(Model.Doc.ErrorCount > 0 ? "Erst müssen die Fehler oben behoben sein." : "Es fehlen noch Angaben.")</p></div>
+                <div class="mat-card__foot"><a class="mat-btn mat-btn--secondary" href="/Invoices/XRechnung?id=@Model.Id">@Ui.Icon("file-code")<span>XRechnung vorbereiten</span></a></div>
+            }
+            else
+            {
+                <div class="mat-card__body"><p class="mat-muted">Der Beleg konnte nicht ausgelesen werden.</p></div>
             }
         </section>
 
-        @if (Model.Target.Count > 0)
+        @if (Model.Own.Count > 0)
         {
-            <section class="mat-card" aria-labelledby="target-title">
-                <div class="mat-card__head">@Ui.Icon("columns")<h2 class="mat-card__title" id="target-title">Zieldaten</h2><span class="mat-card__sub">Zählt nicht für die Rechnung</span></div>
-                <ul class="mat-itemlist">
-                    @foreach (var f in Model.Target)
-                    {
-                        <li class="mat-item im-task im-task--@(f.Finding.Severity switch { Severity.Error => "error", Severity.Warning => "warn", _ => "info" })">
-                            @if (f.Href is null)
-                            {
-                                <div class="mat-item__main"><partial name="_Finding" model="f" /></div>
-                            }
-                            else
-                            {
-                                <a class="mat-item__main" href="@f.Href"><partial name="_Finding" model="f" /></a>
-                            }
-                        </li>
-                    }
-                </ul>
+            <section class="mat-card" aria-labelledby="own-title">
+                <div class="mat-card__head">@Ui.Icon("columns")<h2 class="mat-card__title" id="own-title">Meine Felder</h2><span class="mat-card__sub">Zählt nicht für die Rechnung</span></div>
+                <ul class="mat-itemlist"><partial name="_Findings" model="Model.Own" /></ul>
             </section>
         }
     </div>
@@ -134,24 +81,27 @@
                 var count = report.Findings.Count(f => f.Scope == c.Scope && f.Severity == Severity.Error);
                 <li class="mat-item"><div class="mat-item__main im-check @(!c.Performed ? "" : count > 0 ? "is-error" : "is-ok")">
                     @Ui.Icon(!c.Performed ? "minus" : count > 0 ? "x-circle" : "check-circle", "im-check__icon")
-                    <span class="mat-item__body"><span class="mat-item__title">@ValidationReport.ScopeLabel(c.Scope)</span><span class="mat-item__text">@(c.Performed ? c.Title : c.Reason)</span></span>
+                    <span class="mat-item__body"><span class="mat-item__title">@ValidationReport.ScopeLabel(c.Scope)</span>@if (!c.Performed) { <span class="mat-item__text">@c.Reason</span> }</span>
+                    @if (c.Performed) { <span class="mat-item__end"><span class="mat-item__note">@(count == 0 ? "in Ordnung" : Ui.CountNoun(count, "Fehler"))</span></span> }
                 </div></li>
             }
         </ul>
         <div class="mat-card__foot">
-            @if (report.Checks.Any(c => c.Rules is { Count: > 0 }))
-            {
-                <details class="im-more">
-                    <summary>Alle Regeln</summary>
-                    <dl class="im-rules">
-                        @foreach (var c in report.Checks.Where(c => c.Performed && c.Rules is { Count: > 0 }))
-                        {
-                            <dt>@ValidationReport.ScopeLabel(c.Scope) (@Fmt.Integer(c.Rules!.Count))</dt>
-                            <dd>@RuleRanges.Text(c.Rules)</dd>
-                        }
-                    </dl>
-                </details>
-            }
+            <details class="im-more">
+                <summary>Technische Angaben</summary>
+                <dl class="im-rules">
+                    @foreach (var f in Model.Rules)
+                    {
+                        <dt>@f.RuleId@(f.Location is null ? "" : $" ({f.Location})")</dt>
+                        <dd>@f.Message</dd>
+                    }
+                    @foreach (var c in report.Checks.Where(c => c.Performed))
+                    {
+                        <dt>@ValidationReport.ScopeLabel(c.Scope)</dt>
+                        <dd>@c.Title@if (c.Rules is { Count: > 0 }) { <br />@($"{Fmt.Integer(c.Rules.Count)} Regeln: {RuleRanges.Text(c.Rules)}") }</dd>
+                    }
+                </dl>
+            </details>
             <p class="mat-hint">Geprüft am @Fmt.Moment(v.CreateDate). Verbindlich ist nur der Validator der KoSIT.</p>
         </div>
     </section>
