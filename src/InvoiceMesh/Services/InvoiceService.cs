@@ -234,6 +234,12 @@ public sealed class InvoiceService(
                 : ex is OutOfMemoryException ? "Für diese Datei reicht der Speicher nicht. Teile sie in kleinere Dateien, oder versuche es später mit „Neu auslesen“ noch einmal."
                 : "Beim Verarbeiten ist etwas schiefgegangen. Versuche es mit „Neu auslesen“ noch einmal.";
             fresh.ProcessingAttempts = 0;
+            if (ex is OutOfMemoryException && fresh.CurrentRevisionId is null)
+            {
+                // The page of the document would try to show what was read, and run out of memory as well.
+                fresh.CurrentExtractionId = null;
+            }
+
             await db.SaveChangesAsync(ct);
             await EventAsync(fresh, "Verarbeitung fehlgeschlagen", fresh.ProcessingError, ct);
         }

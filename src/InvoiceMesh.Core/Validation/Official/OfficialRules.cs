@@ -47,6 +47,9 @@ public static class OfficialRules
     /// <summary>What the rules may take for one invoice. An ordinary one takes milliseconds, one with 2,000 lines some seconds.</summary>
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
 
+    /// <summary>Some rules compare every line with every tax rate. Above this number of pairs they cannot be through in time, and would only use up the memory: no invoice has 1,000 rates.</summary>
+    private const long MaxPairs = 2_000_000;
+
     private const string XRechnungExtension = SpecificationRegistry.XRechnung30 + "#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0";
     private const string XRechnungCvd = SpecificationRegistry.XRechnung30 + "#compliant#urn:xeinkauf.de:kosit:xrechnung:cvd_0.9";
 
@@ -91,6 +94,14 @@ public static class OfficialRules
     /// <exception cref="XPathTimeoutException">The invoice has so many lines and rates that the rules were not through after <paramref name="limit"/> (<see cref="Limit"/>).</exception>
     public static IReadOnlyList<OfficialFinding> Check(XDocument invoice, InvoiceSyntax syntax, OfficialProfile profile, bool withPeppol = false, TimeSpan? limit = null)
     {
+        // The rates of the invoice; in CII every line has an element of the same name.
+        var lines = invoice.Descendants().LongCount(e => e.Name.LocalName is "InvoiceLine" or "CreditNoteLine" or "IncludedSupplyChainTradeLineItem");
+        var rates = invoice.Descendants().LongCount(e => e.Name.LocalName == "TaxSubtotal" || (e.Name.LocalName == "ApplicableTradeTax" && e.Parent?.Name.LocalName == "ApplicableHeaderTradeSettlement"));
+        if (lines * rates > MaxPairs)
+        {
+            throw new XPathTimeoutException();
+        }
+
         var document = new XPathDocument(invoice, limit ?? Limit);
         var paths = new XmlInvoiceReader.ElementPaths(invoice.Root!);
         var findings = Read(Model(syntax).Apply(document), CheckScope.En16931, profile, syntax, paths, invoice).ToList();
