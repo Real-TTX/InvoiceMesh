@@ -20,6 +20,15 @@ public abstract class PageModelBase : PageModel
 
     protected void FlashError(string message) => TempData["Error"] = message;
 
+    /// <summary>An address whose "id" is no number leads to nothing: that is "not there", and not an empty form for something new.</summary>
+    public override void OnPageHandlerExecuting(PageHandlerExecutingContext context)
+    {
+        if (ModelState.TryGetValue("Id", out var id) && id.Errors.Count > 0)
+        {
+            context.Result = NotFound();
+        }
+    }
+
     /// <summary>
     /// A form that is sent in place (data-in-place, exchange.js) stays on the screen until it is stored: a password that was typed is never lost to a check. Its script cannot follow a
     /// redirect without swallowing the message that waits for the next page, so it gets the address and goes there itself.

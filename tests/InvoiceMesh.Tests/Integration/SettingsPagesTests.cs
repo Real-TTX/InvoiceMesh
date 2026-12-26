@@ -129,6 +129,28 @@ public sealed class SettingsPagesTests(AppFixture app) : IClassFixture<AppFixtur
 
     /// <summary>A target nobody can reach is not found out at night: saving checks it, and it is kept only when the person says so.</summary>
     [DatabaseFact]
+    public async Task What_does_not_fit_a_field_is_said_in_German_and_a_strange_address_is_not_there()
+    {
+        using var client = await AdminAsync();
+        foreach (var url in new[] { "/Admin/ApiKeys/Edit?id=abc", "/Admin/Intake/Edit?id=abc", "/Admin/Users/Edit?id=1x", "/Schemas/Edit?id=abc", "/Exports/Edit?id=abc" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(url)).StatusCode);
+        }
+
+        var page = await AppFixture.TextAsync(await AppFixture.PostFormAsync(client, "/Admin/Processing", new Dictionary<string, string> { ["Input.MaxUploadMb"] = "viel" }));
+        Assert.Contains("„viel“ ist hier nicht möglich.", page);
+        Assert.DoesNotContain("The value", page);
+    }
+
+    [DatabaseFact]
+    public async Task A_server_nobody_knows_is_said_in_one_German_sentence()
+    {
+        var check = await new Storage.SmbShare(new Storage.SmbOptions("nas.gibtesnicht.invalid", "daten", "", null, null, null)).CheckAsync();
+        Assert.False(check.Ok);
+        Assert.Equal("Der Server „nas.gibtesnicht.invalid“ ist nicht bekannt. Prüfe den Namen.", check.Message);
+    }
+
+    [DatabaseFact]
     public async Task A_target_that_does_not_answer_is_saved_only_when_the_person_wants_it()
     {
         using var client = await AdminAsync();

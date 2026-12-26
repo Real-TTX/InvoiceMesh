@@ -198,7 +198,11 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToFolder("/Share");
 })
 // A non-nullable string is not "required" by itself: the pages say what is required (the star, the message, the check).
-.AddMvcOptions(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true);
+.AddMvcOptions(options =>
+{
+    options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
+    BindingMessages.UseGerman(options.ModelBindingMessageProvider);
+});
 
 // Numbers in forms and in the query string are always written the invariant way ("12.5"); the pages show them German with Fmt.
 builder.Services.Configure<RequestLocalizationOptions>(options =>
