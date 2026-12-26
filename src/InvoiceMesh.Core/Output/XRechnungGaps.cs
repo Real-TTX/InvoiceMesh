@@ -27,9 +27,10 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
     /// <summary>Terms that are as a rule the same in every line.</summary>
     private static readonly HashSet<string> SameForLines = ["BT-130", "BT-151", "BT-152"];
 
-    /// <summary>Rules that more than one value can answer.</summary>
+    /// <summary>Rules about more than one value: any of them answers it, or (the contact person) all of them belong to it and would be asked for one after the other.</summary>
     private static readonly Dictionary<string, string[]> Alternatives = new(StringComparer.Ordinal)
     {
+        ["BR-DE-2"] = ["BT-41", "BT-42", "BT-43"],
         ["BR-CO-25"] = ["BT-9", "BT-20"], ["BR-CO-26"] = ["BT-31", "BT-30"], ["BR-DE-16"] = ["BT-31", "BT-32"], ["BR-S-02"] = ["BT-31", "BT-32"], ["BR-S-03"] = ["BT-31", "BT-32"], ["BR-S-04"] = ["BT-31", "BT-32"],
     };
 
@@ -46,7 +47,7 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
     {
         var needed = new Dictionary<string, (Finding? Rule, bool IsConditional)>(StringComparer.OrdinalIgnoreCase);
         var proposals = new Dictionary<string, (string Value, string Reason)>(StringComparer.OrdinalIgnoreCase);
-        var found = problems;
+        var found = Relevant(problems);
         for (var round = 0; round < Rounds; round++)
         {
             Add(found.Where(IsMissing), isConditional: false);
@@ -55,7 +56,7 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
                 break;
             }
 
-            found = await check(Extra());
+            found = Relevant(await check(Extra()));
         }
 
         // What follows from an answer nobody has given yet.
@@ -68,7 +69,7 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
                 extra[key] = Answers[TermOf(key)];
             }
 
-            var then = await check(extra);
+            var then = Relevant(await check(extra));
             Add(then.Where(IsMissing), isConditional: true);
             Propose();
             found = [.. found.Where(f => then.Any(t => t.RuleId == f.RuleId && t.Location == f.Location))]; // the rest goes away with the answers
@@ -78,6 +79,9 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
         Add(found, isConditional: false);
         var others = found.Where(f => f.Location is null || !needed.ContainsKey(f.Location)).Where(f => !IsAnswered(f)).DistinctBy(f => (f.RuleId, f.Location)).ToList();
         return new XRechnungGaps(Fields(), others);
+
+        // Without a tax row the only tax amount looks like the one in a second currency, which nobody has to give for an invoice that has none.
+        IReadOnlyList<Finding> Relevant(IReadOnlyList<Finding> all) => document.Get("BT-6") is null ? [.. all.Where(f => f.Location != "BT-111" || document.Get("BT-111") is not null)] : all;
 
         bool IsMissing(Finding f) => f.Location is null || document.Lookup(f.Location) is null;
 

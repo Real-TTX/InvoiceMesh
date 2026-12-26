@@ -83,6 +83,13 @@ public class XRechnungGapsTests
     }
 
     [Fact]
+    public async Task The_contact_person_is_asked_for_with_everything_that_belongs_to_it()
+    {
+        var gaps = await GapsOf(Invoice(("BT-41", null), ("BT-42", null), ("BT-43", null)));
+        Assert.Equal(["BT-41", "BT-42", "BT-43"], gaps.Values.Where(g => g.Id is "BT-41" or "BT-42" or "BT-43" && !g.IsConditional).Select(g => g.Id));
+    }
+
+    [Fact]
     public async Task Nothing_is_asked_twice_and_nothing_is_said_about_a_value_that_is_only_missing()
     {
         var gaps = await GapsOf(Invoice(("BG-25[1]/BT-146", null), ("BG-25[2]/BT-146", null), ("BG-25[2]/BT-129", null)));

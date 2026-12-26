@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using InvoiceMesh.Core;
 using InvoiceMesh.Core.Extraction;
@@ -81,27 +82,32 @@ public static class ReaderHost
 
     // ------------------------------------------------------------------------------------------------------------ pages for the screen
 
+    /// <summary>The first pages of a long document come in one or two seconds instead of five, and a person waits for them.</summary>
+    private const int PagesAtOnce = 3;
+
     private static async Task<ReaderResult> DrawAsync(byte[] bytes, FileKind kind, DrawJob job, string folder)
     {
-        int count;
+        int count, atOnce;
         Func<int, Task<Raster>> draw;
         if (kind == FileKind.Pdf)
         {
             var pdf = await Poppler.OpenAsync(Path.Combine(folder, Input), default);
             count = pdf.PageCount;
+            atOnce = Math.Clamp(Environment.ProcessorCount, 1, PagesAtOnce);
             draw = async page => (await pdf.DrawAsync(page, job.LongSide, null, color: true, default)).Page;
         }
         else
         {
             var images = PictureFile.Pages(bytes);
             count = images.Count;
+            atOnce = 1; // a scan is unpacked whole before it is made smaller: two of them would need twice the memory
             draw = page => Task.FromResult(PictureFile.Read(bytes, images[page - 1], job.LongSide, color: true));
         }
 
         var corrections = job.Corrections.ToDictionary(c => c.Page);
-        var drawn = new List<DrawnPage>();
+        var drawn = new ConcurrentBag<DrawnPage>();
         Exception? failure = null;
-        foreach (var page in PageChoice.Of(count, job.FirstPages, job.LastPages))
+        await Parallel.ForEachAsync(PageChoice.Of(count, job.FirstPages, job.LastPages), new ParallelOptions { MaxDegreeOfParallelism = atOnce }, async (page, _) =>
         {
             try
             {
@@ -120,11 +126,11 @@ public static class ReaderHost
             {
                 failure ??= ex; // the other pages are still worth showing
             }
-        }
+        });
 
-        return drawn.Count == 0 && failure is not null
+        return drawn.IsEmpty && failure is not null
             ? new ReaderResult(Error: "Die Seiten lassen sich nicht zeichnen.", Detail: failure.Message)
-            : new ReaderResult(Drawn: drawn, PageCount: count);
+            : new ReaderResult(Drawn: [.. drawn.OrderBy(p => p.Number)], PageCount: count);
     }
 
     // ------------------------------------------------------------------------------------------------------------ manners

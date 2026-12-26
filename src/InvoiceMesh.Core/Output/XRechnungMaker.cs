@@ -11,8 +11,11 @@ namespace InvoiceMesh.Core.Output;
 /// <param name="Doc">The values as they count: read, with the corrections, without the lines a person deleted.</param>
 /// <param name="Xml">The XML of an electronic invoice; null for the text of a PDF or a scan.</param>
 /// <param name="IsCorrected">True when a person changed a value: then the original is not the answer any more.</param>
-/// <param name="Checked">What the official check found in the original, when it was made already: with thousands of lines it takes seconds.</param>
-public sealed record XRechnungSource(SemanticDocument Doc, byte[]? Xml = null, bool IsCorrected = false, IReadOnlyList<Finding>? Checked = null);
+/// <param name="Checked">What was checked already: with thousands of lines the official rules take seconds, and the XRechnung often is that very file.</param>
+public sealed record XRechnungSource(SemanticDocument Doc, byte[]? Xml = null, bool IsCorrected = false, CheckedXml? Checked = null);
+
+/// <summary>A file and what the official check found in it.</summary>
+public sealed record CheckedXml(byte[] Xml, RuleSets Rules, IReadOnlyList<Finding> Findings);
 
 /// <summary>A value of the invoice that the XRechnung cannot carry.</summary>
 /// <param name="Key">The key in the model, or null for something only the original has.</param>
@@ -68,7 +71,7 @@ public static class XRechnungMaker
         if (IsAnswer(source, original, chosen))
         {
             var bytes = source.Xml!;
-            var found = source.Checked ?? StructuredValidator.Validate(bytes, FormatOf(source.Doc.Get("BT-24")), today).Findings;
+            var found = Check(source, bytes, source.Doc.Get("BT-24"), today);
             if (!found.Any(IsError))
             {
                 return new XRechnungResult(chosen, bytes, [], Warnings(found), [], IsOriginal: true);
@@ -76,7 +79,7 @@ public static class XRechnungMaker
         }
 
         var xml = XRechnungWriter.Write(source.Doc, chosen, root);
-        var (findings, _) = StructuredValidator.Validate(xml, FormatOf(XRechnungWriter.SpecificationOf(source.Doc, chosen)), today);
+        var findings = Check(source, xml, XRechnungWriter.SpecificationOf(source.Doc, chosen), today);
         var problems = findings.Where(IsError).ToList();
 
         // A term that is not there breaks the schema as well, in words nobody needs next to "the invoice number is missing".
@@ -96,8 +99,12 @@ public static class XRechnungMaker
         return IsAnswer(source, original, syntax) ? [] : Lost(source, root, original, XRechnungWriter.Write(source.Doc, syntax, root));
     }
 
-    /// <summary>The rules an XRechnung with this identifier is checked with.</summary>
-    public static RuleSets RulesOf(string? specification) => FormatOf(specification).Rules;
+    /// <summary>What the official check finds in a file; not made again for the same bytes under the same rules.</summary>
+    private static IReadOnlyList<Finding> Check(XRechnungSource source, byte[] xml, string? specification, DateOnly today)
+    {
+        var format = FormatOf(specification);
+        return source.Checked is { } done && done.Rules == format.Rules && done.Xml.AsSpan().SequenceEqual(xml) ? done.Findings : StructuredValidator.Validate(xml, format, today).Findings;
+    }
 
     /// <summary>True when the invoice is an XRechnung in the wanted syntax and nobody corrected it: if it is valid, nothing has to be made.</summary>
     private static bool IsAnswer(XRechnungSource source, InvoiceSyntax original, InvoiceSyntax wanted)

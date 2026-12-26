@@ -503,6 +503,7 @@ public sealed partial class InvoiceService(
         db.InvoiceValidation.Add(validation);
         await db.SaveChangesAsync(ct);
 
+        _made = xrechnung is null ? null : (validation.Id, xrechnung);
         doc.CurrentValidationId = validation.Id;
         doc.ValidationStatus = validation.Status;
         doc.ErrorCount = validation.Errors;
@@ -514,6 +515,9 @@ public sealed partial class InvoiceService(
     }
 
     private static string ItemText(FieldOutcome f) => f.Item is { } i ? $" (Eintrag {i})" : "";
+
+    /// <summary>The XRechnung the last validation made to see whether there can be one. The file that is kept right after it is the same, and with thousands of lines it takes seconds to make.</summary>
+    private (long ValidationId, XRechnungResult Result)? _made;
 
     private XRechnungResult MakeXRechnung(ElectronicInvoice? electronic, SemanticDocument corrected, IReadOnlyDictionary<string, IReadOnlyList<int>> places, InvoiceSyntax syntax)
     {
@@ -598,9 +602,19 @@ public sealed partial class InvoiceService(
             throw new InvoiceException("Der Beleg wurde noch nicht ausgelesen.");
         }
 
-        var corrected = context.Corrected.WithoutEmptyItems(out var places);
-        var electronic = await ElectronicAsync(context.Doc, context.Format, context.ActiveCorrections(CorrectionScope.Source).ToList(), ct);
-        var made = MakeXRechnung(electronic, corrected, places, syntax ?? DefaultSyntax(context.Format));
+        var wanted = syntax ?? DefaultSyntax(context.Format);
+        XRechnungResult made;
+        if (_made is { } last && last.ValidationId == context.Doc.CurrentValidationId && last.Result.Syntax == wanted)
+        {
+            made = last.Result;
+        }
+        else
+        {
+            var corrected = context.Corrected.WithoutEmptyItems(out var places);
+            var electronic = await ElectronicAsync(context.Doc, context.Format, context.ActiveCorrections(CorrectionScope.Source).ToList(), ct);
+            made = MakeXRechnung(electronic, corrected, places, wanted);
+        }
+
         if (made.Xml is null)
         {
             var problems = made.Problems.Select(FindingText.Plain).Distinct().ToList();

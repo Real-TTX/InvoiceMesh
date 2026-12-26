@@ -92,9 +92,12 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
             var service = sp.GetRequiredService<InvoiceService>();
             await service.AddAsync(DemoData.TextPdf("Papierladen Probe GmbH\nRechnung Nr. L-77\nRechnungsdatum: 01.12.2026\nGesamtbetrag 119,00 EUR"), "liste-papier.pdf");
             await service.AddAsync([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00], "liste-kaputt.docx");
+            await service.AddAsync(System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(Core.Samples.Bytes("xrechnung-ubl.xml")).Replace("RE-2026-0815", "LISTE-1", StringComparison.Ordinal)), "liste-gut.xml");
         });
+        var good = await DocAsync("liste-gut.xml");
         var paper = await DocAsync("liste-papier.pdf");
         var failed = await DocAsync("liste-kaputt.docx");
+        await app.ProcessedAsync(good.Id);
         await app.ProcessedAsync(paper.Id);
         await app.ProcessedAsync(failed.Id);
 
@@ -105,12 +108,14 @@ public sealed class DocumentListTests(AppFixture app) : IClassFixture<AppFixture
             return await client.PostAsync($"/Invoices?handler={handler}&view=review&q=a%26b", new FormUrlEncodedContent(fields));
         }
 
-        // a file that could not be read cannot be confirmed; the answer leads back to the same view and search
-        var reviewed = await PostAsync("Reviewed", paper.Id, failed.Id);
+        // one with errors is confirmed on its own page, where they can be seen, and a file that could not be read not at all; the answer leads back to the same view and search
+        var reviewed = await PostAsync("Reviewed", good.Id, paper.Id, failed.Id);
         Assert.Equal(HttpStatusCode.Redirect, reviewed.StatusCode);
         Assert.Equal("/Invoices?view=review&q=a%26b", reviewed.Headers.Location!.ToString());
-        Assert.NotNull((await DocAsync(paper.FileName)).ReviewedDate);
+        Assert.NotNull((await DocAsync(good.FileName)).ReviewedDate);
+        Assert.Null((await DocAsync(paper.FileName)).ReviewedDate);
         Assert.Null((await DocAsync(failed.FileName)).ReviewedDate);
+        Assert.Contains("1 Beleg bestätigt. 2 nicht:", await AppFixture.TextAsync(client, "/Invoices"), StringComparison.Ordinal);
 
         Assert.Equal($"/Exports?ids={paper.Id},{failed.Id}", (await PostAsync("Export", paper.Id, failed.Id)).Headers.Location!.ToString());
 

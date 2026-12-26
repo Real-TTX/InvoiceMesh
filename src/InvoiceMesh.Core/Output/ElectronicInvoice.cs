@@ -17,7 +17,7 @@ public sealed class ElectronicInvoice
     private readonly XElement _root;
     private readonly InvoiceSyntax _syntax;
     private readonly IReadOnlyDictionary<string, IReadOnlyList<int>> _places;
-    private (RuleSets Rules, List<Finding> Findings)? _checked;
+    private CheckedXml? _checked;
 
     /// <param name="xml">The XML as it came.</param>
     /// <param name="correct">Lays the corrections over the values of the XML.</param>
@@ -51,7 +51,7 @@ public sealed class ElectronicInvoice
         if (!IsCorrected)
         {
             var result = StructuredValidator.Validate(_xml, format, today);
-            _checked = (format.Rules, result.Findings);
+            _checked = new CheckedXml(_xml, format.Rules, result.Findings);
             return result;
         }
 
@@ -62,7 +62,14 @@ public sealed class ElectronicInvoice
             format = format with { SpecificationId = identifier, Standard = specification?.Standard, Profile = specification?.Profile, Rules = specification?.Rules ?? RuleSets.None };
         }
 
-        var (findings, checks) = StructuredValidator.Validate(XRechnungWriter.WriteCopy(Doc, _syntax, _root), format, today, isCorrected: true);
+        var copy = XRechnungWriter.WriteCopy(Doc, _syntax, _root);
+        var (findings, checks) = StructuredValidator.Validate(copy, format, today, isCorrected: true);
+        if (!findings.Any(f => f.RuleId == InvoiceReader.Xsd))
+        {
+            // A corrected XRechnung is written the same way when it is made. What the schema says is worded for this check only.
+            _checked = new CheckedXml(copy, format.Rules, [.. findings]);
+        }
+
         var ofOriginal = new List<ExtractionMessage>();
         InvoiceReader.CheckStructure(_xml, _syntax, _root.Name.NamespaceName, format, ofOriginal);
         if (ofOriginal.Any(m => m is { Code: InvoiceReader.Xsd, Severity: MessageSeverity.Error }) && !findings.Any(f => f.RuleId == InvoiceReader.Xsd))
@@ -77,8 +84,7 @@ public sealed class ElectronicInvoice
     /// <param name="syntax">Null for the syntax of the invoice.</param>
     public XRechnungResult ToXRechnung(InvoiceSyntax? syntax, DateOnly today)
     {
-        var found = _checked is { } check && check.Rules == XRechnungMaker.RulesOf(Doc.Get("BT-24")) ? check.Findings : null;
-        var made = XRechnungMaker.Make(new XRechnungSource(Doc, _xml, IsCorrected, found), syntax, today);
+        var made = XRechnungMaker.Make(new XRechnungSource(Doc, _xml, IsCorrected, _checked), syntax, today);
         return made with
         {
             Problems = [.. SemanticValidator.InPlace(made.Problems, _places)],

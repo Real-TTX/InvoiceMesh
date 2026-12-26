@@ -225,7 +225,7 @@ public sealed partial class DocumentEditTests(AppFixture app) : IClassFixture<Ap
         var field = await OpenAsync(client, $"/Invoices/Data?id={id}&feld=totals.grossTotal");
         page = await AppFixture.TextAsync(await field.SendAsync("Field", ("feld", "totals.grossTotal"), ("value", "158.125")));
         Assert.Contains("value=\"158.125\"", page, StringComparison.Ordinal);
-        Assert.Equal("142.80", (await LoadAsync(id)).Corrected.Get("BT-112"));
+        Assert.Equal(142.80m, (await LoadAsync(id)).Corrected.Decimal("BT-112"));
     }
 
     [DatabaseFact]

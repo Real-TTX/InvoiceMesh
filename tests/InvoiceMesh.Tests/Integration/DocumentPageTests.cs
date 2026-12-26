@@ -140,9 +140,20 @@ public sealed class DocumentPageTests(AppFixture app) : IClassFixture<AppFixture
         var after = await LoadAsync(id);
         Assert.Equal(after.ActiveCorrections().Single(c => c.Scope == CorrectionScope.Target).Id, after.CorrectionOf(after.Report!.Fields.Single(f => f.Value == "Ordner, rot"))!.Id);
 
-        // its line is deleted as well: no entry is made for it, and the page says that a value is left over
+        // its line is deleted as well: no entry is made for it, and the value goes with the line, so that nothing is left over to decide
         await DeleteAsync(2);
         Assert.Empty(await NamesAsync());
+        Assert.DoesNotContain((await LoadAsync(id)).ActiveCorrections(), c => c.Scope == CorrectionScope.Target);
+
+        // one whose line went away without a person (the document was read again) is left over, and the page says so
+        await app.WithScopeAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<ImDbContext>();
+            db.InvoiceCorrection.Add(new InvoiceCorrection { InvoiceId = id, Scope = CorrectionScope.Target, TargetSchemaId = ctx.Report!.TargetSchemaId, Key = field.Address, Place = "BG-25[9]", Value = "Ordner, blau", UserName = "Test" });
+            await db.SaveChangesAsync();
+            var invoices = sp.GetRequiredService<InvoiceService>();
+            await invoices.CorrectAsync((await invoices.LoadAsync(id))!.Doc, CorrectionScope.Source, new Dictionary<string, string?> { ["BT-22"] = "Danke" }, null, null);
+        });
         Assert.Contains("gehört zu keinem Eintrag mehr:", await AppFixture.TextAsync(client, $"/Invoices/Data?id={id}"));
         Assert.Contains("Diesen Eintrag gibt es nicht mehr.", (await LoadAsync(id)).ValidationReport!.Findings.Single(f => f.RuleId == "MAP-CORRECTION").Message);
 
