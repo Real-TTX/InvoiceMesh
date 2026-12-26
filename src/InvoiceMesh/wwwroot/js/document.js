@@ -45,7 +45,7 @@
 
   document.addEventListener('submit', function (e) {
     var form = e.target, button = e.submitter, open = changed();
-    if (!open) { return; }
+    if (!open || form.getAttribute('method') === 'dialog') { return; } // the buttons of a question close it that way
     var saves = form === open && !(button && button.hasAttribute('data-discards'));
     if (saves || (button && button.hasAttribute('data-confirm-danger'))) { isLeaving = !form.hasAttribute('data-swap'); return; }
     stop(e);

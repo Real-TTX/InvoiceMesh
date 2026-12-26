@@ -76,6 +76,29 @@ function fail(message) {
   await submit('main form:has([name="value"]) button[type=submit]');
   if (!(await page.textContent('main')).includes('31.12.2026')) fail('the changed due date is not shown');
 
+  // what was typed is not thrown away by a click beside it: the page asks first, and "Weiter bearbeiten" leaves everything as it was
+  await open(`/Invoices/Details?id=${paper}&wert=BT-9`);
+  await page.fill('main form [name="value"]', '30.11.2026');
+  await page.click('main a[href*="/Invoices/Validation"]');
+  await page.click('dialog[open] button:has-text("Weiter bearbeiten")');
+  if (!page.url().includes('/Invoices/Details') || await page.inputValue('main form [name="value"]') !== '30.11.2026') fail('a click beside an open value throws away what was typed');
+  await page.click('main a[href*="/Invoices/Validation"]');
+  await Promise.all([page.waitForURL(/Validation/), page.click('dialog[open] button:has-text("Verwerfen")')]);
+
+  // what is ticked is said, with its buttons in sight, however long the list is; a phone shows the tick boxes first
+  await open('/Invoices');
+  const pick = page.locator('[data-pick]');
+  if (await pick.isVisible()) {
+    await pick.click();
+    await page.click('#invoice-table tbody tr:first-child td.mat-table__primary');
+  } else {
+    await page.check('#invoice-table tbody tr:first-child input');
+  }
+  const bar = page.locator('[data-bulk-bar]');
+  if (!(await bar.innerText()).replace(/\s+/g, ' ').includes('1 ausgewählt')) fail('the list does not say what is ticked');
+  const at = await bar.boundingBox();
+  if (!at || at.y < 0 || at.y + at.height > page.viewportSize().height + 1) fail('the bar for what is ticked is out of sight: ' + JSON.stringify(at));
+
   // a line has a page of its own
   await open(`/Invoices/Item?id=${paper}&group=BG-25&n=1`);
   if (!(await page.content()).includes('Kopierpapier')) fail('the page of the first line lacks its name');
