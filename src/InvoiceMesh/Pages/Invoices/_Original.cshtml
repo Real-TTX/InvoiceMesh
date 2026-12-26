@@ -7,7 +7,7 @@
 @{
     var shared = ViewData["PagesBase"] as string;
 }
-<section class="im-paper" aria-label="@(Model.Preview.IsRendered ? "Lesbare Ansicht" : "Original")" data-paper>
+<section class="im-paper" aria-label="@(Model.Preview.IsRendered ? "Lesbare Ansicht" : "Original")" data-paper="@Model.Preview.Version">
     <div class="im-paper__bar">
         <span class="im-paper__title">@(Model.Preview.IsRendered ? "Lesbare Ansicht" : "Original")@(Model.Preview.Pages.Count < Model.Preview.PageCount ? $" ({Model.Preview.Pages.Count} von {Model.Preview.PageCount} Seiten)" : "")</span>
         <div class="im-paper__tools">

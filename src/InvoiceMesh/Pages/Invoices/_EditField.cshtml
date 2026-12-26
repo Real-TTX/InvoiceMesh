@@ -1,35 +1,45 @@
 @model InvoiceMesh.Pages.Invoices.DataModel
 @using InvoiceMesh.Core.Mapping
 @using InvoiceMesh.Core.Schemas
-@* The field that is open: the sources it was made from, in their order, and the value to set by hand. *@
+@* The field that is open: the value to correct and the sources it was made from, in their order. *@
 @{
     var f = Model.Open!;
     var d = Model.OpenDefinition;
     var allowed = d?.AllowedValues is { Count: > 0 } values ? values.Select(v => new MatUi.Razor.Choice(v, v)).ToList() : null;
+    var own = Model.OpenSource is null ? "Gilt nur für deine Felder und Exporte." : null;
 }
 <section class="mat-card im-edit" aria-labelledby="field-title" data-swap-focus>
-    <form method="post" class="mat-card__body mat-form" novalidate data-swap>
+    <form method="post" class="mat-card__body mat-form" novalidate data-swap data-guard="@(Model.IsRefused ? "changed" : "")">
         <h2 class="im-edit__title" id="field-title">@f.GroupLabel@(f.Item is { } n ? $" {n}" : "")</h2>
         @if (f.Message is not null)
         {
             <div class="mat-alert mat-alert--@(f.Status == FieldStatus.Invalid || (f.Required && f.Value is null) ? "danger" : "info")">@Ui.Icon(f.Status == FieldStatus.Invalid ? "x-circle" : "info")<div class="mat-alert__body">@f.Message</div></div>
         }
         <input type="hidden" name="feld" value="@f.Address" />
-        @if (allowed is not null)
+        <input type="hidden" name="opened" value="@Model.Opened" />
+        @if (Model.OpenSource is { } source)
         {
-            <mat-field name="value" label="@f.FieldLabel" kind="picker" options="@allowed" value="@f.Value" clearable />
+            <partial name="_ValueField" model='new ValueField(source[(source.LastIndexOf("/") + 1)..], "value", Model.OpenValue, Autofocus: true, Label: f.FieldLabel)' />
+        }
+        else if (allowed is not null)
+        {
+            <mat-field name="value" label="@f.FieldLabel" kind="picker" options="@allowed" value="@Model.OpenValue" hint="@own" clearable />
         }
         else if (d?.Type == FieldType.Boolean)
         {
-            <mat-field name="value" label="@f.FieldLabel" kind="picker" options='@(new List<MatUi.Razor.Choice> { new("true", "ja"), new("false", "nein") })' value="@f.Value" clearable />
+            <mat-field name="value" label="@f.FieldLabel" kind="picker" options='@(new List<MatUi.Razor.Choice> { new("true", "ja"), new("false", "nein") })' value="@Model.OpenValue" hint="@own" clearable />
         }
         else if (d?.Type == FieldType.Date)
         {
-            <mat-field name="value" label="@f.FieldLabel" kind="date-picker" value="@f.Value" />
+            <mat-field name="value" label="@f.FieldLabel" kind="date-picker" value="@Model.OpenValue" hint="@own" />
+        }
+        else if (Model.OpenValue?.Contains('\n') == true)
+        {
+            <mat-field name="value" label="@f.FieldLabel" kind="textarea" rows="3" value="@Model.OpenValue" hint="@own" full />
         }
         else
         {
-            <mat-field name="value" label="@f.FieldLabel" value="@Model.TextOf(f)" autocomplete="off" autofocus />
+            <mat-field name="value" label="@f.FieldLabel" value="@Model.OpenValue" hint="@own" autocomplete="off" autofocus />
         }
         @if (f.Candidates.Count > 0)
         {
@@ -46,7 +56,7 @@
             <a class="mat-btn mat-btn--secondary" href="?id=@Model.Id" data-swap>@Ui.Icon("back")<span>Zurück</span></a>
             @if (Model.OpenCorrection is { } correction)
             {
-                <button type="submit" asp-page-handler="Revert" asp-route-id="@Model.Id" asp-route-correctionId="@correction" class="mat-btn mat-btn--ghost mat-btn--end">@Ui.Icon("undo")<span>Zurücknehmen</span></button>
+                <button type="submit" asp-page-handler="Revert" asp-route-id="@Model.Id" asp-route-correctionId="@correction" class="mat-btn mat-btn--ghost mat-btn--end" data-discards>@Ui.Icon("undo")<span>Zurücknehmen</span></button>
             }
         </div>
     </form>

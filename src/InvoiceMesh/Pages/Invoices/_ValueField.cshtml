@@ -1,31 +1,33 @@
-@model (string Id, string Name, string? Value, bool Autofocus)
+@model InvoiceMesh.Pages.Invoices.ValueField
 @using InvoiceMesh.Core.Semantics
 @using InvoiceMesh.Services.Documents
-@* The field of one business term: a calendar for a date, a list for a code, a number with a decimal comma, else a line of text. *@
+@* The field of one business term: a calendar for a date, a list for a code, a number with a decimal comma, else a line of text (several, when the value has several). *@
 @{
     var type = SemanticCatalog.Field(Model.Id)?.Type ?? SemanticType.Text;
     var choices = FieldChoices.Of(Model.Id, Model.Value);
-    var label = ValueText.ShortLabel(Model.Id);
+    var label = Model.Label ?? ValueText.ShortLabel(Model.Id);
     var value = ValueText.ForInput(Model.Id, Model.Value);
-    var isLong = Model.Id is "BT-20" or "BT-22" or "BT-33" or "BT-120" or "BT-127" or "BT-154";
+    var isLong = Model.Id is "BT-20" or "BT-22" or "BT-33" or "BT-120" or "BT-127" or "BT-154" || value.Contains('\n');
+    // A calendar can only show a date: something else ("in 14 Tagen") stays readable in a line of text.
+    var isDate = type == SemanticType.Date && (value.Length == 0 || SemanticDocument.ParseDate(value) is not null);
 }
 @if (choices is not null)
 {
-    <mat-field name="@Model.Name" label="@label" kind="picker" options="@choices" value="@value" clearable />
+    <mat-field name="@Model.Name" label="@label" kind="picker" options="@choices" value="@value" hint="@Model.Hint" clearable />
 }
-else if (type == SemanticType.Date)
+else if (isDate)
 {
-    <mat-field name="@Model.Name" label="@label" kind="date-picker" value="@value" />
+    <mat-field name="@Model.Name" label="@label" kind="date-picker" value="@value" hint="@Model.Hint" />
 }
 else if (type is SemanticType.Amount or SemanticType.UnitPrice or SemanticType.Quantity or SemanticType.Percent)
 {
-    <mat-field name="@Model.Name" label="@label" value="@value" inputmode="decimal" autocomplete="off" autofocus="@Model.Autofocus" />
+    <mat-field name="@Model.Name" label="@label" value="@value" hint="@Model.Hint" inputmode="decimal" autocomplete="off" autofocus="@Model.Autofocus" />
 }
 else if (isLong)
 {
-    <mat-field name="@Model.Name" label="@label" kind="textarea" rows="3" value="@value" full />
+    <mat-field name="@Model.Name" label="@label" kind="textarea" rows="3" value="@value" hint="@Model.Hint" full />
 }
 else
 {
-    <mat-field name="@Model.Name" label="@label" value="@value" autocomplete="off" autofocus="@Model.Autofocus" />
+    <mat-field name="@Model.Name" label="@label" value="@value" hint="@Model.Hint" autocomplete="off" autofocus="@Model.Autofocus" />
 }

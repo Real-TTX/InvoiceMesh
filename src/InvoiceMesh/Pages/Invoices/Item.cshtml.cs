@@ -1,5 +1,4 @@
 using InvoiceMesh.Core.Extraction;
-using InvoiceMesh.Core.Formats;
 using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Core.Validation;
 using InvoiceMesh.Data.Entities;
@@ -46,6 +45,10 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
     [BindProperty(SupportsGet = true, Name = "n")]
     public int? Number { get; set; }
 
+    /// <summary>True for the form of a new item: the number it was opened with may belong to one that somebody else added meanwhile.</summary>
+    [BindProperty]
+    public bool AddsNew { get; set; }
+
     public Preview Preview { get; private set; } = Preview.None;
 
     public IReadOnlyList<Field> Main { get; private set; } = [];
@@ -64,11 +67,16 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
     /// <summary>Values of it were read with doubt; saving the page says that a person has looked at them.</summary>
     public bool IsUnsure { get; private set; }
 
-    public bool HasNext { get; private set; }
+    /// <summary>The number of the item that follows, without the ones that were deleted; null after the last one.</summary>
+    public int? Next { get; private set; }
 
-    public string Name => $"{Groups[Group].Name} {Number}";
+    /// <summary>The item was there and somebody deleted it.</summary>
+    private bool IsGone { get; set; }
 
-    public bool ShowsInBrowser => Doc.FileKind == nameof(FileKind.Pdf) || (Doc.FileKind == nameof(FileKind.Image) && Doc.ContentType != "image/tiff");
+    /// <summary>What the person typed was not saved: the fields show it, with the reason at the field.</summary>
+    public bool IsRefused { get; private set; }
+
+    public string Name => DocumentEdit.NameOf($"{Group}[{Number}]");
 
     private async Task<bool> LoadItemAsync()
     {
@@ -77,11 +85,18 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
             return false;
         }
 
-        var count = Ctx.Corrected.Items(Group).Count;
-        IsNew = Number is null || Number == count + 1;
-        Number ??= count + 1;
-        HasNext = Number < count;
-        return Number >= 1 && Number <= count + 1;
+        var items = Ctx.Corrected.Items(Group);
+        IsNew = AddsNew || Number is null || Number == items.Count + 1;
+        Number = IsNew ? items.Count + 1 : Number;
+        if (Number < 1 || Number > items.Count + 1)
+        {
+            return false;
+        }
+
+        bool HasValues(int number) => items[number - 1].All("").Any();
+        Next = Enumerable.Range(Number!.Value + 1, Math.Max(0, items.Count - Number.Value)).Where(HasValues).Select(n => (int?)n).FirstOrDefault();
+        IsGone = !IsNew && !HasValues(Number.Value);
+        return true;
     }
 
     private string Key(string field) => SemanticDocument.ItemKey(Group, Number!.Value - 1, field);
@@ -93,6 +108,12 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
             return NotFound();
         }
 
+        if (IsGone)
+        {
+            FlashError($"{Name} ist gelöscht. Im Verlauf kannst du das zurücknehmen.");
+            return Back();
+        }
+
         await ShowAsync(id => Ctx.Corrected.Lookup(Key(id))?.Value);
         return Page();
     }
@@ -100,23 +121,25 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
     private async Task ShowAsync(Func<string, string?> value)
     {
         var (name, main) = Groups[Group];
-        Head(IsNew ? $"{name} hinzufügen" : $"{name} {Number}", Title, ("Belege", "/Invoices"), (Title, $"/Invoices/Details?id={Id}"), (IsNew ? "Neu" : $"{name} {Number}", null));
+        Head(IsNew ? $"{name} hinzufügen" : Name, Title, ("Belege", "/Invoices"), (Title, $"/Invoices/Details?id={Id}"), (IsNew ? "Neu" : Name, null));
         ViewData["ActiveHref"] = "/Invoices";
         ViewData["Tabs"] = null;
         ViewData["TitlePill"] = null;
         ViewData["Width"] = "wide";
         ViewData["PageClass"] = "im-workpage";
         Preview = await previews.GetAsync(Ctx, HttpContext.RequestAborted);
-        var review = new DocumentReview(Ctx, Preview.Lines);
+        var review = new DocumentReview(Ctx, Preview.Lines, Preview.IsRendered, only: Group);
         Main = [.. main.Select(f => new Field(f, value(f)))];
         More = [.. SemanticCatalog.FieldsOf(Group).Select(f => f.Id).Except(main).Where(f => f != SemanticCatalog.AttachmentSize).Select(f => new Field(f, value(f)))];
         Nested = [.. NestedOf(IsNew ? null : Ctx.Corrected.Items(Group)[Number!.Value - 1], Group, "", value)];
-        Marks = [.. review.Groups.First(g => string.Equals(g.Group, Group, StringComparison.OrdinalIgnoreCase)).Items.FirstOrDefault(i => i.Number == Number)?.Marks ?? []];
+        Marks = IsNew ? [] : review.MarksOf(Group, Number!.Value);
         var prefix = $"{Group}[{Number}]/";
-        IsUnsure = review.Groups.First(g => string.Equals(g.Group, Group, StringComparison.OrdinalIgnoreCase)).Unsure.Any(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
-        Problems = [.. (Ctx.ValidationReport?.Findings ?? []).Where(f => f.Severity != Severity.Info && f.RuleId != "PLAUS-UNSURE" && f.Location?.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) == true)
-            .Select(f => (f.Severity == Severity.Error, FindingText.Plain(f)))];
+        IsUnsure = review.Groups[0].Unsure.Any(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        Problems = IsNew ? [] : [.. ToDo.Where(f => f.Location?.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) == true).Select(f => (f.Severity == Severity.Error, TextIn(f)))];
     }
+
+    /// <summary>What a finding says on the page of the item: "Position 2: Der Nettobetrag fehlt." without the position.</summary>
+    private string TextIn(Finding f) => FindingText.Plain(f) is var text && text.StartsWith(Name + ": ", StringComparison.Ordinal) ? text[(Name.Length + 2)..] : text;
 
     private static IEnumerable<NestedItem> NestedOf(SemanticItem? item, string group, string prefix, Func<string, string?> value)
     {
@@ -144,18 +167,30 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
         }
     }
 
-    /// <summary>Saves what changed. False: something does not have the form of its field, and the page shows what was typed with the message at the field.</summary>
-    private async Task<IActionResult> SaveAsync(bool goOn)
+    /// <summary>Saves what is different from what the form showed. When something does not have the form of its field, or somebody else changed it meanwhile, the page shows what was typed with the reason at the field.</summary>
+    private async Task<IActionResult> SaveAsync(bool goOn, string? opened)
     {
         if (!await LoadItemAsync())
         {
             return NotFound();
         }
 
+        if (IsGone)
+        {
+            FlashError($"{Name} ist inzwischen gelöscht.");
+            return Back();
+        }
+
+        var shown = IsNew ? _ => null : await Invoices.ShownAsync(Ctx, FormState.Parse(opened), CorrectionScope.Source, HttpContext.RequestAborted);
         var changes = new Dictionary<string, string?>();
         var nested = NestedOf(IsNew ? null : Ctx.Corrected.Items(Group)[Number!.Value - 1], Group, "", _ => null);
         foreach (var (name, id) in SemanticCatalog.FieldsOf(Group).Select(f => (Name: f.Id, f.Id)).Concat(nested.SelectMany(n => n.Fields.Select(f => (Name: $"{n.Path}/{f.Id}", f.Id)))).Where(f => Request.Form.ContainsKey(f.Name)))
         {
+            if (ValueText.IsUntouched(id, shown(Key(name)), Request.Form[name]))
+            {
+                continue;
+            }
+
             var parsed = ValueText.Parse(id, Request.Form[name], out var problem);
             if (problem is not null)
             {
@@ -165,39 +200,60 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
             changes[Key(name)] = parsed;
         }
 
+        // Its number alone is no line.
+        if (IsNew && ModelState.IsValid && !changes.Any(c => c.Value is not null && c.Key != Key("BT-126")))
+        {
+            ModelState.AddModelError("", "Gib mindestens einen Wert ein.");
+        }
+
         if (!ModelState.IsValid)
         {
-            await ShowAsync(id => Request.Form[id]);
-            return Page();
+            return await RefuseAsync();
         }
 
         try
         {
-            await Invoices.CorrectAsync(Doc, CorrectionScope.Source, changes, null, null, HttpContext.RequestAborted);
-            await Invoices.ConfirmAsync(Doc, changes.Where(c => c.Value is not null).Select(c => c.Key).ToList(), HttpContext.RequestAborted);
+            var looked = IsNew ? [] : Ctx.Corrected.Items(Group)[Number!.Value - 1].All($"{Group}[{Number}]").Select(v => v.Key).ToList();
+            var edit = new DocumentEdit(CorrectionScope.Source, changes) { Shown = shown, Item = $"{Group}[{Number}]", IsNewItem = IsNew, Looked = looked };
+            var result = await Invoices.EditAsync(Doc, edit, HttpContext.RequestAborted);
+            if (result.Conflicts.Count > 0)
+            {
+                await LoadItemAsync(); // the fields say what is there now
+                foreach (var c in result.Conflicts)
+                {
+                    var field = c.Key[(c.Key.IndexOf('/', StringComparison.Ordinal) + 1)..];
+                    ModelState.AddModelError(field, ConflictText(c, ValueText.Of(field[(field.LastIndexOf('/') + 1)..], c.Now, Ctx.Corrected.Get("BT-5"))));
+                }
+
+                return await RefuseAsync();
+            }
+
             counts.Invalidate();
         }
         catch (Exception ex) when (ex is InvoiceException or DefinitionException)
         {
             FlashError(ex.Message);
-            return RedirectToPage(new { id = Id, group = Group, n = Number });
-        }
-
-        if (goOn)
-        {
-            // After an item was entered the next one is the next new one, after an existing one the one that follows it.
-            return RedirectToPage(new { id = Id, group = Group, n = Number + 1 });
+            return Back();
         }
 
         Flash("Gespeichert.");
-        return Back();
+
+        // After an item was entered the next one is the next new one, after an existing one the one that follows it.
+        return goOn ? RedirectToPage(new { id = Id, group = Group, n = IsNew ? null : Next }) : Back();
     }
 
-    public Task<IActionResult> OnPostAsync() => SaveAsync(goOn: false);
+    private async Task<IActionResult> RefuseAsync()
+    {
+        IsRefused = true;
+        await ShowAsync(id => Request.Form[id]);
+        return Page();
+    }
 
-    public Task<IActionResult> OnPostNextAsync() => SaveAsync(goOn: true);
+    public Task<IActionResult> OnPostAsync(string? opened) => SaveAsync(goOn: false, opened);
 
-    /// <summary>Takes every value of the item away: it is gone from the data, and the history can bring each value back.</summary>
+    public Task<IActionResult> OnPostNextAsync(string? opened) => SaveAsync(goOn: true, opened);
+
+    /// <summary>Takes every value of the item away: it is gone from the data, and one click brings it back as it was.</summary>
     public async Task<IActionResult> OnPostDeleteAsync()
     {
         if (!await LoadItemAsync() || IsNew)
@@ -205,10 +261,18 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
             return NotFound();
         }
 
-        var item = Ctx.Corrected.Items(Group)[Number!.Value - 1];
-        await Invoices.CorrectAsync(Doc, CorrectionScope.Source, item.All($"{Group}[{Number}]").ToDictionary(v => v.Key, _ => (string?)null), $"{Name} gelöscht", null, HttpContext.RequestAborted);
-        counts.Invalidate();
-        Flash($"{Name} ist gelöscht.");
+        if (!IsGone)
+        {
+            var item = $"{Group}[{Number}]";
+            var values = Ctx.Corrected.Items(Group)[Number!.Value - 1].All(item).ToDictionary(v => v.Key, _ => (string?)null);
+            var result = await Invoices.EditAsync(Doc, new DocumentEdit(CorrectionScope.Source, values) { Reason = InvoiceService.DeletedReason(item) }, HttpContext.RequestAborted);
+            counts.Invalidate();
+            if (result.Action is { } action)
+            {
+                OfferUndo($"{Name} ist gelöscht.", action);
+            }
+        }
+
         return Back();
     }
 }

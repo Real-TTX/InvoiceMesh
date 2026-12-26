@@ -7,6 +7,33 @@ namespace InvoiceMesh.Services;
 /// <summary>What a person decides about a document as a whole: that it is confirmed (or not any more), that it goes, that it comes back, and which of two equal files is the first one.</summary>
 public sealed partial class InvoiceService
 {
+    /// <summary>What the history calls it when a person confirms a document. Before it was "Geprüft", which the program says of its own check.</summary>
+    public const string Confirmed = "Bestätigt";
+
+    private const string ConfirmedBefore = "Geprüft";
+
+    // ------------------------------------------------------------------------------------------------------------ confirmed, and not any more
+
+    /// <summary>Who confirmed the document; null when nobody did.</summary>
+    public async Task<string?> ConfirmedByAsync(InvoiceDocument doc, CancellationToken ct = default)
+        => doc.ReviewedDate is null ? null
+            : await db.InvoiceEvent.AsNoTracking().Where(e => e.InvoiceId == doc.Id && (e.Kind == Confirmed || e.Kind == ConfirmedBefore)).OrderByDescending(e => e.Id).Select(e => e.UserName).FirstOrDefaultAsync(ct);
+
+    /// <summary>A person takes the confirmation of a document back: it is to be looked at again when there is a reason for it.</summary>
+    public async Task TakeBackReviewAsync(InvoiceDocument doc, CancellationToken ct = default)
+    {
+        using var turn = await TurnAsync(doc, ct);
+        if (doc.ReviewedDate is null || await LoadAsync(doc.Id, ct) is not { } context)
+        {
+            return;
+        }
+
+        (doc.ReviewedDate, doc.ReviewedUserId) = (null, null);
+        doc.NeedsReview = doc.ErrorCount > 0 || context.Corrected.Unsure().Any();
+        await db.SaveChangesAsync(ct);
+        await EventAsync(doc, "Bestätigung zurückgenommen", "Der Beleg ist nicht mehr bestätigt.", ct);
+    }
+
     // ------------------------------------------------------------------------------------------------------------ the same file twice
 
     /// <summary>
@@ -29,6 +56,8 @@ public sealed partial class InvoiceService
 
     /// <summary>The deleted documents, for the view of the list and to bring them back. Everything else in the application does not see them.</summary>
     public IQueryable<InvoiceDocument> Deleted => db.Invoice.IgnoreQueryFilters().AsNoTracking().Where(i => i.UpdateState == Data.UpdateState.Deleted);
+
+    public Task<bool> IsDeletedAsync(long id, CancellationToken ct = default) => Deleted.AnyAsync(i => i.Id == id, ct);
 
     /// <summary>
     /// Brings a deleted document back as it was: its data, its history, its files, and the links that were given to others. Null when there is none with this id. When the same file came in

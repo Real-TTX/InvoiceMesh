@@ -1,6 +1,9 @@
 @page
 @model InvoiceMesh.Pages.Invoices.ItemModel
 @using InvoiceMesh.Services.Documents
+@section Scripts {
+    <script src="~/js/document.js" asp-append-version="true"></script>
+}
 @{
     var marks = string.Join(";", Model.Marks.Select(m => FormattableString.Invariant($"{m.Page}:{m.X},{m.Y},{m.Width},{m.Height}")));
 }
@@ -13,7 +16,9 @@
 
     <partial name="_Original" model="(Model.Preview, Model.Doc, Model.ShowsInBrowser)" />
 
-    <form method="post" class="im-values" data-validate novalidate asp-route-id="@Model.Id" asp-route-group="@Model.Group" asp-route-n="@Model.Number" data-marks="@(marks.Length > 0 ? marks : null)" data-marks-open>
+    <form method="post" class="im-values" data-validate novalidate asp-route-id="@Model.Id" asp-route-group="@Model.Group" asp-route-n="@Model.Number" data-marks="@(marks.Length > 0 ? marks : null)" data-marks-open data-guard="@(Model.IsRefused ? "changed" : "")">
+        <input type="hidden" name="opened" value="@Model.Opened" />
+        <input type="hidden" name="AddsNew" value="@(Model.IsNew ? "true" : "false")" />
         <div class="im-values__scroll">
             @foreach (var problem in Model.Problems)
             {
@@ -27,17 +32,17 @@
             <div class="mat-form__grid im-item-fields">
                 @foreach (var f in Model.Main)
                 {
-                    <partial name="_ValueField" model="(f.Id, f.Id, f.Value, false)" />
+                    <partial name="_ValueField" model="new ValueField(f.Id, f.Id, f.Value)" />
                 }
             </div>
             @foreach (var n in Model.Nested)
             {
-                <details class="im-more" open="@(!n.IsNew)">
+                <details class="im-more" open="@(!n.IsNew || n.Fields.Any(f => !string.IsNullOrEmpty(f.Value)))">
                     <summary>@n.Title</summary>
                     <div class="mat-form__grid im-item-fields">
                         @foreach (var f in n.Fields)
                         {
-                            <partial name="_ValueField" model='(f.Id, n.Path + "/" + f.Id, f.Value, false)' />
+                            <partial name="_ValueField" model='new ValueField(f.Id, n.Path + "/" + f.Id, f.Value)' />
                         }
                     </div>
                 </details>
@@ -49,7 +54,7 @@
                     <div class="mat-form__grid im-item-fields">
                         @foreach (var f in Model.More)
                         {
-                            <partial name="_ValueField" model="(f.Id, f.Id, f.Value, false)" />
+                            <partial name="_ValueField" model="new ValueField(f.Id, f.Id, f.Value)" />
                         }
                     </div>
                 </details>
@@ -57,12 +62,12 @@
         </div>
         <div class="im-values__foot">
             <button type="submit" asp-page-handler="" asp-route-id="@Model.Id" asp-route-group="@Model.Group" asp-route-n="@Model.Number" class="mat-btn mat-btn--primary">@Ui.Icon("save")<span>Speichern</span></button>
-            <button type="submit" asp-page-handler="Next" asp-route-id="@Model.Id" asp-route-group="@Model.Group" asp-route-n="@Model.Number" class="mat-btn mat-btn--secondary"><span>@(Model.HasNext ? "Speichern und nächste" : "Speichern und neue")</span></button>
+            <button type="submit" asp-page-handler="Next" asp-route-id="@Model.Id" asp-route-group="@Model.Group" asp-route-n="@Model.Number" class="mat-btn mat-btn--secondary"><span>@(Model.Next is not null ? "Speichern und nächste" : "Speichern und neue")</span></button>
             <a class="mat-btn mat-btn--secondary im-short" href="/Invoices/Details?id=@Model.Id" aria-label="Zurück">@Ui.Icon("back")<span>Zurück</span></a>
             @if (!Model.IsNew)
             {
                 <span class="mat-btn-row__spacer"></span>
-                <button type="submit" asp-page-handler="Delete" asp-route-id="@Model.Id" asp-route-group="@Model.Group" asp-route-n="@Model.Number" formnovalidate class="mat-btn mat-btn--ghost mat-btn--icon im-danger" aria-label="Löschen" data-tip="Löschen" data-confirm="@Model.Name löschen? Im Verlauf kannst du das zurücknehmen." data-confirm-ok="Löschen" data-confirm-danger>@Ui.Icon("trash")</button>
+                <button type="submit" asp-page-handler="Delete" asp-route-id="@Model.Id" asp-route-group="@Model.Group" asp-route-n="@Model.Number" formnovalidate class="mat-btn mat-btn--ghost mat-btn--icon im-danger" aria-label="Löschen" data-tip="Löschen" data-confirm="@Model.Name löschen?" data-confirm-ok="Löschen" data-confirm-danger>@Ui.Icon("trash")</button>
             }
         </div>
     </form>

@@ -8,20 +8,24 @@
             <ul class="mat-itemlist">
                 @foreach (var f in Model.Entries)
                 {
-                    <li class="mat-item @(Model.Preview?.Key == f.Key ? "is-selected" : "")">
-                        <div class="mat-item__row">
-                            <a class="mat-item__main" href="@(f.IsShown ? Model.PreviewUrl(f.Key) : f.Download)" aria-current="@(Model.Preview?.Key == f.Key ? "true" : null)">
-                                @Ui.Icon(f.Icon, "im-task__icon")
-                                <span class="mat-item__body"><span class="mat-item__title">@f.Title @if (!f.IsCurrent) { @Ui.Pill("ältere Daten", "warn") }</span><span class="mat-item__text">@f.Detail</span></span>
-                            </a>
-                            <span class="mat-item__aside"><a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="@f.Download" aria-label="@f.Title laden" data-tip="Laden">@Ui.Icon("download")</a></span>
-                        </div>
-                    </li>
+                    <partial name="_File" model="(Model, f)" />
                 }
             </ul>
-            @if (!doc.XRechnungReady && doc.ProcessingStatus == ProcessingStatus.Processed)
+            @if (Model.Older.Count > 0)
             {
-                <div class="mat-alert mat-alert--info im-inset">@Ui.Icon("info")<div class="mat-alert__body">Für eine XRechnung fehlen noch Angaben. <a href="/Invoices/Validation?id=@doc.Id#xrechnung">Ansehen</a></div></div>
+                <details class="im-more im-inset" open="@Model.Older.Any(f => f.Key == Model.Preview?.Key)">
+                    <summary>Ältere anzeigen</summary>
+                    <ul class="mat-itemlist mat-itemlist--inset">
+                        @foreach (var f in Model.Older)
+                        {
+                            <partial name="_File" model="(Model, f)" />
+                        }
+                    </ul>
+                </details>
+            }
+            @if (Model.CanPrepareXRechnung)
+            {
+                <div class="mat-alert mat-alert--info im-inset">@Ui.Icon("info")<div class="mat-alert__body">@if (doc.ErrorCount > 0) { <text>Für eine XRechnung müssen erst die Fehler behoben sein. <a href="/Invoices/Validation?id=@doc.Id">Ansehen</a></text> } else { <text>Für eine XRechnung fehlen noch Angaben.</text> }</div></div>
             }
         </div>
         @if (doc.CurrentExtractionId is not null)
@@ -31,6 +35,10 @@
                 {
                     <button type="submit" asp-page-handler="XRechnung" asp-route-id="@doc.Id" asp-route-syntax="ubl" class="mat-btn mat-btn--primary" data-confirm="@Model.Warning(InvoiceMesh.Core.Formats.InvoiceSyntax.Ubl)" data-confirm-ok="Erstellen">@Ui.Icon("file-code")<span>XRechnung (UBL)</span></button>
                     <button type="submit" asp-page-handler="XRechnung" asp-route-id="@doc.Id" asp-route-syntax="cii" class="mat-btn mat-btn--secondary" data-confirm="@Model.Warning(InvoiceMesh.Core.Formats.InvoiceSyntax.Cii)" data-confirm-ok="Erstellen">@Ui.Icon("file-code")<span>XRechnung (CII)</span></button>
+                }
+                @if (Model.CanPrepareXRechnung)
+                {
+                    <a class="mat-btn mat-btn--primary" href="/Invoices/XRechnung?id=@doc.Id">@Ui.Icon("file-code")<span>XRechnung vorbereiten</span></a>
                 }
                 <button type="submit" asp-page-handler="Pdf" asp-route-id="@doc.Id" class="mat-btn mat-btn--secondary">@Ui.Icon("file-text")<span>PDF-Ansicht</span></button>
                 @if (doc.CurrentRevisionId is not null)

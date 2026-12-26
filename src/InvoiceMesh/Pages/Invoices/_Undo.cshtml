@@ -1,0 +1,7 @@
+@model InvoiceMesh.Pages.Invoices.UndoNotice
+@* What was just done, with the button that takes it back. It stands on the page until the next step: a toast would be gone before somebody has read it. *@
+<div class="mat-alert mat-alert--success" role="status">
+    @Ui.Icon("check-circle")
+    <div class="mat-alert__body">@Model.Text</div>
+    <form method="post" action="@Model.Url" asp-antiforgery="true" class="mat-alert__actions"><button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm">@Ui.Icon("undo")<span>@Model.Button</span></button></form>
+</div>

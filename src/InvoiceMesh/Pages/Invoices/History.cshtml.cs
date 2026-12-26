@@ -13,8 +13,14 @@ public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService
 
     public DocumentHistory History { get; private set; } = null!;
 
-    /// <summary>The ids of the corrections that count now: only these can be taken back.</summary>
-    public HashSet<long> Active { get; private set; } = [];
+    /// <summary>One thing a person did: a value that changed, or a line that was deleted with everything in it.</summary>
+    /// <param name="Correction">Set for a single value that can be taken back.</param>
+    /// <param name="Action">Set for a deleted line that can be brought back as a whole.</param>
+    /// <param name="Past">What is said of a change that does not count any more.</param>
+    public sealed record Change(string Title, string? Detail, string Meta, long? Correction = null, Guid? Action = null, string? Past = null);
+
+    /// <summary>What people changed, the newest first. A confirmed value is no change: it stands in the history.</summary>
+    public IReadOnlyList<Change> Changes { get; private set; } = [];
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -24,9 +30,36 @@ public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService
         }
 
         History = await history.OfAsync(Id, HttpContext.RequestAborted);
-        Active = [.. Ctx.ActiveCorrections(CorrectionScope.Source).Concat(Ctx.Corrections.Where(c => c.Scope == CorrectionScope.Target && !c.Reverted)
-            .GroupBy(c => (c.TargetSchemaId, c.Key)).Select(g => g.MaxBy(c => c.Id)!)).Select(c => c.Id)];
+        HashSet<long> active = [.. Ctx.ActiveCorrections(CorrectionScope.Source).Concat(Ctx.Corrections.Where(c => c.Scope == CorrectionScope.Target)
+            .GroupBy(c => (c.TargetSchemaId, Key: c.Key.ToUpperInvariant())).Select(g => g.MaxBy(c => c.Id)!).Where(c => !c.Reverted)).Select(c => c.Id)];
+        Changes = [.. Ctx.Corrections.Where(c => c.PreviousValue != c.Value || c.Reverted).GroupBy(c => c.ActionId ?? Guid.NewGuid()).OrderByDescending(g => g.Max(c => c.Id)).SelectMany(g => ChangesOf([.. g.OrderByDescending(c => c.Id)], active))];
         return Page();
+    }
+
+    private IEnumerable<Change> ChangesOf(IReadOnlyList<InvoiceCorrection> done, HashSet<long> active)
+    {
+        static string Meta(InvoiceCorrection c, string? reason) => string.Join(" · ", new[] { c.UserName, Fmt.Moment(c.CreateDate), reason }.Where(t => !string.IsNullOrWhiteSpace(t)));
+        var item = InvoiceService.ItemOf(done);
+        if (item is not null && done[0].Reason == InvoiceService.DeletedReason(item))
+        {
+            // Its values one by one would be a line that comes back in pieces.
+            var counts = done.Any(c => active.Contains(c.Id));
+            var what = done.Select(c => (Id: c.Key[(c.Key.LastIndexOf('/') + 1)..], c.PreviousValue)).FirstOrDefault(v => v.Id is "BT-153" or "BT-97" or "BT-104").PreviousValue;
+            yield return new Change(done[0].Reason!, what, Meta(done[0], null), Action: counts ? done[0].ActionId : null, Past: counts ? null : "zurückgenommen");
+            yield break;
+        }
+
+        var isRestored = item is not null && done[0].Reason == InvoiceService.RestoredReason(item);
+        if (isRestored)
+        {
+            yield return new Change(done[0].Reason!, null, Meta(done[0], null));
+        }
+
+        foreach (var c in done.Where(c => !isRestored || active.Contains(c.Id)))
+        {
+            var counts = active.Contains(c.Id);
+            yield return new Change(NameOf(c), $"{TextOf(c, c.PreviousValue)} → {(c.Reverted ? "wie ausgelesen" : TextOf(c, c.Value))}", Meta(c, isRestored ? null : c.Reason), Correction: counts ? c.Id : null, Past: counts ? null : c.Reverted ? "zurückgenommen" : "überholt");
+        }
     }
 
     /// <summary>The field a correction belongs to in words: "Position 2: Menge", or the name of a field of the target data.</summary>
@@ -40,24 +73,33 @@ public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService
     public static string Icon(string kind) => kind switch
     {
         "Eingang" => "upload",
-        "Verarbeitet" or "Geprüft" or "Werte bestätigt" => "check-circle",
+        "Verarbeitet" or "Geprüft" or InvoiceService.Confirmed or "Werte bestätigt" => "check-circle",
         "Verarbeitung fehlgeschlagen" or "XRechnung nicht erzeugt" => "x-circle",
         "XRechnung erzeugt" => "file-code",
         "PDF erzeugt" => "file-text",
         "Korrektur" => "edit",
-        "Korrektur zurückgenommen" => "undo",
+        "Korrektur zurückgenommen" or "Bestätigung zurückgenommen" or "Wiederhergestellt" => "undo",
         "Freigegeben" => "share",
         _ => "refresh",
     };
 
     public static string Tone(string kind) => kind switch
     {
-        "Verarbeitet" or "Geprüft" or "Werte bestätigt" or "XRechnung erzeugt" or "PDF erzeugt" => "ok",
+        "Verarbeitet" or "Geprüft" or InvoiceService.Confirmed or "Werte bestätigt" or "XRechnung erzeugt" or "PDF erzeugt" => "ok",
         "Verarbeitung fehlgeschlagen" or "XRechnung nicht erzeugt" => "error",
         _ => "info",
     };
 
-    public async Task<IActionResult> OnPostRevertAsync(long correctionId)
+    public Task<IActionResult> OnPostRevertAsync(long correctionId) => RunAsync(async doc =>
+    {
+        await Invoices.RevertCorrectionAsync(doc, correctionId);
+        return "Die Änderung ist zurückgenommen.";
+    });
+
+    /// <summary>A deleted line is there again with all its values.</summary>
+    public Task<IActionResult> OnPostUndoAsync(Guid done) => RunAsync(async doc => await Invoices.UndoAsync(doc, done) is { } item ? $"{item} ist wieder da." : "Die Änderung ist zurückgenommen.");
+
+    private async Task<IActionResult> RunAsync(Func<InvoiceDocument, Task<string>> action)
     {
         var doc = await TrackedAsync();
         if (doc is null)
@@ -67,8 +109,7 @@ public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService
 
         try
         {
-            await Invoices.RevertCorrectionAsync(doc, correctionId);
-            Flash("Die Änderung ist zurückgenommen.");
+            Flash(await action(doc));
         }
         catch (Exception ex) when (ex is InvoiceException or DefinitionException)
         {

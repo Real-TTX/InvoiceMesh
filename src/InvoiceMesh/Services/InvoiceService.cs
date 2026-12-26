@@ -453,7 +453,7 @@ public sealed partial class InvoiceService(
                 }
                 else if (f.Required && f.Value is null)
                 {
-                    report.Findings.Add(new Finding("SCHEMA-REQUIRED", Severity.Error, CheckScope.Schema, $"{f.GroupLabel} · {f.FieldLabel}{ItemText(f)} ist ein Pflichtfeld{(f.Status == FieldStatus.NotMapped ? ", aber es ist nicht festgelegt, woher der Wert kommt" : " und hat keinen Wert")}.", f.Address));
+                    report.Findings.Add(new Finding("SCHEMA-REQUIRED", Severity.Error, CheckScope.Schema, $"{f.GroupLabel} · {f.FieldLabel}{ItemText(f)} ist ein Pflichtfeld{(f.Status == FieldStatus.NotMapped ? ", aber es ist nicht festgelegt, woher der Wert kommt" : " und leer")}.", f.Address));
                 }
                 else if (f.Status == FieldStatus.Conflict)
                 {
@@ -546,7 +546,7 @@ public sealed partial class InvoiceService(
         var p = config.Current.Processing;
         if (p.AutoPdf && doc.FileKind != nameof(FileKind.Pdf))
         {
-            await TryAsync("PDF nicht erzeugt", () => GeneratePdfAsync(doc, ct));
+            await TryAsync("PDF nicht erzeugt", () => GeneratePdfAsync(doc, ct, isAutomatic: true));
         }
 
         if (p.AutoXRechnung && doc.XRechnungReady)
@@ -604,14 +604,17 @@ public sealed partial class InvoiceService(
 
         var label = SyntaxLabel(made.Syntax);
         var name = $"{SafeStem(doc)}.xrechnung-{label.ToLowerInvariant()}.xml";
-        var check = made.IsOriginal ? $"XRechnung 3.0 ({label}): das Original, unverändert" : $"XRechnung 3.0 ({label}), nach den offiziellen Regeln geprüft: 0 Fehler, {made.Warnings.Count} {(made.Warnings.Count == 1 ? "Warnung" : "Warnungen")}";
+        var check = made.IsOriginal ? $"XRechnung 3.0 ({label}): das Original, unverändert" : $"XRechnung 3.0 ({label}), nach den offiziellen Regeln geprüft: 0 Fehler, {made.Warnings.Count} {(made.Warnings.Count == 1 ? "Hinweis" : "Hinweise")}";
         var file = await AddFileAsync(doc, made.Syntax == InvoiceSyntax.Cii ? GeneratedKind.XRechnungCii : GeneratedKind.XRechnungUbl, made.Xml, name, "application/xml", context, lost is null ? check : $"{check}. {lost}", ct);
         await EventAsync(doc, "XRechnung erzeugt", $"{name} ({label}). {(made.IsOriginal ? "Der Beleg war schon eine gültige XRechnung." : "")}{lost}".TrimEnd(), ct);
         return file;
     }
 
-    /// <summary>A readable PDF of the document (for XML and images, which have no PDF of their own).</summary>
-    public async Task<GeneratedFile> GeneratePdfAsync(InvoiceDocument doc, CancellationToken ct = default)
+    /// <summary>
+    /// A readable PDF of the document (for XML and images, which have no PDF of their own). There is one of them, of the data as they are now: a new one takes the place of the one before.
+    /// </summary>
+    /// <param name="isAutomatic">True when nobody asked for it: the history does not mention it.</param>
+    public async Task<GeneratedFile> GeneratePdfAsync(InvoiceDocument doc, CancellationToken ct = default, bool isAutomatic = false)
     {
         var context = await LoadAsync(doc.Id, ct) ?? throw new InvoiceException("Den Beleg gibt es nicht.");
         if (context.Extraction is null)
@@ -621,8 +624,14 @@ public sealed partial class InvoiceService(
 
         var bytes = pdf.Invoice(context);
         var name = $"{SafeStem(doc)}.ansicht.pdf";
+        var before = await db.GeneratedFile.Include(f => f.StoredFile).Where(f => f.InvoiceId == doc.Id && f.Kind == GeneratedKind.Pdf).ToListAsync(ct);
         var file = await AddFileAsync(doc, GeneratedKind.Pdf, bytes, name, "application/pdf", context, "Menschenlesbare Darstellung der ausgelesenen Daten", ct);
-        await EventAsync(doc, "PDF erzeugt", name, ct);
+        await RemoveFilesAsync(before, ct);
+        if (!isAutomatic)
+        {
+            await EventAsync(doc, "PDF erzeugt", name, ct);
+        }
+
         return file;
     }
 
@@ -645,6 +654,30 @@ public sealed partial class InvoiceService(
     {
         var context = await LoadAsync(doc.Id, ct) ?? throw new InvoiceException("Den Beleg gibt es nicht.");
         return pdf.ValidationReport(context);
+    }
+
+    private async Task RemoveFilesAsync(List<GeneratedFile> generated, CancellationToken ct)
+    {
+        if (generated.Count == 0)
+        {
+            return;
+        }
+
+        var stored = generated.Select(f => f.StoredFile).OfType<StoredFile>().ToList();
+        db.GeneratedFile.RemoveRange(generated);
+        db.StoredFile.RemoveRange(stored);
+        await db.SaveChangesAsync(ct);
+        foreach (var file in stored)
+        {
+            try
+            {
+                await files.DeleteAsync(file, ct);
+            }
+            catch (StorageException ex)
+            {
+                logger.LogWarning(ex, "The file {Key} is not used any more and could not be deleted.", file.StorageKey); // the NAS does not answer: it only takes room there
+            }
+        }
     }
 
     private async Task<GeneratedFile> AddFileAsync(InvoiceDocument doc, GeneratedKind kind, byte[] bytes, string name, string contentType, InvoiceContext context, string check, CancellationToken ct)
@@ -670,11 +703,15 @@ public sealed partial class InvoiceService(
 
     // ------------------------------------------------------------------------------------------------------------ corrections and review
 
+    /// <summary>Writes corrections of values that nobody else can have changed meanwhile (see <see cref="EditAsync"/>).</summary>
+    public Task CorrectAsync(InvoiceDocument doc, CorrectionScope scope, IReadOnlyDictionary<string, string?> changes, string? reason, long? schemaId, CancellationToken ct = default)
+        => EditAsync(doc, new DocumentEdit(scope, changes) { Reason = reason, SchemaId = schemaId }, ct);
+
     /// <summary>
-    /// Writes corrections and makes the data again: a new revision, a new validation and, when it is ready now, a new XRechnung. The extraction is not
-    /// changed; the correction is laid over it.
+    /// Writes what a person changed and makes the data again: a new revision, a new validation and, when it is ready now, a new XRechnung. The extraction is not changed; a correction is laid
+    /// over it. Values that are the same as before are no corrections, and when nothing is different nothing happens at all.
     /// </summary>
-    public async Task CorrectAsync(InvoiceDocument doc, CorrectionScope scope, IReadOnlyDictionary<string, string?> changes, string? reason, long? schemaId, CancellationToken ct = default)
+    public async Task<EditResult> EditAsync(InvoiceDocument doc, DocumentEdit edit, CancellationToken ct = default)
     {
         using var turn = await TurnAsync(doc, ct);
         var context = await LoadAsync(doc.Id, ct) ?? throw new InvoiceException("Den Beleg gibt es nicht.");
@@ -683,39 +720,58 @@ public sealed partial class InvoiceService(
             throw new InvoiceException("Der Beleg wurde noch nicht ausgelesen.");
         }
 
-        var count = 0;
-        foreach (var (key, value) in changes)
+        var item = PlaceOf(edit, context);
+        string? Now(string key) => edit.Scope == CorrectionScope.Source ? context.Corrected.Lookup(key)?.Value : context.Schema is null ? null : Core.Schemas.SchemaData.Text(context.Schema, context.Data, key);
+        var changes = new List<(string Key, string? Value, string? Before)>();
+        var conflicts = new List<EditConflict>();
+        foreach (var (asked, value) in edit.Changes)
         {
+            var key = item == edit.Item ? asked : item + asked[edit.Item!.Length..];
             // Pasted text can hold characters that no XML allows (a vertical tab); one of them would break every export.
-            var clean = string.IsNullOrWhiteSpace(value) ? null : XmlText.Clean(value).Trim();
-            var before = scope == CorrectionScope.Source ? context.Corrected.Lookup(key)?.Value : context.Schema is null ? null : Core.Schemas.SchemaData.Text(context.Schema, context.Data, key);
-            if (string.Equals(before ?? "", clean ?? "", StringComparison.Ordinal))
+            var clean = string.IsNullOrWhiteSpace(value) ? null : XmlText.Clean(value.ReplaceLineEndings("\n")).Trim();
+            var before = Now(key);
+            if (IsSame(before, clean))
             {
                 continue;
             }
 
-            db.InvoiceCorrection.Add(new InvoiceCorrection
+            if (!edit.IsNewItem && edit.Shown is { } shown && !IsSame(shown(key), before))
             {
-                InvoiceId = doc.Id,
-                Scope = scope,
-                TargetSchemaId = scope == CorrectionScope.Target ? schemaId : null,
-                Key = key,
-                Value = clean,
-                PreviousValue = before,
-                Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
-                UserName = user.Name,
-            });
-            count++;
+                conflicts.Add(new EditConflict(key, before, context.Corrections.LastOrDefault(c => c.Scope == edit.Scope && string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase))?.UserName));
+            }
+
+            changes.Add((key, clean, before));
         }
 
-        if (count == 0)
+        var looked = edit.Looked.Where(k => changes.All(c => !string.Equals(c.Key, k, StringComparison.OrdinalIgnoreCase)))
+            .Select(k => (Key: k, context.Corrected.Lookup(k)?.Value, Confidence: context.Corrected.Lookup(k)?.Confidence)).Where(v => v.Confidence == Confidence.Low).ToList();
+        if (conflicts.Count > 0 || (changes.Count == 0 && looked.Count == 0))
         {
-            return;
+            return new EditResult(0, null, conflicts, item);
         }
 
+        var action = Guid.NewGuid();
+        var reason = string.IsNullOrWhiteSpace(edit.Reason) ? null : edit.Reason.Trim();
+        InvoiceCorrection Row(string key, string? value, string? before) => new()
+        {
+            InvoiceId = doc.Id, Scope = edit.Scope, TargetSchemaId = edit.Scope == CorrectionScope.Target ? edit.SchemaId : null, Key = key, Value = value, PreviousValue = before, Reason = reason,
+            ActionId = action, UserName = user.Name,
+        };
+        db.InvoiceCorrection.AddRange(changes.Select(c => Row(c.Key, c.Value, c.Before)).Concat(looked.Select(v => Row(v.Key, v.Value, v.Value))));
+        var following = edit.Scope == CorrectionScope.Source ? await FollowDocumentAsync(context, [.. changes.Select(c => c.Key)], action, ct) : [];
         await db.SaveChangesAsync(ct);
-        await EventAsync(doc, "Korrektur", $"{(count == 1 ? "1 Wert" : $"{count} Werte")} geändert{(string.IsNullOrWhiteSpace(reason) ? "" : $": {reason.Trim()}")}.", ct);
+        if (changes.Count > 0)
+        {
+            var what = item is not null && reason is not null ? $"{reason}." : $"{(changes.Count == 1 ? "1 Wert" : $"{changes.Count} Werte")} geändert{(reason is null ? "" : $": {reason}")}.";
+            await EventAsync(doc, "Korrektur", what + (following.Count == 0 ? "" : $" Wieder aus dem Beleg statt von Hand: {string.Join(", ", following)}."), ct);
+        }
+        else
+        {
+            await EventAsync(doc, "Werte bestätigt", string.Join(" · ", looked.Select(v => $"{SemanticCatalog.LabelOfKey(v.Key)}: „{v.Value}“")), ct);
+        }
+
         await RefreshAsync(doc, context.Extraction, "Korrektur", null, ct);
+        return new EditResult(changes.Count, action, [], item);
     }
 
     /// <summary>
@@ -731,9 +787,10 @@ public sealed partial class InvoiceService(
             return;
         }
 
+        var action = Guid.NewGuid();
         db.InvoiceCorrection.AddRange(values.Select(v => new InvoiceCorrection
         {
-            InvoiceId = doc.Id, Scope = CorrectionScope.Source, Key = v.Key, Value = v.Value!.Value, PreviousValue = v.Value.Value, UserName = user.Name,
+            InvoiceId = doc.Id, Scope = CorrectionScope.Source, Key = v.Key, Value = v.Value!.Value, PreviousValue = v.Value.Value, UserName = user.Name, ActionId = action,
         }));
         await db.SaveChangesAsync(ct);
         await EventAsync(doc, "Werte bestätigt", string.Join(" · ", values.Select(v => $"{SemanticCatalog.LabelOfKey(v.Key)}: „{v.Value!.Value}“")), ct);
@@ -745,10 +802,16 @@ public sealed partial class InvoiceService(
     {
         using var turn = await TurnAsync(doc, ct);
         var correction = await db.InvoiceCorrection.FirstOrDefaultAsync(c => c.Id == correctionId && c.InvoiceId == doc.Id, ct) ?? throw new InvoiceException("Die Korrektur gibt es nicht.");
+        var action = Guid.NewGuid();
+        if (correction.Scope == CorrectionScope.Source && await LoadAsync(doc.Id, ct) is { } context)
+        {
+            await FollowDocumentAsync(context, [correction.Key], action, ct);
+        }
+
         db.InvoiceCorrection.Add(new InvoiceCorrection
         {
             InvoiceId = doc.Id, Scope = correction.Scope, TargetSchemaId = correction.TargetSchemaId, Key = correction.Key, Value = null,
-            PreviousValue = correction.Value, Reverted = true, Reason = "Korrektur zurückgenommen", UserName = user.Name,
+            PreviousValue = correction.Value, Reverted = true, Reason = "Korrektur zurückgenommen", UserName = user.Name, ActionId = action,
         });
         await db.SaveChangesAsync(ct);
         await EventAsync(doc, "Korrektur zurückgenommen", $"{(correction.Scope == CorrectionScope.Source ? SemanticCatalog.LabelOfKey(correction.Key) : correction.Key)}: „{correction.Value}“ gilt nicht mehr.", ct);
@@ -837,7 +900,7 @@ public sealed partial class InvoiceService(
         doc.ReviewedUserId = user.UserId;
         doc.NeedsReview = doc.ErrorCount > 0;
         await db.SaveChangesAsync(ct);
-        await EventAsync(doc, "Geprüft", "Die Werte stimmen mit dem Original überein.", ct);
+        await EventAsync(doc, Confirmed, doc.ErrorCount > 0 ? $"Mit {(doc.ErrorCount == 1 ? "1 offenen Fehler" : $"{doc.ErrorCount} offenen Fehlern")}." : "Die Werte stimmen mit dem Original überein.", ct);
     }
 
     /// <summary>
@@ -953,7 +1016,7 @@ public sealed partial class InvoiceService(
     public static string ValidationLabel(ValidationStatus s) => s switch
     {
         ValidationStatus.Valid => "gültig",
-        ValidationStatus.Warnings => "gültig mit Warnungen",
+        ValidationStatus.Warnings => "gültig mit Hinweisen",
         ValidationStatus.Invalid => "ungültig",
         _ => "nicht geprüft",
     };

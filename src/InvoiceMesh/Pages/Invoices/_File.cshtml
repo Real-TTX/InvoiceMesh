@@ -1,0 +1,15 @@
+@model (InvoiceMesh.Pages.Invoices.FilesModel Page, InvoiceMesh.Pages.Invoices.FileEntry F)
+@* One file of a document: a click shows it, the arrow loads it. *@
+@{
+    var f = Model.F;
+    var isOpen = Model.Page.Preview?.Key == f.Key;
+}
+<li class="mat-item @(isOpen ? "is-selected" : "")">
+    <div class="mat-item__row">
+        <a class="mat-item__main" href="@(f.IsShown ? Model.Page.PreviewUrl(f.Key) : f.Download)" aria-current="@(isOpen ? "true" : null)">
+            @Ui.Icon(f.Icon, "im-task__icon")
+            <span class="mat-item__body"><span class="mat-item__title">@f.Title</span><span class="mat-item__text">@f.Detail</span></span>
+        </a>
+        <span class="mat-item__aside"><a class="mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm" href="@f.Download" aria-label="@f.Title laden" data-tip="Laden">@Ui.Icon("download")</a></span>
+    </div>
+</li>
