@@ -10,6 +10,7 @@ using InvoiceMesh.Core.Mapping;
 using InvoiceMesh.Core.Output;
 using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Core.Validation;
+using InvoiceMesh.Core.Validation.Official;
 using InvoiceMesh.Core.Xml;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
@@ -498,6 +499,7 @@ public sealed class InvoiceService(
             ReportJson = CoreJson.Serialize(report),
             XRechnungReady = xrechnung?.Xml is not null,
             XRechnungMissingJson = CoreJson.Serialize(missing),
+            Rules = Rules,
         };
         db.InvoiceValidation.Add(validation);
         await db.SaveChangesAsync(ct);
@@ -820,6 +822,38 @@ public sealed class InvoiceService(
         var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == extractionId, ct);
         await RefreshAsync(doc, extraction, "Felder geändert", null, ct, withOutputs: false);
         await EventAsync(doc, "Felder geändert", "Die Daten wurden an die geänderten Felder angepasst.", ct);
+    }
+
+    /// <summary>
+    /// The state of the rules a validation is made with. The last number counts the changes of our own checks: raise it when a change gives other results for the same invoice, and the
+    /// documents that are there are validated again (<see cref="RulesUpdateWorker"/>).
+    /// </summary>
+    public const string Rules = $"EN {OfficialRules.En16931Version}, XRechnung {OfficialRules.XRechnungVersion}, Peppol {OfficialRules.PeppolVersion}, 1";
+
+    /// <summary>Validates a document as it is with the present rules. Says whether the result is another one. A confirmation stays: it was given for the rules of its time.</summary>
+    public async Task<bool> ValidateAgainAsync(long id, CancellationToken ct = default)
+    {
+        if (await db.Invoice.FirstOrDefaultAsync(i => i.Id == id, ct) is not { } doc)
+        {
+            return false;
+        }
+
+        using var turn = await TurnAsync(doc, ct);
+        if (doc.CurrentExtractionId is not { } extractionId || doc.ProcessingStatus != ProcessingStatus.Processed)
+        {
+            return false;
+        }
+
+        var before = doc.ValidationStatus;
+        var extraction = await db.InvoiceExtraction.FirstAsync(e => e.Id == extractionId, ct);
+        await ValidateAsync(doc, extraction, await db.InvoiceRevision.FirstOrDefaultAsync(r => r.Id == doc.CurrentRevisionId, ct), ct);
+        if (doc.ValidationStatus == before)
+        {
+            return false;
+        }
+
+        await EventAsync(doc, "Neu geprüft", $"Mit den heutigen Regeln: {ValidationLabel(doc.ValidationStatus)}, vorher {ValidationLabel(before)}.", ct);
+        return true;
     }
 
     /// <summary>Makes the data, the validation and what is made from them again. The caller has the turn of the document (<see cref="TurnAsync"/>).</summary>

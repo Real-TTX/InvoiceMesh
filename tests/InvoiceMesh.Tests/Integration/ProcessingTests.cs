@@ -83,6 +83,32 @@ public sealed class ProcessingTests : IClassFixture<AppFixture>
         await _app.ProcessedAsync(doc.Id);
     }
 
+    [DatabaseFact]
+    public async Task After_an_update_documents_are_validated_with_the_present_rules_and_what_was_confirmed_stays_so()
+    {
+        await _app.EnsureAdminAsync();
+        var wrong = Encoding.UTF8.GetString(Samples.Bytes("xrechnung-ubl.xml")).Replace("RE-2026-0815", "RE-RULES", StringComparison.Ordinal).Replace("<cbc:PayableAmount currencyID=\"EUR\">", "<cbc:PayableAmount currencyID=\"EUR\">1", StringComparison.Ordinal);
+        var doc = await AddAsync(Encoding.UTF8.GetBytes(wrong), "rules.xml");
+        Assert.Equal(InvoiceMesh.Core.Validation.ValidationStatus.Invalid, doc.ValidationStatus);
+
+        // As an earlier version left it: valid, because that version did not know the rule.
+        var reviewed = new DateTime(2026, 11, 1, 8, 0, 0, DateTimeKind.Utc);
+        await _app.WithScopeAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<ImDbContext>();
+            await db.InvoiceValidation.Where(v => v.InvoiceId == doc.Id).ExecuteUpdateAsync(s => s.SetProperty(v => v.Rules, (string?)null).SetProperty(v => v.Status, InvoiceMesh.Core.Validation.ValidationStatus.Valid));
+            await db.Invoice.Where(i => i.Id == doc.Id).ExecuteUpdateAsync(s => s.SetProperty(i => i.ValidationStatus, InvoiceMesh.Core.Validation.ValidationStatus.Valid).SetProperty(i => i.ErrorCount, 0).SetProperty(i => i.ReviewedDate, reviewed));
+        });
+
+        var worker = ActivatorUtilities.CreateInstance<RulesUpdateWorker>(_app.Services);
+        Assert.True(await worker.RunAsync() >= 1);
+        var after = await GetAsync(doc.Id);
+        Assert.Equal(InvoiceMesh.Core.Validation.ValidationStatus.Invalid, after.ValidationStatus);
+        Assert.Equal(reviewed, after.ReviewedDate);
+        Assert.Equal(doc.CurrentRevisionId, after.CurrentRevisionId);
+        Assert.Equal(0, await worker.RunAsync());
+    }
+
     [Fact]
     public async Task The_two_lanes_do_not_wait_for_each_other()
     {

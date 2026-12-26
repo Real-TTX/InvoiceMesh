@@ -157,6 +157,7 @@ public class ImDbContext(DbContextOptions<ImDbContext> options, ICurrentUser cur
             e.HasOne(x => x.SchemaVersion).WithMany().HasForeignKey(x => x.SchemaVersionId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.MappingVersion).WithMany().HasForeignKey(x => x.MappingVersionId).OnDelete(DeleteBehavior.Restrict);
         });
+        b.Entity<InvoiceValidation>().Property(x => x.Rules).HasMaxLength(80);
         b.Entity<InvoiceValidation>().HasOne(x => x.Invoice).WithMany().HasForeignKey(x => x.InvoiceId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<GeneratedFile>(e =>
         {

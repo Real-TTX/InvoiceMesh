@@ -135,6 +135,7 @@ builder.Services.AddHttpClient(ExportPlanService.HttpClientName, c => c.Timeout 
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddHostedService<ProcessingWorker>();
 builder.Services.AddHostedService<DefinitionUpdateWorker>();
+builder.Services.AddHostedService<RulesUpdateWorker>();
 builder.Services.AddHostedService<MaintenanceService>();
 builder.Services.AddScoped<SystemService>();
 builder.Services.AddScoped<StorageSettings>();
