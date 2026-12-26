@@ -9,10 +9,6 @@
         <div class="mat-alert mat-alert--danger">@Ui.Icon("x-circle")<div class="mat-alert__body">@problem</div></div>
     }
 
-    @if (Model.Work.Active is null)
-    {
-        <div class="mat-alert mat-alert--info">@Ui.Icon("info")<div class="mat-alert__body">Danach können Rechnungen diese Felder bekommen.</div></div>
-    }
     @if (impact.Checked > 0)
     {
         <div class="mat-alert mat-alert--@(impact.Worse > 0 ? "warning" : impact.Changed > 0 ? "info" : "success")">
@@ -62,6 +58,10 @@
     }
 
     <form method="post" asp-route-id="@Model.Id" class="im-stack">
+        @if (Model.Problems.Count == 0 && Model.InUse is { } inUse)
+        {
+            <mat-field name="forNew" label="Neue Belege bekommen diese Felder" kind="switch" value="@(Model.Work.Active is null)" hint="@($"Bisher bekommen sie „{inUse}“.")" />
+        }
         <mat-field name="note" label="Notiz zur Änderung" optional maxlength="500" autocomplete="off" />
         <div class="mat-btn-row">
             @if (Model.Problems.Count == 0)

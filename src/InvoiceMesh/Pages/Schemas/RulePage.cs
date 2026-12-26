@@ -66,7 +66,7 @@ public abstract class RulePage(DefinitionEditor editor, DefinitionPreview previe
     protected void Show(string target, FieldType? type, SchemaEdit edit)
     {
         var outcomes = TryOut(edit.Schema, edit.Mapping)?.Report.Fields.Where(f => string.Equals(f.Target, target, StringComparison.OrdinalIgnoreCase)).ToList() ?? [];
-        Result = new ResultView([.. outcomes.Take(ResultLimit).Select(o => new ResultRow(o.Item, o.Value is null ? null : SchemaUi.ValueText(type, o.Value), o.Status, o.Message))], Math.Max(0, outcomes.Count - ResultLimit),
+        Result = new ResultView([.. outcomes.Take(ResultLimit).Select(o => new ResultRow(o.Item, o.Value is null ? null : SchemaUi.ValueText(type, o.Value, o.Source), o.Status, o.Message))], Math.Max(0, outcomes.Count - ResultLimit),
             Sample?.Doc.DisplayName, SampleChoices, Sample?.Doc.Id);
         View = new RuleView(Rule, Options, type, ValueOf(outcomes.FirstOrDefault()?.Candidates ?? []));
     }

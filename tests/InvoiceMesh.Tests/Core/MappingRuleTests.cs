@@ -41,6 +41,23 @@ public class MappingRuleTests
 
     private static FieldOutcome Run(SchemaDefinition schema, MappingInput input, params MappingRule[] rules) => MappingEngine.Run(schema, Rules(rules), input).Report.Fields[0];
 
+    /// <summary>The pages show "Eingebettetes XML": a condition written like that means the same as the code of the data, and reads in words.</summary>
+    [Theory]
+    [InlineData("method", "EmbeddedXml", "Eingebettetes XML", true)]
+    [InlineData("method", "EmbeddedXml", "embeddedxml", true)]
+    [InlineData("method", "EmbeddedXml", "XML", false)]
+    [InlineData("syntax", "Ubl", "UBL", true)]
+    [InlineData("kind", "Image", "Bild", true)]
+    [InlineData("fileName", "Ubl", "Ubl", true)]
+    public void What_is_known_about_the_file_compares_in_words_and_as_code(string fact, string code, string written, bool same)
+    {
+        var input = new MappingInput { Raw = [], Meta = new Dictionary<string, string> { [fact] = code } };
+        var condition = new RuleCondition { Source = "meta:" + fact, Operator = ConditionOperator.Equals, Value = written };
+        var outcome = Run(One(), input, new MappingRule { Target = "g.f", DefaultValue = "ja", Condition = condition });
+        Assert.Equal(same ? "ja" : null, outcome.Value);
+        Assert.Contains($"„{SourceName.ValueOf("meta:" + fact, code)}“", RuleText.Of(new RuleCondition { Source = "meta:" + fact, Operator = ConditionOperator.Equals, Value = code }));
+    }
+
     // ------------------------------------------------------------------------------------------------ values
 
     [Theory]

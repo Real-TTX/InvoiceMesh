@@ -44,7 +44,7 @@ public sealed class TestModel(DefinitionEditor editor, DefinitionPreview preview
 
         Outcome = DefinitionPreview.Compare(Work, Sample);
         VariantName = Outcome.Mapping == Work.Mappings.FirstOrDefault() ? null : Outcome.Mapping.Set.Name;
-        string? Text(FieldOutcome? outcome, string? value) => value is null ? null : SchemaUi.ValueText(outcome is null ? null : (Work.Definition.Find(outcome.Target) ?? Work.ActiveDefinition?.Find(outcome.Target))?.Field.Type, value);
+        string? Text(FieldOutcome? outcome, string? value) => value is null ? null : SchemaUi.ValueText(outcome is null ? null : (Work.Definition.Find(outcome.Target) ?? Work.ActiveDefinition?.Find(outcome.Target))?.Field.Type, value, outcome?.Source);
         Differences = [.. Outcome.Changes.Select(c => new Difference(Name(c.New ?? c.Old!), Text(c.Old, c.Before), Text(c.New, c.After), c.IsWorse))];
         Values = [.. Outcome.After.Report.Fields.GroupBy(f => (f.GroupLabel, f.Item)).Select(g => new ValueGroup(g.Key.Item is { } n ? $"{g.Key.GroupLabel} {n}" : g.Key.GroupLabel,
             [.. g.Select(f => new ValueRow(f.FieldLabel, Text(f, f.Value), f.Message, f.Status == FieldStatus.Invalid || (f.Required && f.Value is null)))]))];

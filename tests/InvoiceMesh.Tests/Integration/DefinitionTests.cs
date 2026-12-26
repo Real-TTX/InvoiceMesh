@@ -281,6 +281,57 @@ public sealed class DefinitionTests(AppFixture app) : IClassFixture<AppFixture>
         Assert.NotEqual(schema, standard);
     }
 
+    /// <summary>Who puts new fields in force is asked right there whether new documents get them: otherwise nothing seems to happen.</summary>
+    [DatabaseFact]
+    public async Task Activating_fields_offers_them_to_new_documents()
+    {
+        using var client = await AdminAsync();
+        var before = await app.WithScopeAsync(sp => sp.GetRequiredService<DefinitionService>().DefaultSchemaAsync());
+        var schema = await CopyAsync("Fürs Neue", activate: false);
+        try
+        {
+            var page = await AppFixture.TextAsync(client, $"/Schemas/Activate?id={schema}");
+            Assert.Contains("Neue Belege bekommen diese Felder", page);
+            Assert.Contains($"Bisher bekommen sie „{before.Name}“.", page);
+            Assert.Matches("name=\"forNew\"[^>]*checked", page);
+
+            await AppFixture.PostFormAsync(client, $"/Schemas/Activate?id={schema}", new Dictionary<string, string>());
+            Assert.Contains($"Aktiv. Neue Belege bekommen weiter „{before.Name}“.", await AppFixture.TextAsync(client, $"/Schemas/Edit?id={schema}"));
+            Assert.Equal(before.Id, (await app.WithScopeAsync(sp => sp.GetRequiredService<DefinitionService>().DefaultSchemaAsync())).Id);
+
+            // With a later version the switch is there too, and off: the person decided before.
+            await EditorAsync(e => e.EditAsync(schema, null, edit => edit.Schema.Group("totals")!.Label = "Beträge"));
+            Assert.DoesNotMatch("name=\"forNew\"[^>]*checked", await AppFixture.TextAsync(client, $"/Schemas/Activate?id={schema}"));
+            await AppFixture.PostFormAsync(client, $"/Schemas/Activate?id={schema}", new Dictionary<string, string> { ["forNew"] = "true" });
+            Assert.Equal(schema, (await app.WithScopeAsync(sp => sp.GetRequiredService<DefinitionService>().DefaultSchemaAsync())).Id);
+            Assert.Contains("Aktiv. Neue Belege bekommen ab jetzt diese Felder.", await AppFixture.TextAsync(client, $"/Schemas/Edit?id={schema}"));
+
+            // The list new documents get cannot be deleted, so nothing offers it; the page says what to do first.
+            var settings = await AppFixture.TextAsync(client, $"/Schemas/Settings?id={schema}");
+            Assert.DoesNotContain("handler=Delete", settings);
+            Assert.Contains("eine andere Feldliste für neue Belege", settings);
+            Assert.Contains("handler=Delete", await AppFixture.TextAsync(client, $"/Schemas/Settings?id={before.Id}"));
+        }
+        finally
+        {
+            await EditorAsync(e => e.MakeDefaultAsync(before.Id));
+        }
+    }
+
+    /// <summary>What InvoiceMesh knows about a file is a code in the data and the exports; the pages say it in words.</summary>
+    [DatabaseFact]
+    public async Task The_facts_about_a_file_are_shown_in_words()
+    {
+        using var client = await AdminAsync();
+        var schema = await CopyAsync("In Worten");
+        var doc = await DocumentAsync("InWorten", schema);
+        var page = await AppFixture.TextAsync(client, $"/Schemas/Edit?id={schema}&beispiel={doc}");
+        Assert.Contains("im-fields__value \">UBL<", page);
+        Assert.Contains("im-fields__value \">XML<", page);
+        Assert.DoesNotContain(">Ubl<", page);
+        Assert.Equal("Ubl", InvoiceService.FieldText((await LoadAsync(doc)).Data, "source.syntax"));
+    }
+
     [DatabaseFact]
     public async Task The_sources_for_every_format_cannot_be_deleted_or_made_special()
     {
