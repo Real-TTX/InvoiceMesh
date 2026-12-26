@@ -1,0 +1,53 @@
+MENUISERIE LEFORT & FILS
+Zone d'activités du Moulin, 6
+67000 Strasbourg
+FRANCE
+
+                                        Facturé à :
+                                        Schreinerei Holzmann GmbH
+                                        Rheinstraße 17
+                                        77694 Kehl
+                                        ALLEMAGNE
+                                        N° TVA : DE987654321
+
+Facture n° 2026-1182                                     Strasbourg, le 3 décembre 2026
+
+Réf.       Désignation                          Qté     P.U. HT      Montant HT
+PL-040     Plateau chêne 40 mm                    5      312,00        1 560,00
+CH-12      Chants plaqués, rouleau 50 m           3       27,40           82,20
+
+           Total HT                                                    1 642,20 €
+           TVA 0 %                                                         0,00 €
+           Total TTC                                                   1 642,20 €
+
+Exonération de TVA, autoliquidation par le preneur, art. 283-2 du CGI.
+Paiement à 45 jours fin de mois par virement.
+
+Menuiserie Lefort & Fils - SARL au capital de 20 000 € - RCS Strasbourg 999 999 999
+N° TVA intracommunautaire FR12345678901 - IBAN FR76 9999 9000 0101 2345 6789 012
+%%
+BT-1 = 2026-1182
+BT-2 = 2026-12-03
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Paiement à 45 jours fin de mois par virement.
+BT-27 = MENUISERIE LEFORT & FILS
+BT-31 = FR12345678901
+BT-35 = Zone d'activités du Moulin, 6
+BT-37 = Strasbourg
+BT-38 = 67000
+BT-40 = FR
+BT-44 = Schreinerei Holzmann GmbH
+BT-48 = DE987654321
+BT-50 = Rheinstraße 17
+BT-52 = Kehl
+BT-53 = 77694
+BT-55 = DE
+BT-84 = FR7699999000010123456789012
+BT-109 = 1642.2
+BT-110 = 0
+BT-112 = 1642.2
+BT-115 = 1642.2
+% 0 | 1642.2 | 0
+> 1 | Plateau chêne 40 mm | 5 | | 312 | | 1560 | | PL-040
+> 2 | Chants plaqués, rouleau 50 m | 3 | | 27.4 | | 82.2 | | CH-12

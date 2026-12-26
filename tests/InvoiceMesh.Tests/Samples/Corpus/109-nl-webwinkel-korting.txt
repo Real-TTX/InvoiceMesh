@@ -1,0 +1,55 @@
+Fietsenmaker Snelle Jelle
+Kanaalweg 60, 3526 KL Utrecht
+www.snellejelle.example.com
+
+Aan: Buurthuis De Schakel
+Lombokplein 2
+3531 AB Utrecht
+
+FACTUUR
+
+Factuurnr.: 26-3310          Datum: 2 december 2026          Klantnr.: 8841
+
+Product                                  Aantal   Prijs excl.    Bedrag
+Buitenband 28 inch                            8         14,50    116,00
+Binnenband                                    8          4,25     34,00
+Remblokken, set                               4          7,95     31,80
+
+Subtotaal                                                        181,80
+Korting 10%                                                      -18,18
+Bezorgkosten                                                       6,50
+Totaal excl. btw                                                 170,12
+Btw 21%                                                           35,73
+Totaal te betalen                                              € 205,85
+
+Graag binnen 14 dagen overmaken naar NL13 TEST 0123 4567 89
+KvK 99999997 | BTW-nr. NL123456789B01
+%%
+BT-1 = 26-3310
+BT-2 = 2026-12-02
+BT-3 = 380
+BT-5 = EUR
+BT-20 = Graag binnen 14 dagen overmaken naar NL13 TEST 0123 4567 89
+BT-27 = Fietsenmaker Snelle Jelle
+BT-31 = NL123456789B01
+BT-35 = Kanaalweg 60
+BT-37 = Utrecht
+BT-38 = 3526 KL
+BT-44 = Buurthuis De Schakel
+BT-50 = Lombokplein 2
+BT-52 = Utrecht
+BT-53 = 3531 AB
+BT-84 = NL13TEST0123456789
+BT-106 = 181.8
+BT-107 = 18.18
+BT-108 = 6.5
+BT-109 = 170.12
+BT-110 = 35.73
+BT-112 = 205.85
+BT-115 = 205.85
+% 21 | 170.12 | 35.73
+- Korting | 10 | 18.18
++ Bezorgkosten | | 6.5
+> 1 | Buitenband 28 inch | 8 | | 14.5 | | 116
+> 2 | Binnenband | 8 | | 4.25 | | 34
+> 3 | Remblokken, set | 4 | | 7.95 | | 31.8

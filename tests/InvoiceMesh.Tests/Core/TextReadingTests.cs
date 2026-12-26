@@ -126,8 +126,77 @@ public class TextReadingTests
     {
         var d = Read("Factura 2026/019\n\nBase imponible   800,00 €\nIVA (21 %)   168,00 €\nRetención IRPF (15 %)   -120,00 €\nTotal   848,00 €");
 
-        Is(d, "BT-112", null);
+        Is(d, "BT-112", "968");
+        Assert.StartsWith("Berechnet: ", d.Value("BT-112")!.Source, StringComparison.Ordinal);
         Is(d, "BT-115", "848");
+    }
+
+    [Theory]
+    [InlineData("Rundung   0,02\nTotal CHF   1'190,02", "1190", "0.02", "1190.02")]
+    [InlineData("Rundungsdifferenz   -0,02\nRechnungsbetrag   1'189,98", "1190", "-0.02", "1189.98")]
+    [InlineData("Rounding   0,02\nTotal   1'189,98", "1190", "-0.02", "1189.98")]
+    [InlineData("Gesamtbetrag   1'190,00\nRundung   0,02\nZu bezahlen   1'190,02", "1190", "0.02", "1190.02")]
+    public void A_rounding_stands_between_the_total_and_what_is_to_pay(string end, string gross, string rounding, string due)
+    {
+        var d = Read(Head + "Nettobetrag   1'000,00\n19 % MwSt.   190,00\n" + end);
+
+        Is(d, "BT-112", gross);
+        Is(d, "BT-114", rounding);
+        Is(d, "BT-115", due);
+        Assert.DoesNotContain(SemanticValidator.Validate(d, new ValidationOptions(false, new DateOnly(2026, 12, 26))).Findings, f => f.Severity == Severity.Error);
+    }
+
+    [Theory]
+    [InlineData("Subtotal   1.000,00\nShipping   100,00\nSales Tax (10 %)   110,00\nTotal   1.210,00", "1100", "110", "1210")]
+    [InlineData("Zwischensumme   1.000,00\nRabatt 5 %   -50,00\nVersandkosten   10,00\nUSt. 19 %   182,40\nRechnungsbetrag   1.142,40", "960", "182.4", "1142.4")]
+    [InlineData("Sous-total HT   1.000,00\nFrais de port   10,00\nTVA 20 %   202,00\nTotal TTC   1.212,00", "1010", "202", "1212")]
+    public void A_net_amount_that_is_not_printed_is_the_subtotal_with_what_was_added(string sums, string net, string vat, string gross)
+    {
+        var d = Read(Head + sums);
+
+        Is(d, "BT-106", "1000");
+        Is(d, "BT-109", net);
+        Assert.StartsWith("Berechnet: Zwischensumme", d.Value("BT-109")!.Source, StringComparison.Ordinal);
+        Is(d, "BT-110", vat);
+        Is(d, "BT-112", gross);
+        Assert.Null(d.Unassigned);
+    }
+
+    [Fact]
+    public void A_row_that_nobody_understands_is_named_when_the_totals_do_not_add_up()
+    {
+        var d = Read(Head + "Nettobetrag   1.000,00 €\nMusterposten A   20,00 €\nGutschein 4711   -7,00 €\n19 % MwSt.   190,00 €\nGesamtbetrag   1.219,00 €");
+
+        Assert.All(new[] { "BT-109", "BT-112" }, id => Assert.Equal(Confidence.Low, d.Value(id)!.Confidence));
+        Assert.Contains(d.Unassigned!, r => r is { Amount: 20m, Words: "Musterposten A" });
+        Assert.Equal(d.Unassigned, d.Clone().Unassigned);
+        Assert.Equal(d.Unassigned, System.Text.Json.JsonSerializer.Deserialize<SemanticDocument>(System.Text.Json.JsonSerializer.Serialize(d))!.Unassigned);
+    }
+
+    [Theory]
+    [InlineData("Netzteil 4006381333931 00340434161094042557 2 10,00 20,00", "2", "10", "20")]
+    [InlineData("SIM 89490200001234567890 356938035643809 1 9,99 9,99", "1", "9.99", "9.99")]
+    [InlineData("SIM 89490200001234567890   356938035643809   1   9,99   9,99", "1", "9.99", "9.99")]
+    public void A_number_too_long_for_an_amount_is_a_name(string line, string quantity, string price, string amount)
+    {
+        var read = Assert.Single(Read("Bezeichnung   Menge   Einzelpreis   Betrag\n" + line + "\n\nNettobetrag   " + amount.Replace('.', ',')).Items(SemanticCatalog.Lines));
+
+        Assert.Equal((quantity, price, amount), (read.Get("BT-129"), read.Get("BT-146"), read.Get("BT-131")));
+    }
+
+    [Theory]
+    [InlineData("SSCC 340123450000000018 340123450000000025 340123450000000032")]
+    [InlineData("Betrag 999999999999999999999999999999,99 999999999999999999999999999999,99 999999999999999999999999999999,99")]
+    [InlineData("1 Teil 123.456.789.012.345.678 123.456.789.012.345.678 123.456.789.012.345.678")]
+    [InlineData("99999999999 99999999999,99 99999999999,99 99999999999 99999999999")]
+    [InlineData("19 % MwSt. auf 99999999999999999999999999999 99999999999999999999999999999")]
+    [InlineData("79228162514264337593543950335 % 79228162514264337593543950335 €")]
+    public void Digits_without_end_are_no_amount_and_stop_nothing(string row)
+    {
+        var d = Read(Head + "Bezeichnung   Menge   Einzelpreis   Betrag\n" + row + "\n" + row + "\n\n" + Sums + row);
+
+        Is(d, "BT-1", "RE-7001");
+        Assert.DoesNotContain(d.All(), v => v.Key is "BT-109" or "BT-110" or "BT-112" && v.Value.Value.Length > 14);
     }
 
     // ------------------------------------------------------------------------------------------------------------ number, kind, dates
@@ -238,6 +307,44 @@ public class TextReadingTests
         Is(d, "BT-44", "Atelier Boisclair SARL");
     }
 
+    [Theory]
+    [InlineData("UID: ATU12345678", "Hanse Testbank · IBAN DE39 9999 9999 0012 3456 78 · USt-IdNr. DE123456789", "ATU12345678")]
+    [InlineData("USt-IdNr.: DE987654321", "USt-IdNr.: DE123456789 | IBAN: DE39 9999 9999 0012 3456 78", "DE987654321")]
+    [InlineData("USt-IdNr.: DE987654321", "Birkental Elektro GmbH · Geschäftsführer Max Muster · USt-IdNr. DE123456789", "DE987654321")]
+    [InlineData("USt-IdNr.: DE987654321", "Hanse Testbank   IBAN DE39 9999 9999 0012 3456 78\nUSt-IdNr. DE123456789", "DE987654321")]
+    public void A_VAT_id_in_an_address_does_not_make_it_the_sender_when_another_one_stands_in_the_foot(string buyerId, string foot, string id)
+    {
+        var d = Read($"Birkental Elektro GmbH\nGewerbepark 9\n22113 Oststeinbek\n\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\n{buyerId}\n\nRechnungsnummer: RE-7001\n\n{Sums}\n{foot}");
+
+        Is(d, "BT-27", "Birkental Elektro GmbH", Confidence.Low);
+        Is(d, "BT-44", "Backstube Wendt AG", Confidence.Low);
+        Is(d, "BT-31", "DE123456789");
+        Is(d, "BT-48", id);
+    }
+
+    [Fact]
+    public void The_only_VAT_id_is_not_surer_than_the_block_it_stands_in()
+    {
+        // The sender names only his tax number: whose the VAT id is depends on which of the two addresses is his.
+        var d = Read($"Birkental Elektro GmbH\nGewerbepark 9\n22113 Oststeinbek\n\nBackstube Wendt AG\nHolstenstraße 88\n24103 Kiel\nUSt-IdNr.: DE987654321\n\nRechnungsnummer: RE-7001\n\n{Sums}\nHanse Testbank · Steuernummer 12/345/67890");
+
+        Is(d, "BT-27", "Birkental Elektro GmbH", Confidence.Low);
+        Is(d, "BT-31", null);
+        Is(d, "BT-48", "DE987654321", Confidence.Low);
+    }
+
+    [Fact]
+    public void An_address_with_the_id_of_somebody_else_than_the_sender_is_that_of_the_customer()
+    {
+        // The letterhead is a picture.
+        var d = Read($"Backstube Wendt AG\nHolstenstraße 88\n24103 Kiel\nUSt-IdNr.: DE987654321\n\nRechnungsnummer: RE-7001\n\n{Sums}\nHanse Testbank · USt-IdNr. DE123456789");
+
+        Is(d, "BT-27", null);
+        Is(d, "BT-44", "Backstube Wendt AG", Confidence.Low);
+        Is(d, "BT-31", "DE123456789");
+        Is(d, "BT-48", "DE987654321");
+    }
+
     [Fact]
     public void Two_addresses_without_any_evidence_stay_unsure()
     {
@@ -315,6 +422,34 @@ public class TextReadingTests
 
         Assert.Equal(("Wartung der Kühlanlage", "einschließlich Dichtheitsprüfung nach Vorschrift und Protokoll"), (line.Get("BT-153"), line.Get("BT-154")));
         Assert.Equal("Text Zeile 3, Zeile 4", line.Fields["BT-154"].Source);
+    }
+
+    // Printed with the numbers in the middle of the cell: beside a name of two rows they stand between them.
+    private const string Middle = "Pos.   Bezeichnung                  Menge   Einzelpreis     Betrag\n";
+
+    [Theory]
+    [InlineData(Middle + "1      Anfahrt                          1         45,00      45,00\n       Wartung Heizung\n2                                       2        180,00     360,00\n       Jahresinspektion\n", "Anfahrt||Wartung Heizung|Jahresinspektion")]
+    [InlineData(Middle + "       Wartung Heizung\n1                                       2        180,00     360,00\n       Jahresinspektion\n       Filter\n2                                       4         12,50      50,00\n       Luftfilter G4\n", "Wartung Heizung|Jahresinspektion|Filter|Luftfilter G4")]
+    [InlineData(Middle + "\n       Wartung Heizung\n1                                       2        180,00     360,00\n\n2      Anfahrt                          1         45,00      45,00\n       pauschal\n", "Wartung Heizung||Anfahrt|pauschal")]
+    [InlineData("Artikel                    Menge   Einzelpreis     Betrag\n\nTee\nBeutel 500 g                   4         14,90      59,60\nErnte 2026\n\nDuschgel\nKanister 5 Liter               2         31,50      63,00\nmit Pumpe\n", "Tee|Beutel 500 g Ernte 2026|Duschgel|Kanister 5 Liter mit Pumpe")]
+    public void A_name_around_its_numbers_belongs_to_them(string table, string expected)
+        => Assert.Equal(expected, string.Join('|', Read(table).Items(SemanticCatalog.Lines).Select(l => l.Get("BT-153") + "|" + l.Get("BT-154"))));
+
+    [Fact]
+    public void Text_that_belongs_to_one_of_two_lines_is_given_to_none()
+    {
+        var d = Read(Middle + "1      Anfahrt                          1         45,00      45,00\n       pauschal\n       Wartung Heizung\n2                                       2        180,00     360,00\n       Jahresinspektion\n\nNettobetrag                                              405,00\n");
+
+        Assert.Equal([("1", "Anfahrt", null, "45"), ("2", null, null, "360")], d.Items(SemanticCatalog.Lines).Select(l => (l.Get("BT-126"), l.Get("BT-153"), l.Get("BT-154"), l.Get("BT-131"))));
+        Assert.Contains(SemanticValidator.Validate(d, new ValidationOptions(false, new DateOnly(2026, 12, 26))).Findings, f => f is { RuleId: "BR-25", Severity: Severity.Warning, Location: "BG-25[2]/BT-153" });
+    }
+
+    [Fact]
+    public void A_transport_with_a_quantity_is_a_line_and_no_carried_sum()
+    {
+        var d = Read("Omschrijving   Aantal   Prijs   Totaal\nStalen balken   2   100,00   200,00\nTransport   1   75,00   75,00\n\nSubtotaal   275,00");
+
+        Assert.Equal(["Stalen balken", "Transport"], d.Items(SemanticCatalog.Lines).Select(l => l.Get("BT-153")));
     }
 
     [Fact]

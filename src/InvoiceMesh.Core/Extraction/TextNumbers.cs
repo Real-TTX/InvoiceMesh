@@ -42,6 +42,12 @@ internal static partial class TextNumbers
 
     public const string CurrencyCodes = "EUR|USD|GBP|CHF|SEK|NOK|DKK|PLN|CZK|HUF|RON|BGN|JPY|CNY|CAD|AUD|ISK|TRY";
 
+    /// <summary>
+    /// An amount, a quantity or a price has at most this many digits before its decimals. A longer group (a tracking number, an EAN, an SSCC, the number of a SIM card) is a name written in digits:
+    /// it counts nothing, and nothing is calculated with it.
+    /// </summary>
+    public const int MaxDigits = 12;
+
     private const string CurrencyMarks = @"CA?\$|US\$|A\$|€|£|\$|¥|zł|Kč|Ft|kr\.?|S?Fr\.?|" + CurrencyCodes;
 
     // Thousands are grouped by a dot, a comma, an apostrophe (Switzerland) or a space that does not break (France); a plain space is offered as a second reading only.
@@ -63,13 +69,18 @@ internal static partial class TextNumbers
     [GeneratedRegex(@"(?<![\p{L}\d.,/\-])\d{1,3}(?: \d{3})*$")]
     private static partial Regex GroupsBeforeRegex();
 
-    [GeneratedRegex(@"(?<![\d.,])\d[\d.'’ \u00A0\u202F]*,(?:\d{2}|-{1,2}|–)(?![\d.,])")]
+    // Read back from the separator, and not far: a page full of digits would otherwise be read again from every one of them.
+    [GeneratedRegex(@"(?<=(?<![\d.,])\d{1,9}(?:[.'’ \u00A0\u202F]\d{3}){0,3}),(?:\d{2}|-{1,2}|–)(?![\d.,])")]
     private static partial Regex CommaRegex();
 
-    [GeneratedRegex(@"(?<![\d.,])\d[\d,'’ \u00A0\u202F]*\.(?:\d{2}|-{1,2}|–)(?![\d.,])")]
+    [GeneratedRegex(@"(?<=(?<![\d.,])\d{1,9}(?:[,'’ \u00A0\u202F]\d{3}){0,3})\.(?:\d{2}|-{1,2}|–)(?![\d.,])")]
     private static partial Regex PointRegex();
 
-    [GeneratedRegex(@"\b\d{1,2}:\d{2}(?::\d{2})?\b|\S+@\S+|\bwww\.\S+|\bhttps?://\S+|(?<=\b(?:bis|zum|am|vom|den|ab|le|du|au|dal|al)\s)\d{1,2}\.\d{1,2}\.(?!\d)|§+\s*\d+")]
+    // More than MaxDigits digits, in one piece or in groups of three.
+    [GeneratedRegex(@"(?<!\d)\d{13,}(?:[.,]\d{1,2}(?!\d))?|(?<![\p{L}\d.,'’])\d{1,3}(?:[ .,'’\u00A0\u202F]\d{3}){4,}(?!\d)(?:[.,]\d{1,2}(?!\d))?")]
+    private static partial Regex LongNumberRegex();
+
+    [GeneratedRegex(@"\b\d{1,2}:\d{2}(?::\d{2})?\b|(?<!\S)[^\s@]+@\S+|\bwww\.\S+|\bhttps?://\S+|(?<=\b(?:bis|zum|am|vom|den|ab|le|du|au|dal|al)\s)\d{1,2}\.\d{1,2}\.(?!\d)|§+\s*\d+")]
     private static partial Regex NoNumberRegex();
 
     [GeneratedRegex(@"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b")]
@@ -119,6 +130,11 @@ internal static partial class TextNumbers
         foreach (Match m in TextValues.LabelledPhones(text))
         {
             Remove(m.Groups[1].Index, m.Groups[1].Length);
+        }
+
+        foreach (Match m in LongNumberRegex().Matches(text))
+        {
+            Remove(m.Index, m.Length);
         }
 
         return chars is null ? text : new string(chars);
@@ -182,23 +198,24 @@ internal static partial class TextNumbers
         string? currency = null;
         for (var round = 0; round < 2; round++)
         {
-            var before = text[..start];
-            if (!negative && SignRegex().Match(before) is { Success: true } sign && sign.Index >= floor)
+            if (!negative && SignRegex().Match(Before(text, start, out var from)) is { Success: true } sign && from + sign.Index >= floor)
             {
                 negative = true;
-                start = sign.Index;
-                before = text[..start];
+                start = from + sign.Index;
             }
 
-            if (currency is null && CurrencyBeforeRegex().Match(before) is { Success: true } c && c.Index >= floor)
+            if (currency is null && CurrencyBeforeRegex().Match(Before(text, start, out from)) is { Success: true } c && from + c.Index >= floor)
             {
                 currency = c.Groups["c"].Value;
-                start = c.Index;
+                start = from + c.Index;
             }
         }
 
         return currency;
     }
+
+    /// <summary>The end of what stands before a place: a sign and a currency are never further away than this.</summary>
+    private static string Before(string text, int end, out int from) => text[(from = Math.Max(0, end - 24))..end];
 
     private static bool Alone(string text, int start, int end)
         => (start == 0 || text[..start].EndsWith("  ", StringComparison.Ordinal)) && (end == text.Length || text[end..].StartsWith("  ", StringComparison.Ordinal));
@@ -222,15 +239,16 @@ internal static partial class TextNumbers
             return null;
         }
 
-        var groups = GroupsBeforeRegex().Match(text[..(m.Index - 1)]);
+        var groups = GroupsBeforeRegex().Match(Before(text, m.Index - 1, out var from));
         if (!groups.Success || groups.Value.StartsWith('0'))
         {
             return null;
         }
 
-        if (decimal.TryParse(groups.Value.Replace(" ", string.Empty, StringComparison.Ordinal), NumberStyles.None, CultureInfo.InvariantCulture, out var high))
+        var written = groups.Value.Replace(" ", string.Empty, StringComparison.Ordinal);
+        if (written.Length + 3 <= MaxDigits && decimal.TryParse(written, NumberStyles.None, CultureInfo.InvariantCulture, out var high))
         {
-            var start = groups.Index;
+            var start = from + groups.Index;
             var floor = before.Where(n => n.End <= start).Select(n => n.End).DefaultIfEmpty(0).Max();
             var left = Left(text, floor, ref start, out var negative);
             var joined = high * 1000 + value;
@@ -244,7 +262,13 @@ internal static partial class TextNumbers
     {
         other = null;
         decimals = 0;
+        value = 0;
         var last = digits.LastIndexOfAny(['.', ',']);
+        if (digits.Count(char.IsDigit) - (last < 0 ? 0 : digits.Length - last - 1) > MaxDigits)
+        {
+            return false;
+        }
+
         if (grouped)
         {
             var separator = digits[digits.IndexOfAny(['.', ',', '\'', '’', '\u00A0', '\u202F', '\u2009'])];

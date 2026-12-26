@@ -1,0 +1,50 @@
+OFFICINE GRAFICHE ALBATROS
+Viale Europa 101, 35127 Padova (PD)
+P.IVA 01234567890 - Tel. 049 555 0177
+
+Cliente:  Libreria Il Gabbiano snc
+          Piazza Duomo 4
+          37121 Verona (VR)
+
+FATTURA 2026/771                     Data 01/12/2026            Scadenza 31/12/2026
+
+Descrizione                               Quantità     Prezzo     Totale
+Catalogo primavera 2027
+                                               500       1,85     925,00
+96 pagine, brossura
+
+Segnalibri personalizzati
+                                              2000       0,06     120,00
+stampa fronte e retro
+
+Spese di spedizione                                                18,50
+Imponibile                                                      1.063,50
+IVA 4%                                                             42,54
+Totale da pagare                                             € 1.106,04
+%%
+BT-1 = 2026/771
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = EUR
+BT-9 = 2026-12-31
+BT-27 = OFFICINE GRAFICHE ALBATROS
+BT-32 = 01234567890
+BT-35 = Viale Europa 101
+BT-37 = Padova
+BT-38 = 35127
+BT-39 = PD
+BT-42 = 049 555 0177
+BT-44 = Libreria Il Gabbiano snc
+BT-50 = Piazza Duomo 4
+BT-52 = Verona
+BT-53 = 37121
+BT-54 = VR
+BT-108 = 18.5
+BT-109 = 1063.5
+BT-110 = 42.54
+BT-112 = 1106.04
+BT-115 = 1106.04
+% 4 | 1063.5 | 42.54
++ Spese di spedizione | | 18.5
+> 1 | Catalogo primavera 2027 | 500 | | 1.85 | | 925 | 96 pagine, brossura
+> 2 | Segnalibri personalizzati | 2000 | | 0.06 | | 120 | stampa fronte e retro

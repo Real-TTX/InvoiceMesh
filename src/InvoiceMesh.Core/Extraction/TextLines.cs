@@ -24,13 +24,22 @@ public static class TextLines
 
     private const double ParagraphGap = 1.8;
 
+    /// <summary>How many rows above a word are looked at for the one it stands in; words that are raised or lowered a little lie between two rows.</summary>
+    private const int RowsBack = 12;
+
     public static List<PlacedLine> Build(IReadOnlyList<PlacedWord> words)
     {
         var rows = new List<List<int>>();
         foreach (var index in Enumerable.Range(0, words.Count).OrderBy(i => words[i].Baseline).ThenBy(i => words[i].Left))
         {
+            // The words come from the top down, so the row of a word is one of the last ones, or it is a new one.
             var word = words[index];
-            var row = rows.LastOrDefault(r => Math.Abs(words[r[0]].Baseline - word.Baseline) <= Math.Max(1, 0.25 * Math.Min(word.Size, words[r[0]].Size)));
+            List<int>? row = null;
+            for (var i = rows.Count - 1; i >= Math.Max(0, rows.Count - RowsBack) && row is null; i--)
+            {
+                row = Math.Abs(words[rows[i][0]].Baseline - word.Baseline) <= Math.Max(1, 0.25 * Math.Min(word.Size, words[rows[i][0]].Size)) ? rows[i] : null;
+            }
+
             if (row is null)
             {
                 rows.Add([index]);
@@ -50,7 +59,13 @@ public static class TextLines
             var sb = new StringBuilder();
             foreach (var cell in cells[i])
             {
-                var column = (int)Math.Round((cell.Left - left) / unit);
+                if (sb.Length > PageText.MaxLineLength)
+                {
+                    break; // the line is cut there anyway
+                }
+
+                // A word can be placed miles beside the page; the line does not get longer than one can be.
+                var column = (int)Math.Min(Math.Round((cell.Left - left) / unit), PageText.MaxLineLength);
                 sb.Append(' ', Math.Max(sb.Length == 0 ? 0 : 2, column - sb.Length));
                 sb.Append(cell.Text);
             }

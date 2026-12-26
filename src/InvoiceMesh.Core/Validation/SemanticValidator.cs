@@ -41,6 +41,15 @@ public static partial class SemanticValidator
     }
 
     /// <summary>
+    /// A credit note from paper whose amounts are printed with a minus. In an electronic credit note (type 381) the amounts have none: there a minus says that the customer has to pay. Which of the two
+    /// is right is not for the program to decide, so there is no XRechnung until a person changed the amounts or the kind. Null when nothing contradicts itself.
+    /// </summary>
+    public static Finding? CreditNoteWithMinus(SemanticDocument doc, Severity severity, CheckScope scope)
+        => doc.Get("BT-3") is { } type && CodeLists.CreditNoteTypes.Contains(type) && new[] { "BT-112", "BT-115", "BT-109" }.FirstOrDefault(id => doc.Decimal(id) is < 0) is { } amount
+            ? new Finding("PLAUS-CREDIT", severity, scope, "Die Beträge der Gutschrift haben ein Minus. In einer XRechnung hieße das, dass der Kunde zahlen muss. Trage sie ohne Minus ein oder wähle als Rechnungsart „Korrekturrechnung“ (384).", "BT-3", doc.Get(amount))
+            : null;
+
+    /// <summary>
     /// The findings about items with the place the item has in the corrected model: the rules see the document without the lines a person deleted
     /// (<see cref="SemanticDocument.WithoutEmptyItems()"/>), a page needs the key under which the value can be changed.
     /// </summary>
@@ -146,7 +155,7 @@ public static partial class SemanticValidator
             }
         }
 
-        /// <summary>Quantity times price, with the allowances and charges of the line; null when one of the two is not there.</summary>
+        /// <summary>Quantity times price, with the allowances and charges of the line; null when one of the two is not there, or when they are so large that no amount comes out of them.</summary>
         private static decimal? ExpectedNet(SemanticItem line)
         {
             if (line.Decimal("BT-129") is not { } quantity || line.Decimal("BT-146") is not { } price)
@@ -155,6 +164,11 @@ public static partial class SemanticValidator
             }
 
             var basis = line.Decimal("BT-149") is { } b && b > 0 ? b : 1m;
+            if (Math.Abs((double)quantity * (double)price) / Math.Min(1, (double)basis) > 1e20)
+            {
+                return null;
+            }
+
             return Round(quantity * price / basis) - line.Items(SemanticCatalog.LineAllowances).Sum(a => a.Decimal("BT-136") ?? 0) + line.Items(SemanticCatalog.LineCharges).Sum(c => c.Decimal("BT-141") ?? 0);
         }
 
@@ -270,16 +284,34 @@ public static partial class SemanticValidator
             if (net is { } n109 && gross is { } g112)
             {
                 var expected = n109 + (tax ?? 0);
-                Rule("BR-CO-15", Differs(expected, g112), Severity.Error, () => Sum(Named("BT-112"), g112, "Netto + Umsatzsteuer", expected), "BT-112", Money(g112));
+                Rule("BR-CO-15", Differs(expected, g112), _isPaper ? Severity.Warning : Severity.Error,
+                    () => _isPaper ? $"Netto und Umsatzsteuer ergeben {Money(expected)}, der Gesamtbetrag der Rechnung ist {Money(g112)}. {Unassigned()}" : Sum(Named("BT-112"), g112, "Netto + Umsatzsteuer", expected), "BT-112", Money(g112));
             }
 
             if (gross is { } t112 && d.Decimal("BT-115") is { } due)
             {
                 var others = d.Items(SemanticCatalog.ThirdPartyPayments).Sum(p => p.Decimal("BT-DEX-002") ?? 0);
                 var expected = t112 - (d.Decimal("BT-113") ?? 0) + (d.Decimal("BT-114") ?? 0) + others;
-                Rule(others == 0 ? "BR-CO-16" : "BR-DEX-09", Differs(expected, due), Severity.Error, () => Sum(Named("BT-115"), due, "Gesamtbetrag − Anzahlung + Rundung", expected), "BT-115", Money(due));
+                Rule(others == 0 ? "BR-CO-16" : "BR-DEX-09", Differs(expected, due), _isPaper ? Severity.Warning : Severity.Error,
+                    () => _isPaper ? $"Nach dem Gesamtbetrag sind {Money(expected)} zu zahlen, der Zahlbetrag der Rechnung ist {Money(due)}. {Unassigned()}" : Sum(Named("BT-115"), due, "Gesamtbetrag − Anzahlung + Rundung", expected), "BT-115", Money(due));
+            }
+
+            if (_isPaper)
+            {
+                Rules.Add("PLAUS-CREDIT");
+                if (CreditNoteWithMinus(d, Severity.Warning, scope) is { } minus)
+                {
+                    findings.Add(minus);
+                }
             }
         }
+
+        /// <summary>
+        /// Why the totals of a paper invoice do not add up: the invoice can be right and the reader did not understand one of its rows. So it is a warning, and it names the row when there is one.
+        /// </summary>
+        private string Unassigned() => d.Unassigned is { Count: > 0 } rows
+            ? $"Nicht zugeordnet: {string.Join(", ", rows.Select(r => $"„{r.Words}“ {Money(r.Amount)} (Zeile {r.Line})"))}."
+            : "Vielleicht wurde ein Betrag nicht oder falsch erkannt.";
 
         private void CheckCodes()
         {

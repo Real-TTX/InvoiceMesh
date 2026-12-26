@@ -1,0 +1,37 @@
+Panetteria Ticinella Sagl                   Fattura
+Via Cantonale 8                             N. 2026-207
+6900 Lugano                                 Data 30.11.2026
+
+Hotel Lido SA
+Riva Paradiso 12
+6902 Paradiso
+
+Articolo                           Quantità     Prezzo     Importo CHF
+Panini al latte                         240       0.86          206.40
+Torta di pane, intera                     6      24.00          144.00
+
+Totale netto                                                    350.40
+IVA 2.6%                                                          9.11
+Arrotondamento                                                   -0.01
+Totale CHF                                                      359.50
+%%
+BT-1 = 2026-207
+BT-2 = 2026-11-30
+BT-3 = 380
+BT-5 = CHF
+BT-27 = Panetteria Ticinella Sagl
+BT-35 = Via Cantonale 8
+BT-37 = Lugano
+BT-38 = 6900
+BT-44 = Hotel Lido SA
+BT-50 = Riva Paradiso 12
+BT-52 = Paradiso
+BT-53 = 6902
+BT-109 = 350.4
+BT-110 = 9.11
+BT-112 = 359.51
+BT-114 = -0.01
+BT-115 = 359.5
+% 2.6 | 350.4 | 9.11
+> 1 | Panini al latte | 240 | | 0.86 | | 206.4
+> 2 | Torta di pane, intera | 6 | | 24 | | 144

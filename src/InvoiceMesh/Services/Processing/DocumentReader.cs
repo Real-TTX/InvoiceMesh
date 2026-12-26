@@ -17,8 +17,11 @@ namespace InvoiceMesh.Services.Processing;
 /// </summary>
 public sealed class DocumentReader(ConfigStore config, SpecificationProvider specs, ILogger<DocumentReader> logger) : IDisposable
 {
-    /// <summary>Reading the text of a PDF takes a second. What takes longer than this waits with the scans and no longer holds up the others.</summary>
-    internal TimeSpan QuickLimit { get; init; } = TimeSpan.FromSeconds(45);
+    /// <summary>
+    /// Reading the text of a PDF takes a second. What takes longer than this waits with the scans, where it gets its full time, and no longer holds up the others: this is how long a single file can
+    /// keep everybody waiting.
+    /// </summary>
+    internal TimeSpan QuickLimit { get; init; } = TimeSpan.FromSeconds(15);
 
     /// <summary>The text recognition keeps to its own limit; this one is for what does not end by itself.</summary>
     internal TimeSpan FullLimit { get; init; } = TesseractOcr.DocumentLimit + TimeSpan.FromMinutes(3);

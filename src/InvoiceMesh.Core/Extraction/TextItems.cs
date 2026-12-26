@@ -29,27 +29,66 @@ internal sealed partial class TextItems
 {
     // ------------------------------------------------------------------------------------------------------------ the words of a table head
 
-    private static Regex Title(string pattern) => new($@"^(?:{pattern})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // Compiled at build time: the words of every row are held against all of these titles.
+    private const string Open = "^(?:";
+
+    private const string Close = ")$";
+
+    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
     private const string Vat = @"(?:mwst|ust|mehrwertsteuer|umsatzsteuer|steuer|vat|tax|tva|iva|btw|moms|mva|dph)";
+
+    [GeneratedRegex(Open + @"pos(?:ition)?(?:\.?\s?-?nr)?|nr|lfd\.?\s?(?:nr)?|lp|l\.p|no|n[°º]|#|rang|č|line|zeile" + Close, Options)]
+    private static partial Regex PositionTitle { get; }
+
+    [GeneratedRegex(Open + @"art(?:ikel)?\.?\s?-?\s?(?:nr|no|nummer|code)|best(?:ell)?\.?-?\s?nr|code|codice|código|cod|sku|ref(?:erence|erencia)?|réf(?:érence)?|material(?:nr|nummer)?|(?:product|item|part)\s(?:code|no|id|number|#)|ean|gtin|bar\s?code|upc|kód|varenr|artnr|artikelnummer" + Close, Options)]
+    private static partial Regex ArticleTitle { get; }
+
+    [GeneratedRegex(Open + Vat + @"\.?\s?-?\s?(?:betrag|amount|bedrag)|kwota\svat|montant\stva|importe\siva|částka\sdph" + Close, Options)]
+    private static partial Regex TaxAmountTitle { get; }
+
+    [GeneratedRegex(Open + Vat + @"\.?(?:\s?-?\s?(?:satz|rate|sats))?|taux(?:\s(?:de\s)?tva)?|steuersatz|stawka(?:\svat)?|sazba(?:\sdph)?|aliquota|tipo(?:\siva)?" + Close, Options)]
+    private static partial Regex VatTitle { get; }
+
+    [GeneratedRegex(Open + @"menge|anzahl|anz|stück(?:zahl)?|stk|stunden|std|tage|qty|quantity|hours|hrs|days|units|qté|qte|quantité|nombre|heures|cantidad|cant|uds|unidades|horas|quantità|q\.?\s?tà|qta|ore|aantal|uren|uur|antal|antall|timer|timmar|ilość|množství|počet|quantidade|qtde?" + Close, Options)]
+    private static partial Regex QuantityTitle { get; }
+
+    [GeneratedRegex(Open + @"einheit|einh|eh|me|unit|unité|unidad|u\.?\s?m|eenheid|enhet|enhed|j\.?\s?m|mj|unidade|un" + Close, Options)]
+    private static partial Regex UnitTitle { get; }
+
+    [GeneratedRegex(Open + @"rabatt|rab|nachlass|discount|disc|remise|rem|descuento|dto|sconto|korting|rabat|sleva|desconto" + Close, Options)]
+    private static partial Regex DiscountTitle { get; }
+
+    [GeneratedRegex(Open + @"(?:einzel|stück|netto|e|einheits|listen|grund|vk)-?\s?preis(?:\snetto|\sexkl\.?\smwst)?|preis(?:\s?/\s?\p{L}+|\s(?:pro|je|per)\s\p{L}+)?|ep|einzel|ansatz|satz|stundensatz|unit\s(?:price|cost|rate)(?:\s.*)?|price(?:\s(?:per\sunit|each|ea))?|rate|cost|each|p\.?\s?u\.?(?:\sht)?|prix(?:\s(?:unitaire|unit|u))?\.?(?:\sht)?|tarif|precio(?:\s(?:unitario|unit|ud))?|prezzo(?:\s(?:unitario|unit))?|(?:eenheids|stuks)?prijs(?:\sper\s\p{L}+)?|[àa]-?\s?pris|(?:enhets|styck|stk|styk|enheds)?-?pris|cena(?:\s(?:netto|jedn(?:ostkowa)?|jednostkowa(?:\snetto)?|za\s\p{L}+|jedn\.?\snetto))?|preço(?:\s(?:unitário|unit))?" + Close, Options)]
+    private static partial Regex PriceTitle { get; }
+
+    [GeneratedRegex(Open + @"brutto(?:betrag|preis|wert)?|gesamt\sbrutto|(?:total|montant)\sttc|gross(?:\s(?:amount|total))?|wartość\sbrutto|total\sincl.*|celkem\ss\sdph" + Close, Options)]
+    private static partial Regex GrossTitle { get; }
+
+    [GeneratedRegex(Open + @"(?:gesamt|netto|rechnungs|zeilen|positions|end)?-?(?:betrag|preis|summe|wert|total)(?:\snetto)?|gesamt(?:\snetto|\sexkl\.?\smwst)?|gp|g-preis|netto|total(?:\s(?:ht|net|price|amount|excl\.?\s\p{L}+))?|amount(?:\snet)?|line\stotal|ext(?:ended|ension)(?:\s(?:price|amount|cost))?|net(?:\s(?:amount|value|total|price))?|value|montant(?:\sht)?|importe|importo(?:\snetto)?|totale|imponibile|bedrag|totaal|(?:netto)?belopp|summa|beløb|beløp|sum|wartość(?:\snetto)?|celkem(?:\sbez\sdph)?|valor" + Close, Options)]
+    private static partial Regex AmountTitle { get; }
+
+    [GeneratedRegex(Open + @"(?:artikel|leistungs?|produkt|waren?|positions)?-?(?:bezeichnung|beschreibung)|artikel|leistung(?:en)?|produkt|ware|text|tätigkeit|gegenstand|description(?:\s(?:of\s)?(?:goods|services|work))?|items?(?:\sdescription)?|details?|services?|product|particulars|activity|désignation|designation|libellé|prestations?|article|descripción|concepto|producto|artículo|descrizione|prodotto|articolo|servizio|omschrijving|beskrivning|benämning|beskrivelse|varebeskrivelse|vare|nazwa(?:\s(?:towaru|usługi|towaru\s?(?:/|lub|i)\s?usługi))?|popis|název|označení(?:\sdodávky)?|descrição|designação" + Close, Options)]
+    private static partial Regex DescriptionTitle { get; }
 
     // The order matters: "Nettopreis" is a price before it is an amount.
     private static readonly (ColumnKind Kind, Regex Title)[] Titles =
     [
-        (ColumnKind.Position, Title(@"pos(?:ition)?(?:\.?\s?-?nr)?|nr|lfd\.?\s?(?:nr)?|lp|l\.p|no|n[°º]|#|rang|č|line|zeile")),
-        (ColumnKind.Article, Title(@"art(?:ikel)?\.?\s?-?\s?(?:nr|no|nummer|code)|best(?:ell)?\.?-?\s?nr|code|codice|código|cod|sku|ref(?:erence|erencia)?|réf(?:érence)?|material(?:nr|nummer)?|(?:product|item|part)\s(?:code|no|id|number|#)|ean|gtin|kód|varenr|artnr|artikelnummer")),
-        (ColumnKind.TaxAmount, Title(Vat + @"\.?\s?-?\s?(?:betrag|amount|bedrag)|kwota\svat|montant\stva|importe\siva|částka\sdph")),
-        (ColumnKind.Vat, Title(Vat + @"\.?(?:\s?-?\s?(?:satz|rate|sats))?|taux(?:\s(?:de\s)?tva)?|steuersatz|stawka(?:\svat)?|sazba(?:\sdph)?|aliquota|tipo(?:\siva)?")),
-        (ColumnKind.Quantity, Title(@"menge|anzahl|anz|stück(?:zahl)?|stk|stunden|std|tage|qty|quantity|hours|hrs|days|units|qté|qte|quantité|nombre|heures|cantidad|cant|uds|unidades|horas|quantità|q\.?\s?tà|qta|ore|aantal|uren|uur|antal|antall|timer|timmar|ilość|množství|počet|quantidade|qtde?")),
-        (ColumnKind.Unit, Title(@"einheit|einh|eh|me|unit|unité|unidad|u\.?\s?m|eenheid|enhet|enhed|j\.?\s?m|mj|unidade|un")),
-        (ColumnKind.Discount, Title(@"rabatt|rab|nachlass|discount|disc|remise|rem|descuento|dto|sconto|korting|rabat|sleva|desconto")),
-        (ColumnKind.Price, Title(@"(?:einzel|stück|netto|e|einheits|listen|grund|vk)-?\s?preis(?:\snetto|\sexkl\.?\smwst)?|preis(?:\s?/\s?\p{L}+|\s(?:pro|je|per)\s\p{L}+)?|ep|einzel|ansatz|satz|stundensatz|unit\s(?:price|cost|rate)(?:\s.*)?|price(?:\s(?:per\sunit|each))?|rate|cost|each|p\.?\s?u\.?(?:\sht)?|prix(?:\s(?:unitaire|unit|u))?\.?(?:\sht)?|tarif|precio(?:\s(?:unitario|unit|ud))?|prezzo(?:\s(?:unitario|unit))?|(?:eenheids|stuks)?prijs(?:\sper\s\p{L}+)?|[àa]-?\s?pris|(?:enhets|styck|stk|styk|enheds)?-?pris|cena(?:\s(?:netto|jedn(?:ostkowa)?|jednostkowa(?:\snetto)?|za\s\p{L}+|jedn\.?\snetto))?|preço(?:\s(?:unitário|unit))?")),
-        (ColumnKind.Gross, Title(@"brutto(?:betrag|preis|wert)?|gesamt\sbrutto|(?:total|montant)\sttc|gross(?:\s(?:amount|total))?|wartość\sbrutto|total\sincl.*|celkem\ss\sdph")),
-        (ColumnKind.Amount, Title(@"(?:gesamt|netto|rechnungs|zeilen|positions|end)?-?(?:betrag|preis|summe|wert|total)(?:\snetto)?|gesamt(?:\snetto|\sexkl\.?\smwst)?|gp|g-preis|netto|total(?:\s(?:ht|net|price|amount|excl\.?\s\p{L}+))?|amount(?:\snet)?|line\stotal|net(?:\s(?:amount|value|total|price))?|value|montant(?:\sht)?|importe|importo(?:\snetto)?|totale|imponibile|bedrag|totaal|(?:netto)?belopp|summa|beløb|beløp|sum|wartość(?:\snetto)?|celkem(?:\sbez\sdph)?|valor")),
-        (ColumnKind.Description, Title(@"(?:artikel|leistungs?|produkt|waren?|positions)?-?(?:bezeichnung|beschreibung)|artikel|leistung(?:en)?|produkt|ware|text|tätigkeit|gegenstand|description(?:\s(?:of\s)?(?:goods|services|work))?|items?(?:\sdescription)?|details?|services?|product|particulars|activity|désignation|designation|libellé|prestations?|article|descripción|concepto|producto|artículo|descrizione|prodotto|articolo|servizio|omschrijving|beskrivning|benämning|beskrivelse|varebeskrivelse|vare|nazwa(?:\s(?:towaru|usługi|towaru\s?(?:/|lub|i)\s?usługi))?|popis|název|označení(?:\sdodávky)?|descrição|designação")),
+        (ColumnKind.Position, PositionTitle),
+        (ColumnKind.Article, ArticleTitle),
+        (ColumnKind.TaxAmount, TaxAmountTitle),
+        (ColumnKind.Vat, VatTitle),
+        (ColumnKind.Quantity, QuantityTitle),
+        (ColumnKind.Unit, UnitTitle),
+        (ColumnKind.Discount, DiscountTitle),
+        (ColumnKind.Price, PriceTitle),
+        (ColumnKind.Gross, GrossTitle),
+        (ColumnKind.Amount, AmountTitle),
+        (ColumnKind.Description, DescriptionTitle),
     ];
 
-    private static readonly Regex HourTitle = Title(@"stunden|std|hours|hrs|heures|horas|ore|uren|uur|timer|timmar|stundensatz");
+    [GeneratedRegex(Open + @"stunden|std|hours|hrs|heures|horas|ore|uren|uur|timer|timmar|stundensatz" + Close, Options)]
+    private static partial Regex HourTitle { get; }
 
     [GeneratedRegex(@"\([^)]*\)|\b(?:" + TextNumbers.CurrencyCodes + @")\b|[€£$%]|\bin\b")]
     private static partial Regex TitleNoiseRegex();
@@ -86,11 +125,11 @@ internal sealed partial class TextItems
     [GeneratedRegex(@"\s*(?:/|&|\+)\s*|\s+(?:und|and|et|y|e|en|og|och)\s+", RegexOptions.IgnoreCase)]
     private static partial Regex BothRegex();
 
-    private sealed record Column(ColumnKind Kind, int Start, int End, string Title);
+    internal sealed record Column(ColumnKind Kind, int Start, int End, string Title);
 
     /// <param name="LastRow">The last row of the head; a head can take two.</param>
     /// <param name="Placed">The cells of the head are the columns; false when the head is only a row of words.</param>
-    private sealed record Head(int FirstRow, int LastRow, IReadOnlyList<Column> Columns, bool Placed)
+    internal sealed record Head(int FirstRow, int LastRow, IReadOnlyList<Column> Columns, bool Placed)
     {
         public bool Has(ColumnKind kind) => Columns.Any(c => c.Kind == kind);
     }
@@ -143,11 +182,7 @@ internal sealed partial class TextItems
     private readonly List<Line> _lines = [];
     private Head? _head;
 
-    private TextItems(TextPage page, SemanticDocument doc)
-    {
-        _page = page;
-        _sums = TextSums.All(page, doc);
-    }
+    private TextItems(TextPage page, List<TextSums.Sum> sums) => (_page, _sums) = (page, sums);
 
     /// <summary>The rows that belong to the table (its head, its lines and what stands below them), so that nothing else is read from them.</summary>
     public IReadOnlySet<int> Rows => _rows;
@@ -162,9 +197,10 @@ internal sealed partial class TextItems
 
     public decimal? Sum => _lines.Count == 0 ? null : _lines.Sum(l => l.Amount);
 
-    public static TextItems Read(TextPage page, SemanticDocument doc)
+    /// <param name="sums">The sums of the text, against which the lines are checked.</param>
+    public static TextItems Read(TextPage page, List<TextSums.Sum> sums)
     {
-        var items = new TextItems(page, doc);
+        var items = new TextItems(page, sums);
         items.ReadWithHead();
         if (items._lines.Count == 0)
         {
@@ -178,10 +214,25 @@ internal sealed partial class TextItems
     /// <summary>Whether a row is the head of a table of lines.</summary>
     public static bool IsHead(TextPage page, int row) => HeadAt(page, row) is not null;
 
+    /// <summary>More columns than any table of an invoice has.</summary>
+    private const int MaxColumns = 24;
+
+    private const int MaxWords = 16;
+
     private static Head? HeadAt(TextPage page, int index)
     {
+        if (!page.Heads.TryGetValue(index, out var head))
+        {
+            page.Heads[index] = head = FindHead(page, index);
+        }
+
+        return head;
+    }
+
+    private static Head? FindHead(TextPage page, int index)
+    {
         var row = page.Rows[index];
-        if (row.Numbers.Any(n => n.IsMoney))
+        if (row.Numbers.Any(n => n.IsMoney) || row.Cells.Count > MaxColumns)
         {
             return null;
         }
@@ -213,24 +264,29 @@ internal sealed partial class TextItems
         }
 
         // Text recognition can lose the gaps: then the words of the row in their order are the head.
-        var found = TitlesOf(row.Text, 0, out var words, out var known);
-        return words is >= 3 and <= 16 && found.Count >= 3 && known * 10 >= words * 7 && IsHead(found) ? new Head(index, index, Settle(found), false) : null;
+        return TitlesOf(row.Text, 0, 3) is { Count: >= 3 } found && IsHead(found) ? new Head(index, index, Settle(found), false) : null;
     }
 
     /// <summary>Titles that stand so close that they became one cell ("Pos Bezeichnung"), when every word of it is part of a title.</summary>
-    private static List<Column>? Split(TextCell cell)
-    {
-        var titles = TitlesOf(cell.Text, cell.Start, out var words, out var known);
-        return titles.Count > 1 && known == words ? titles : null;
-    }
+    private static List<Column>? Split(TextCell cell) => TitlesOf(cell.Text, cell.Start, 0) is { Count: > 1 } titles ? titles : null;
 
-    private static List<Column> TitlesOf(string text, int start, out int count, out int known)
+    /// <summary>The titles in a row of words; null when more than so many tenths of the words belong to none. Most rows are sentences and names, and their first words show it.</summary>
+    private static List<Column>? TitlesOf(string text, int start, int unknown)
     {
-        var words = WordRegex().Matches(text).ToList();
-        var found = new List<Column>();
-        (count, known) = (words.Count, 0);
-        for (var i = 0; i < words.Count;)
+        var words = WordRegex().Matches(text);
+        if (words.Count > MaxWords)
         {
+            return null;
+        }
+
+        var found = new List<Column>();
+        for (int i = 0, known = 0; i < words.Count;)
+        {
+            if ((i - known) * 10 > words.Count * unknown)
+            {
+                return null;
+            }
+
             var taken = 1;
             var kind = ColumnKind.Other;
             for (var n = Math.Min(3, words.Count - i); n >= 1 && kind == ColumnKind.Other; n--)
@@ -246,6 +302,10 @@ internal sealed partial class TextItems
             }
 
             i += taken;
+            if (i == words.Count && (i - known) * 10 > words.Count * unknown)
+            {
+                return null;
+            }
         }
 
         return found;
@@ -269,6 +329,12 @@ internal sealed partial class TextItems
         if (texts.Count > 1 && !columns.Any(c => c.Kind == ColumnKind.Article))
         {
             Change(texts[0], ColumnKind.Article);
+        }
+
+        // "Art." before the descriptions is short for the article; in German it can also be a kind of thing, so a value counts only with a digit in it.
+        if (texts.Count == 1 && !columns.Any(c => c.Kind == ColumnKind.Article) && columns.FindIndex(c => c.Kind == ColumnKind.Other && Normal(c.Title).Equals("art", StringComparison.OrdinalIgnoreCase)) is var first and >= 0 && first < texts[0])
+        {
+            Change(first, ColumnKind.Article);
         }
 
         var prices = columns.Select((c, i) => (c.Kind, i)).Where(c => c.Kind == ColumnKind.Price).Select(c => c.i).ToList();
@@ -429,9 +495,20 @@ internal sealed partial class TextItems
         }
 
         name = Tidy(name);
-        if (name.Count(char.IsLetter) < 2 && !nameless)
+        if (name.Count(char.IsLetter) < 2)
         {
-            return null;
+            if (!nameless)
+            {
+                return null;
+            }
+
+            // Nothing but numbers: the one before the quantity counts the lines, when the table has a column for that.
+            if (position is null && map is null && head?.Has(ColumnKind.Position) == true && q is not null && row.Numbers[0] is { IsMoney: false, IsPercent: false, IsGlued: false, Decimals: 0 } counted && counted.End <= q.Start && counted.Value < 10_000)
+            {
+                position = row.Text[counted.Start..counted.End].Trim();
+            }
+
+            name = string.Empty;
         }
 
         var rate = percents.Where(n => discount is null || n != discount).Select(n => (n, Kind: map?[row.Cells.Last(c => c.Start <= n.Start || c.Index == 0).Index].Kind))
@@ -494,26 +571,46 @@ internal sealed partial class TextItems
         return tokens;
     }
 
+    private const int MaxPercents = 4;
+
     /// <summary>Finds quantity, price and amount among the numbers of a row by quantity × price = amount, with a discount in percent when the row has one.</summary>
     private static (Token? Quantity, Token? Price, Token? Amount, TextNumber? Discount) Prove(TextRow row, List<Token> tokens, Func<Token, ColumnKind?> at, List<TextNumber> percents, int positionEnd)
     {
         (Token? Quantity, Token? Price, Token? Amount, TextNumber? Discount) best = default;
         var bestScore = 0;
-        foreach (var a in tokens.Where(t => t.Value != 0))
+        var numbers = tokens.Where(t => t.Value != 0).ToArray();
+        var values = Array.ConvertAll(numbers, t => (double)t.Value);
+
+        // A discount and a rate of tax: a row with more percentages than that is no line.
+        var discounts = percents.Where(d => d.Value is > 0 and <= 100).Take(MaxPercents + 1).ToList() is { Count: <= MaxPercents } few ? few : [];
+        for (var i = 0; i < numbers.Length; i++)
         {
-            foreach (var p in tokens.Where(t => t.End <= a.Start && t.Value != 0))
+            for (var j = 0; j < numbers.Length; j++)
             {
-                foreach (var q in tokens.Where(t => (t.End <= p.Start || t.Start >= p.End && t.End <= a.Start) && t.Value != 0))
+                for (var k = 0; k < numbers.Length && numbers[j].End <= numbers[i].Start; k++)
                 {
+                    // Every number is tried with every other: what is far from the amount goes first, before anything is looked at.
+                    var (wanted, given) = (Math.Abs(values[i]), Math.Abs(values[j] * values[k]));
+                    if (given < wanted * 0.996 - 0.01 || discounts.Count == 0 && given > wanted * 1.004 + 0.01)
+                    {
+                        continue;
+                    }
+
+                    var (a, p, q) = (numbers[i], numbers[j], numbers[k]);
+                    if (!(q.End <= p.Start || q.Start >= p.End && q.End <= a.Start))
+                    {
+                        continue;
+                    }
+
                     // Every digit has to be explained: "1 400,00   2 800,00" is not 400 × 2 = 800, because nothing says what the 1 is.
                     if (LeavesDigits(a, p, q) || LeavesDigits(p, a, q) || LeavesDigits(q, a, p))
                     {
                         continue;
                     }
 
-                    foreach (var d in percents.Prepend(null))
+                    foreach (var d in discounts.Prepend(null))
                     {
-                        if (d is not null && (d.Value is <= 0 or > 100 || d.Start < Math.Min(q.Start, p.Start)))
+                        if (d is not null && d.Start < Math.Min(q.Start, p.Start))
                         {
                             continue;
                         }
@@ -572,7 +669,7 @@ internal sealed partial class TextItems
         if (map is not null)
         {
             var unit = row.Cells.FirstOrDefault(c => map[c.Index].Kind == ColumnKind.Unit);
-            return unit is not null ? TextInvoiceExtractor.UnitCode(unit.Text) : map[cell.Index] is { Kind: ColumnKind.Quantity } c && HourTitle.IsMatch(Normal(c.Title)) ? "HUR" : null;
+            return unit is not null ? TextInvoiceExtractor.UnitCode(unit.Text) ?? (unit.Text.Trim().TrimEnd('.') == "mt" && map.Values.Any(c => ItalianTitleRegex().IsMatch(c.Title)) ? "MTR" : null) : map[cell.Index] is { Kind: ColumnKind.Quantity } c && HourTitle.IsMatch(Normal(c.Title)) ? "HUR" : null;
         }
 
         if (row.Cells.ElementAtOrDefault(cell.Index + 1) is { } next && next.Start < to && TextInvoiceExtractor.UnitCode(next.Text) is { } code)
@@ -582,6 +679,10 @@ internal sealed partial class TextItems
 
         return head?.Columns.FirstOrDefault(c => c.Kind == ColumnKind.Quantity) is { } quantity && HourTitle.IsMatch(Normal(quantity.Title)) ? "HUR" : null;
     }
+
+    // "mt" is a metre in Italy and a tonne elsewhere.
+    [GeneratedRegex(@"(?<!\p{L})(?:prezzo|importo|q\.?\s?tà|quantità|descrizione)(?!\p{L})", RegexOptions.IgnoreCase)]
+    private static partial Regex ItalianTitleRegex();
 
     // ------------------------------------------------------------------------------------------------------------ a table with a head
 
@@ -625,11 +726,33 @@ internal sealed partial class TextItems
         Line? current = null;
         (string Position, string Text, TextRow Row)? pending = null;
         var headings = false;
+        var (texts, unclear) = TextsBesideNumbers(head, end);
+        var taken = texts.Values.SelectMany(t => t).ToHashSet();
+        taken.UnionWith(unclear);
+        _rows.UnionWith(unclear);
         for (var i = head.LastRow + 1; i < end; i++)
         {
             var row = _page.Rows[i];
-            var label = SumOf(row);
-            if (label.Kind == SumKind.Carry)
+            if (taken.Contains(i))
+            {
+                continue; // the name of a line whose numbers stand in the middle of it, or text that belongs to one of two lines
+            }
+
+            if (texts.TryGetValue(i, out var beside) && LineOf(row, head, nameless: true) is { } centred)
+            {
+                current = Named(centred, beside);
+                pending = null;
+                _lines.Add(current);
+                _rows.Add(i);
+                _rows.UnionWith(beside);
+                current = null;
+                continue;
+            }
+
+            var label = row.Label;
+
+            // "Transport" is what is carried to the next page, and what a carrier takes: with a quantity and a price it is a line.
+            if (label.Kind == SumKind.Carry && LineOf(row, head) is not { Proven: true, Quantity: not null, Price: not null })
             {
                 _rows.Add(i);
                 current = null;
@@ -713,37 +836,206 @@ internal sealed partial class TextItems
         }
     }
 
-    private static Line With(Line l, string position, string name, string where)
+    // ------------------------------------------------------------------------------------------------------------ numbers in the middle of their text
+
+    /// <summary>No name has more rows than this beside its numbers; what is longer is the text after the table.</summary>
+    private const int MaxBeside = 12;
+
+    /// <summary>A row of numbers in a table and the rows of text above it, up to the row of numbers before.</summary>
+    /// <param name="IsNameless">Nothing but numbers stands in it: its name can only be above or below.</param>
+    /// <param name="IsCounted">It has a position, so what stands beside that is its name.</param>
+    private sealed record Numbers(int Row, bool IsNameless, bool IsCounted, List<int> Above);
+
+    /// <summary>
+    /// Many tables put the numbers of a line in the middle of its cell. Beside a name of two rows they stand in a row of their own between the two. Whose text a row is then shows the whole table:
+    /// an empty line between the lines of the invoice, or as many rows of text above every row of numbers as below it. A row of numbers that proves itself (quantity × price = amount) but whose
+    /// text cannot be told stays a line without a name, and the text around it is given to nobody.
+    /// </summary>
+    /// <returns>For the row of the numbers the rows with its text, in their order, and the rows of text that belong to one of two lines without saying to which.</returns>
+    private (Dictionary<int, List<int>> Texts, List<int> Unclear) TextsBesideNumbers(Head head, int end)
+    {
+        var groups = new List<(List<Numbers> Numbers, List<int> Last)>();
+        var column = head.Placed && _page.HasColumns ? head.Columns.FirstOrDefault(c => c.Kind == ColumnKind.Description) : null;
+        var after = column is null ? null : head.Columns.FirstOrDefault(c => c.Start > column.Start);
+        bool IsText(TextRow row) => row.Cells.Count == 1 && !row.IsRepeated && !row.Numbers.Any(n => n.IsMoney) && row.Text.Any(char.IsLetter) && !row.Text.Contains("IBAN", StringComparison.OrdinalIgnoreCase) && !PageRegex().IsMatch(row.Text)
+                                    && (column is null || row.Cells[0].Start >= column.Start - 1 && (after is null || row.Cells[0].Start < after.Start));
+
+        var group = new List<Numbers>();
+        var texts = new List<int>();
+        void Close()
+        {
+            if (group.Count > 0)
+            {
+                groups.Add((group, texts));
+            }
+
+            group = [];
+            texts = [];
+        }
+
+        var named = false;
+        for (var i = head.LastRow + 1; i < end; i++)
+        {
+            var row = _page.Rows[i];
+            if (row.AfterGap)
+            {
+                Close();
+            }
+
+            var line = LineOf(row, head, nameless: true);
+            if (row.Label is { Kind: not SumKind.None, Strength: >= 2 } && HasAmount(row) && line is not { Proven: true })
+            {
+                break;
+            }
+
+            if (IsText(row) && StartsLine(row, head) is null)
+            {
+                texts.Add(i);
+                named = false;
+                continue;
+            }
+
+            var isNameless = line is not null && line.Name.Count(char.IsLetter) < 2 && (line.Proven || line.AmountAlone && line.Quantity is not null);
+            if (line is null || !isNameless && !line.Proven && !line.AmountAlone || isNameless && named)
+            {
+                // Something else, or numbers below the name that stands behind its position: the usual way reads them.
+                Close();
+                named = StartsLine(row, head) is not null;
+                continue;
+            }
+
+            group.Add(new Numbers(i, isNameless, line.Position is not null, texts));
+            texts = [];
+            named = false;
+        }
+
+        Close();
+        var result = new Dictionary<int, List<int>>();
+        var unclear = new List<int>();
+
+        // Names of three rows leave no row without a name. There it takes two of them that look the same: a heading over a line and a remark below it can happen once.
+        bool InMiddle(List<Numbers> numbers, List<int> last) => numbers.Count == 1 && !numbers[0].IsCounted && numbers[0].Above.Count > 0 && numbers[0].Above.Count == last.Count;
+        if (groups.Any(g => g.Numbers.Any(n => n.IsNameless)) || groups.Count(g => InMiddle(g.Numbers, g.Last)) >= 2 || groups.Any(g => g.Numbers.Count > 1 && g.Numbers[0].Above.Count > 0 && !g.Numbers.Any(n => n.IsCounted)))
+        {
+            foreach (var (numbers, last) in groups)
+            {
+                Assign(numbers, last, result, unclear);
+            }
+        }
+
+        return (result, unclear);
+    }
+
+    private static void Assign(List<Numbers> group, List<int> last, Dictionary<int, List<int>> result, List<int> unclear)
+    {
+        // Alone between two empty lines. A name of three rows has its numbers beside the second one: the same table shows elsewhere that it puts them in the middle.
+        if (group.Count == 1 && group[0].Above.Count + last.Count <= MaxBeside && (group[0].IsNameless || group[0].Above.Count > 0 && group[0].Above.Count == last.Count))
+        {
+            result[group[0].Row] = [.. group[0].Above, .. last];
+            return;
+        }
+
+        // As many rows above as below: the rows between two lines are shared out from the top, and at the end nothing may be left.
+        var isNameless = group.Any(n => n.IsNameless);
+        var below = group.Skip(1).Select(n => n.Above).Append(last).ToList();
+        var shares = new List<int>();
+        var above = group[0].Above.Count;
+        foreach (var rows in below)
+        {
+            shares.Add(above);
+            above = rows.Count - above;
+        }
+
+        if (above == 0 && shares.All(s => s >= 0) && (isNameless || shares.Count(s => s > 0) >= 2) && group.Zip(shares).All(p => !p.First.IsNameless || p.Second > 0))
+        {
+            for (var i = 0; i < group.Count; i++)
+            {
+                if (shares[i] > 0)
+                {
+                    result[group[i].Row] = [.. group[i].Above.TakeLast(shares[i]), .. below[i].Take(shares[i])];
+                }
+            }
+
+            return;
+        }
+
+        if (!isNameless)
+        {
+            return;
+        }
+
+        // Every name above its numbers, or every name below them.
+        var allNameless = group.All(n => n.IsNameless);
+        var isAbove = allNameless && last.Count == 0 && group.All(n => n.Above.Count > 0);
+        var isBelow = allNameless && group[0].Above.Count == 0 && below.All(b => b.Count > 0);
+        for (var i = 0; i < group.Count; i++)
+        {
+            if (group[i].IsNameless)
+            {
+                result[group[i].Row] = isAbove ? group[i].Above : isBelow ? below[i] : [];
+                unclear.AddRange(isAbove || isBelow ? [] : group[i].Above.Concat(below[i]));
+            }
+        }
+    }
+
+    /// <summary>A line with the rows of text around its numbers: the first one is its name, the others describe it.</summary>
+    private Line Named(Line line, List<int> rows)
+    {
+        if (rows.Count == 0)
+        {
+            return line;
+        }
+
+        var first = _page.Rows[rows[0]];
+        var named = With(line, line.Position, SpacesRegex().Replace(first.Text.Trim(), " "), TextPage.Where(first));
+        foreach (var r in rows.Skip(1).Concat(line.Name.Length > 0 ? [line.Row.Index] : []).Order())
+        {
+            named.More.Add(r == line.Row.Index ? line.Name : SpacesRegex().Replace(_page.Rows[r].Text.Trim(), " "));
+            named.MoreRows.Add(r);
+        }
+
+        return named;
+    }
+
+    private static Line With(Line l, string? position, string name, string where)
     {
         var line = new Line
         {
             Row = l.Row, Position = position, Article = l.Article, Name = name, NameWhere = where, Quantity = l.Quantity, Unit = l.Unit, Price = l.Price, Amount = l.Amount, Rate = l.Rate,
-            Proven = l.Proven, AmountAlone = l.AmountAlone,
+            Discount = l.Discount, DiscountTitle = l.DiscountTitle, Proven = l.Proven, AmountAlone = l.AmountAlone,
         };
         line.More.AddRange(l.More);
         return line;
     }
 
+    /// <summary>What was found when somebody looked down from a row: it is the same for every row down to the one that decided it.</summary>
+    private readonly record struct Look(Head Head, int From, int To, bool Found);
+
+    private Look _proven;
+    private Look _any;
+
     /// <summary>Whether a line whose quantity and price give its amount stands below a row, before the next sum.</summary>
     private bool AnyProvenBelow(Head head, int row, int end)
-        => Enumerable.Range(row + 1, Math.Max(0, end - row - 1)).Select(r => _page.Rows[r]).TakeWhile(r => !(SumOf(r) is { Kind: not SumKind.None, Strength: 3 } && HasAmount(r))).Any(r => LineOf(r, head) is { Proven: true });
+        => LookDown(ref _proven, head, row + 1, end, r => r.Label is { Kind: not SumKind.None, Strength: 3 } && HasAmount(r), l => l.Proven);
 
     private bool AnyLineBelow(Head head, int from, int end)
-    {
-        for (var i = from; i < end; i++)
-        {
-            if (SumOf(_page.Rows[i]) is { Kind: not SumKind.None, Strength: >= 2 } && HasAmount(_page.Rows[i]))
-            {
-                return false;
-            }
+        => LookDown(ref _any, head, from, end, r => r.Label is { Kind: not SumKind.None, Strength: >= 2 } && HasAmount(r), l => l.Proven || l.AmountAlone);
 
-            if (LineOf(_page.Rows[i], head) is { Proven: true } or { AmountAlone: true })
-            {
-                return true;
-            }
+    private bool LookDown(ref Look last, Head head, int from, int end, Func<TextRow, bool> stops, Func<Line, bool> wanted)
+    {
+        if (last.Head == head && from >= last.From && from <= last.To)
+        {
+            return last.Found;
         }
 
-        return false;
+        var (i, found) = (from, false);
+        for (; i < end && !stops(_page.Rows[i]) && !found; i++)
+        {
+            found = LineOf(_page.Rows[i], head) is { } line && wanted(line);
+        }
+
+        last = new Look(head, from, found ? i - 1 : i, found);
+        return found;
     }
 
     /// <summary>A row that starts a line without its numbers: they follow on the next row.</summary>
@@ -759,7 +1051,7 @@ internal sealed partial class TextItems
 
     private bool Continues(TextRow row, Head head, Line line)
     {
-        if (row.Text.Contains("IBAN", StringComparison.OrdinalIgnoreCase) || PageRegex().IsMatch(row.Text) || row.Cells.Count > 2)
+        if (row.Text.Contains("IBAN", StringComparison.OrdinalIgnoreCase) || PageRegex().IsMatch(row.Text) || ShipmentRegex().IsMatch(row.Text) || row.Cells.Count > 2)
         {
             return false;
         }
@@ -776,17 +1068,14 @@ internal sealed partial class TextItems
         return name > 0 && row.Cells[0].Start == name;
     }
 
+    // How the goods were sent says nothing about the last one of them.
+    [GeneratedRegex(@"^\W*(?:consignment|shipment|tracking|sendungs?(?:nummer|-?nr|verfolgung)?|paket(?:nummer|-?nr)|(?:num[ée]ro|n[°º])\s+de\s+suivi|colis|zending|spedizione\s+n)(?!\p{L}).*\d{8}", RegexOptions.IgnoreCase)]
+    private static partial Regex ShipmentRegex();
+
     [GeneratedRegex(@"\b(?:Seite|Page|Página|Pagina|Sida|Side|Strona|Strana|Blatt)\s*:?\s*\d+", RegexOptions.IgnoreCase)]
     private static partial Regex PageRegex();
 
     private static bool HasAmount(TextRow row) => row.Numbers.Any(n => n.IsMoney) || row.Cells.Count > 1 && row.IsNumeric(row.Cells[^1]) && row.Numbers.Any(n => !n.IsPercent && !n.IsGlued);
-
-    /// <summary>What the words before the first amount say, without a printed position number.</summary>
-    private static SumLabel SumOf(TextRow row)
-    {
-        var first = row.Numbers.FirstOrDefault(n => n.IsMoney)?.Start ?? (row.Cells.Count > 1 && row.IsNumeric(row.Cells[^1]) ? row.Cells[^1].Start : row.Text.Length);
-        return TextSums.LabelOf(row.Words(0, first));
-    }
 
     private bool AddsUp(int row) => Sum is { } sum && _sums.Any(s => s.Row >= row && s.Value == sum);
 
@@ -822,12 +1111,12 @@ internal sealed partial class TextItems
     private void ReadWithoutHead()
     {
         // The first sum of the invoice ends the lines; the sums below it can confirm them.
-        var end = _page.Rows.FirstOrDefault(r => HasAmount(r) && SumOf(r) is { Kind: not (SumKind.None or SumKind.Discount or SumKind.Charge or SumKind.Skonto or SumKind.Carry), Strength: >= 2 } && LineOf(r, null) is not { Proven: true })?.Index ?? _page.Rows.Count;
+        var end = _page.Rows.FirstOrDefault(r => HasAmount(r) && r.Label is { Kind: not (SumKind.None or SumKind.Discount or SumKind.Charge or SumKind.Skonto or SumKind.Carry), Strength: >= 2 } && LineOf(r, null) is not { Proven: true })?.Index ?? _page.Rows.Count;
         var candidates = new List<Line>();
         for (var i = 0; i < end; i++)
         {
             var row = _page.Rows[i];
-            if (HasAmount(row) && SumOf(row) is not { Kind: SumKind.Carry or SumKind.Skonto } && LineOf(row, null) is { } line && (line.AmountAlone || line.Proven) && EndsWithMoney(row))
+            if (HasAmount(row) && row.Label is not { Kind: SumKind.Carry or SumKind.Skonto } && LineOf(row, null) is { } line && (line.AmountAlone || line.Proven) && EndsWithMoney(row))
             {
                 candidates.Add(line);
             }
@@ -841,7 +1130,7 @@ internal sealed partial class TextItems
         bool Fits(decimal sum) => _sums.Any(s => s.Row >= end && s.Value == sum);
 
         // A surcharge or a discount below the lines is one of the whole invoice, when the sum is right with it.
-        SumKind Kind(Line l) => l.Quantity is null && SumOf(l.Row) is { Strength: 3 } label ? label.Kind : SumKind.None;
+        SumKind Kind(Line l) => l.Quantity is null && l.Row.Label is { Strength: 3 } label ? label.Kind : SumKind.None;
         var plain = candidates.TakeWhile(l => Kind(l) is not (SumKind.Discount or SumKind.Charge)).ToList();
         var rest = candidates.Skip(plain.Count).ToList();
         var below = plain.Count > 0 && rest.Count > 0 && rest.All(l => Kind(l) is SumKind.Discount or SumKind.Charge)
@@ -862,12 +1151,13 @@ internal sealed partial class TextItems
     public void Write(SemanticDocument doc, bool confirmed, bool gross)
     {
         var items = new List<SemanticItem>();
+        var positions = _lines.Where(l => l.Position is not null).GroupBy(l => l.Position!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         foreach (var line in _lines)
         {
             var item = new SemanticItem();
             var where = TextPage.Where(line.Row);
             var sure = line.Proven || confirmed ? Confidence.Medium : Confidence.Low;
-            if (line.Position is { } position && _lines.Count(l => l.Position == position) == 1)
+            if (line.Position is { } position && positions[position] == 1)
             {
                 item.Set("BT-126", position, sure, where);
             }
