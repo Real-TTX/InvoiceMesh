@@ -1,3 +1,4 @@
+using InvoiceMesh.Configuration;
 using System.IO.Compression;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
@@ -228,6 +229,33 @@ public sealed class BackupIntegrationTests : IClassFixture<AppFixture>
 
         File.Delete(archive);
         Assert.True(await _app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Invoice.AnyAsync(c => c.Id == kept.Id)));
+    }
+
+    [DatabaseFact]
+    public async Task The_keys_of_the_installation_are_only_in_a_backup_with_a_passphrase()
+    {
+        await _app.EnsureAdminAsync();
+        await using var scope = _app.Services.CreateAsyncScope();
+        _ = scope.ServiceProvider.GetRequiredService<SecretProtector>().Protect("Geheim"); // makes the key ring
+        var backups = ServiceOf(scope.ServiceProvider, TimeProvider.System);
+        var open = await backups.CreateFileAsync(BackupScope.SystemOnly, null);
+        var closed = await backups.CreateFileAsync(BackupScope.SystemOnly, "Geheim-2026");
+        await using var input = File.OpenRead(closed.Path);
+        var staged = await backups.StageAsync(input, "Geheim-2026");
+        using (var plain = ZipFile.OpenRead(open.Path))
+        using (var secret = ZipFile.OpenRead(backups.StagedPath(staged)!))
+        {
+            Assert.DoesNotContain(plain.Entries, e => e.FullName.Contains("keys/", StringComparison.Ordinal));
+            Assert.Contains(secret.Entries, e => e.FullName.StartsWith("settings/keys/", StringComparison.Ordinal));
+        }
+
+        // Both say which keys they need; brought back where one is missing, the result says what has to be entered again.
+        Assert.NotEmpty(open.Manifest.Keys!);
+        Assert.Equal(open.Manifest.Keys, closed.Manifest.Keys);
+        input.Close();
+        File.Delete(open.Path);
+        File.Delete(closed.Path);
+        backups.DeleteStaged(backups.StagedPath(staged)!);
     }
 
     [DatabaseFact]
