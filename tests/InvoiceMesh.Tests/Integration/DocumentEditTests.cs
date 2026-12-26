@@ -195,6 +195,23 @@ public sealed partial class DocumentEditTests(AppFixture app) : IClassFixture<Ap
     }
 
     [DatabaseFact]
+    public async Task A_field_of_a_line_reaches_its_line_when_another_one_is_deleted_meanwhile()
+    {
+        var (client, id) = await PaperAsync();
+        using var _ = client;
+        var ordner = await OpenAsync(client, $"/Invoices/Data?id={id}&feld=lines[2].name", "place");
+        var kopierpapier = await OpenAsync(client, $"/Invoices/Data?id={id}&feld=lines[1].name", "place");
+        Assert.Equal(("BG-25[2]", "BG-25[1]"), (ordner.Fields["place"], kopierpapier.Fields["place"]));
+        await AppFixture.PostFormAsync(client, Item(id, 1), new Dictionary<string, string>(), Item(id, 1) + "&handler=Delete");
+
+        // what was the second entry is the first one now, and what was the first is gone
+        await ordner.SendAsync("Field", ("feld", "lines[2].name"), ("value", "Ordner blau"));
+        await kopierpapier.SendAsync("Field", ("feld", "lines[1].name"), ("value", "Papier"));
+        Assert.Contains("Diesen Eintrag gibt es nicht mehr.", await AppFixture.TextAsync(client, $"/Invoices/Data?id={id}"), StringComparison.Ordinal);
+        Assert.Equal([null, "Ordner blau", "Locher"], (await LoadAsync(id)).Corrected.Items(SemanticCatalog.Lines).Select(l => l.Get("BT-153")));
+    }
+
+    [DatabaseFact]
     public async Task A_wrong_form_comes_back_with_what_was_typed()
     {
         var (client, id) = await PaperAsync();
@@ -205,8 +222,8 @@ public sealed partial class DocumentEditTests(AppFixture app) : IClassFixture<Ap
         Assert.Contains("value=\"geschätzt\"", page, StringComparison.Ordinal);
         Assert.Contains("Das ist keine Zahl", page, StringComparison.Ordinal);
 
-        var field = await OpenAsync(client, $"/Invoices/Data?id={id}&feld=totals.gross");
-        page = await AppFixture.TextAsync(await field.SendAsync("Field", ("feld", "totals.gross"), ("value", "158.125")));
+        var field = await OpenAsync(client, $"/Invoices/Data?id={id}&feld=totals.grossTotal");
+        page = await AppFixture.TextAsync(await field.SendAsync("Field", ("feld", "totals.grossTotal"), ("value", "158.125")));
         Assert.Contains("value=\"158.125\"", page, StringComparison.Ordinal);
         Assert.Equal("142.80", (await LoadAsync(id)).Corrected.Get("BT-112"));
     }
