@@ -148,7 +148,7 @@ public sealed class ProcessingWorker(IServiceScopeFactory scopes, ProcessingQueu
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<ImDbContext>();
             var open = await db.Invoice.AsNoTracking().Where(i => i.ProcessingStatus == ProcessingStatus.Processing || i.ProcessingStatus == ProcessingStatus.Queued)
-                .OrderBy(i => i.Id).Select(i => new { i.Id, i.ProcessingStatus, i.FileKind, i.ProcessingAttempts }).ToListAsync(ct);
+                .OrderBy(i => i.Id).Select(i => new { i.Id, i.ProcessingStatus, i.FileKind, i.SizeBytes, i.ProcessingAttempts }).ToListAsync(ct);
             foreach (var doc in open.Where(d => !queue.IsKnown(d.Id)))
             {
                 if (doc.ProcessingStatus == ProcessingStatus.Processing && !await scope.ServiceProvider.GetRequiredService<InvoiceService>().RecoverAsync(doc.Id, ct))
@@ -157,7 +157,7 @@ public sealed class ProcessingWorker(IServiceScopeFactory scopes, ProcessingQueu
                 }
 
                 // What was cut off once goes to the lane of the scans, where it does not hold up the others if it is the reason.
-                queue.Enqueue(doc.Id, doc.ProcessingAttempts > 0 ? ProcessingLane.Scans : ProcessingQueue.LaneOf(doc.FileKind));
+                queue.Enqueue(doc.Id, doc.ProcessingAttempts > 0 ? ProcessingLane.Scans : ProcessingQueue.LaneOf(doc.FileKind, doc.SizeBytes));
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)

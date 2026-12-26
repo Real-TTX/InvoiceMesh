@@ -134,6 +134,12 @@ public sealed class SchemaFile
         SchemaFile? file;
         try
         {
+            // PostgreSQL keeps no such character, and no name has one.
+            if (text.Contains('\0') || text.Contains("\\u0000", StringComparison.Ordinal))
+            {
+                throw new System.Text.Json.JsonException();
+            }
+
             file = CoreJson.Deserialize<SchemaFile>(text);
             if (file.Schema is null && file.Mapping is null)
             {

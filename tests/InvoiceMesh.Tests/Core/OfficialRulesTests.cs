@@ -38,6 +38,20 @@ public class OfficialRulesTests
         return StructuredValidator.Validate(xml, read.Format, Today).Findings;
     }
 
+    [Fact]
+    public async Task An_invoice_with_thousands_of_lines_and_rates_ends_in_time_and_does_not_count_as_valid()
+    {
+        var text = Encoding.UTF8.GetString(Samples.Bytes("xrechnung-ubl.xml"));
+        static string Many(string text, string element) => Regex.Replace(text, $"<cac:{element}>.*?</cac:{element}>", m => string.Concat(Enumerable.Repeat(m.Value, 1500)), RegexOptions.Singleline);
+        var xml = Encoding.UTF8.GetBytes(Many(Many(text, "TaxSubtotal"), "InvoiceLine"));
+        var format = (await new InvoiceReader(new SpecificationRegistry()).ReadAsync(Samples.Bytes("xrechnung-ubl.xml"), "rechnung.xml")).Format;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (findings, checks) = StructuredValidator.Validate(xml, format, Today, limit: TimeSpan.FromMilliseconds(500));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
+        Assert.Contains(findings, f => f is { RuleId: StructuredValidator.TooLarge, Severity: Severity.Error });
+        Assert.Contains(checks, c => c is { Scope: CheckScope.En16931, Performed: false });
+    }
+
     [Theory]
     [MemberData(nameof(CaseNames))]
     public async Task The_verdict_is_that_of_the_official_validator(string sample, string name)

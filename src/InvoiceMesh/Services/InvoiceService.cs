@@ -90,7 +90,7 @@ public sealed class InvoiceService(
         await EventAsync(doc, "Eingang", duplicate is null
             ? $"„{safeName}“, {Fmt.FileSize(bytes.LongLength)}."
             : $"„{safeName}“. Dieselbe Datei gibt es schon (Beleg {duplicate.InvoiceNumber ?? duplicate.FileName}).", ct);
-        queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind));
+        queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind, doc.SizeBytes));
         return new AddResult(doc, duplicate);
     }
 
@@ -102,7 +102,7 @@ public sealed class InvoiceService(
         doc.ProcessingAttempts = 0;
         await db.SaveChangesAsync(ct);
         await EventAsync(doc, "Neu ausgelesen", "Das Original wird noch einmal gelesen.", ct);
-        queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind));
+        queue.Enqueue(doc.Id, ProcessingQueue.LaneOf(doc.FileKind, doc.SizeBytes));
     }
 
     // ------------------------------------------------------------------------------------------------------------ processing

@@ -43,7 +43,7 @@ public static class ErrorAnswers
         {
             await next(http);
         }
-        catch (Exception ex) when (!http.Response.HasStarted && (ex as PostgresException ?? ex.InnerException as PostgresException)?.SqlState == PostgresErrorCodes.CharacterNotInRepertoire)
+        catch (Exception ex) when (!http.Response.HasStarted && (ex as PostgresException ?? ex.InnerException as PostgresException)?.SqlState is PostgresErrorCodes.CharacterNotInRepertoire or PostgresErrorCodes.UntranslatableCharacter)
         {
             http.Response.Clear();
             http.Response.StatusCode = StatusCodes.Status400BadRequest;

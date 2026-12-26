@@ -22,6 +22,8 @@ using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 
+CoreFiles.Prevent();
+
 // The image checks itself (HEALTHCHECK in the Dockerfile): it needs no curl.
 if (args.Contains("--healthcheck"))
 {
