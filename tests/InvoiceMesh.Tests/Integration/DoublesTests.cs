@@ -10,7 +10,7 @@ namespace InvoiceMesh.Tests.Integration;
 
 /// <summary>A file that comes in twice: the second document is to be looked at until a person confirms it or deletes it.</summary>
 [Collection(IntegrationCollection.Name)]
-public class DoublesTests(AppFixture app)
+public sealed class DoublesTests(AppFixture app) : IClassFixture<AppFixture>
 {
     private static byte[] File(string number)
         => Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Core.Samples.Bytes("xrechnung-ubl.xml")).Replace("RE-2026-0815", number, StringComparison.Ordinal));

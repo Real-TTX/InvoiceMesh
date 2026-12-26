@@ -17,7 +17,7 @@ public enum ExportScope
     /// <summary>The ones ticked in the list of documents.</summary>
     Selected,
 
-    /// <summary>Those processed or corrected since the last download with this profile.</summary>
+    /// <summary>Those processed or corrected since the last download with this profile, and those that were left out of it.</summary>
     New,
 
     /// <summary>Those nobody has to look at (any more).</summary>
@@ -116,16 +116,26 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
 
     // ------------------------------------------------------------------------------------------------ which documents
 
-    private IQueryable<InvoiceDocument> Query(ExportChoice choice, DateTime? lastExport)
+    /// <summary>The documents of a choice without those that are left out of the file.</summary>
+    private IQueryable<InvoiceDocument> Query(ExportChoice choice, ExportProfile profile)
+    {
+        var query = Candidates(choice, profile);
+
+        // What a person ticked is exported, whatever its state.
+        return choice.OnlyValid && choice.Scope != ExportScope.Selected ? query.Where(i => i.ValidationStatus != ValidationStatus.Invalid) : query;
+    }
+
+    /// <summary>All documents of a choice, also those that will be left out: <see cref="RememberAsync"/> works out from them what the profile still owes.</summary>
+    private IQueryable<InvoiceDocument> Candidates(ExportChoice choice, ExportProfile profile)
     {
         var query = db.Invoice.AsNoTracking().Where(i => i.ProcessingStatus == ProcessingStatus.Processed);
         switch (choice.Scope)
         {
             case ExportScope.Selected:
-                // What a person ticked is exported, whatever its state.
                 return query.Where(i => choice.Ids.Contains(i.Id));
-            case ExportScope.New when lastExport is { } last:
-                query = query.Where(i => i.ProcessedDate > last || db.InvoiceCorrection.Any(c => c.InvoiceId == i.Id && c.CreateDate > last));
+            case ExportScope.New when profile.LastExportDate is { } last:
+                var owed = profile.LeftOutIds ?? [];
+                query = query.Where(i => i.ProcessedDate > last || db.InvoiceCorrection.Any(c => c.InvoiceId == i.Id && c.CreateDate > last) || owed.Contains(i.Id));
                 break;
             case ExportScope.Done:
                 query = query.Where(DocumentViews.Done);
@@ -153,14 +163,14 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
                 break;
         }
 
-        return choice.OnlyValid ? query.Where(i => i.ValidationStatus != ValidationStatus.Invalid) : query;
+        return query;
     }
 
-    public Task<int> CountAsync(ExportChoice choice, ExportProfile profile, CancellationToken ct = default) => Query(choice, profile.LastExportDate).CountAsync(ct);
+    public Task<int> CountAsync(ExportChoice choice, ExportProfile profile, CancellationToken ct = default) => Query(choice, profile).CountAsync(ct);
 
     /// <summary>The ids of the documents of a choice, the newest first.</summary>
     public Task<List<long>> SelectAsync(ExportChoice choice, ExportProfile profile, CancellationToken ct = default)
-        => Query(choice, profile.LastExportDate).OrderByDescending(i => i.ReceivedDate).ThenByDescending(i => i.Id).Select(i => i.Id).ToListAsync(ct);
+        => Query(choice, profile).OrderByDescending(i => i.ReceivedDate).ThenByDescending(i => i.Id).Select(i => i.Id).ToListAsync(ct);
 
     // ------------------------------------------------------------------------------------------------ the data
 
@@ -214,8 +224,9 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
 
     // ------------------------------------------------------------------------------------------------ the file
 
+    /// <summary>The name of the profile and the moment, to the second. Where a file is written, one that has this name already is kept as well (FreeName).</summary>
     public string FileName(ExportProfile profile, string extension)
-        => Storage.FileStoreService.SafeFileName($"{profile.Name.Replace(' ', '-')}-{Fmt.Local(clock.GetUtcNow().UtcDateTime).ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture)}.{extension}");
+        => Storage.FileStoreService.SafeFileName($"{profile.Name.Replace(' ', '-')}-{Fmt.Local(clock.GetUtcNow().UtcDateTime).ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.{extension}");
 
     public async Task<ExportResult> RunAsync(ExportProfile profile, IReadOnlyList<long> invoiceIds, CancellationToken ct = default)
     {
@@ -240,13 +251,25 @@ public sealed class ExportService(ImDbContext db, DefinitionService definitions,
         }
 
         var result = await RunAsync(profile, ids, ct);
-        if (choice.Scope is ExportScope.New or ExportScope.All)
-        {
-            await db.ExportProfile.Where(p => p.Id == profile.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.LastExportDate, now), ct);
-        }
+        await RememberAsync(profile, choice, ids, result, now, ct);
 
         await log.LogAsync("Export heruntergeladen", nameof(ExportProfile), profile.Id, $"{profile.Name}: {UiKit.Ui.CountNoun(result.Count, "Belege")}{(result.Skipped.Count > 0 ? $", {result.Skipped.Count} ausgelassen" : "")}");
         return result;
+    }
+
+    /// <summary>
+    /// Writes down where the next "new" starts, and which documents are still owed: those of the choice that are not in the file, whatever the reason. A download of single documents or of a
+    /// period moves nothing, but what it holds is not owed any more.
+    /// </summary>
+    private async Task RememberAsync(ExportProfile profile, ExportChoice choice, IReadOnlyList<long> ids, ExportResult result, DateTime now, CancellationToken ct)
+    {
+        var exported = ids.Except(result.Skipped.Select(s => s.Id)).ToHashSet();
+        var moves = choice.Scope is ExportScope.New or ExportScope.All;
+        List<long> owed = moves
+            ? [.. (await Candidates(choice, profile).Where(i => i.ProcessedDate <= now).Select(i => i.Id).ToListAsync(ct)).Where(id => !exported.Contains(id)).Order()]
+            : [.. (profile.LeftOutIds ?? []).Where(id => !exported.Contains(id))];
+        var last = moves ? now : profile.LastExportDate;
+        await db.ExportProfile.Where(p => p.Id == profile.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.LastExportDate, last).SetProperty(p => p.LeftOutIds, owed), ct);
     }
 
     /// <summary>The first rows of the file these documents would make with these options.</summary>

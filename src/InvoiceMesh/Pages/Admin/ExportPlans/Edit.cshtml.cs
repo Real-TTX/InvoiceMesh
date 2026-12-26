@@ -93,9 +93,9 @@ public sealed class EditModel(ExportPlanService plans, ExportService exports, Se
     /// <summary>The answer of the other side: was it reached, what did it say, and was it asked while saving (then the person may save anyway).</summary>
     public (bool Ok, string Message, bool Saving)? Check { get; private set; }
 
-    public bool HasPassword => !string.IsNullOrEmpty(Plan?.PasswordProtected);
+    public bool HasPassword => secrets.Holds(Plan?.PasswordProtected);
 
-    public bool HasHeaderValue => !string.IsNullOrEmpty(Plan?.HeaderValueProtected);
+    public bool HasHeaderValue => secrets.Holds(Plan?.HeaderValueProtected);
 
     public static List<Choice> Selections => [.. Enum.GetValues<ExportSelection>().Select(s => new Choice(s.ToString(), ExportPlanService.Of(s)))];
 
@@ -178,7 +178,8 @@ public sealed class EditModel(ExportPlanService plans, ExportService exports, Se
             return Page();
         }
 
-        var result = await plans.RunAsync(plan, manual: true, HttpContext.RequestAborted);
+        // It runs to its end when the person leaves the page: what was delivered must be written down.
+        var result = await plans.RunAsync(plan, manual: true, CancellationToken.None);
         if (result.Ok)
         {
             Flash(result.Message);
