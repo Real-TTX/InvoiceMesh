@@ -46,7 +46,7 @@ system after a document. The compose file limits the web container to 1 GB and P
 
 ## Health
 
-`GET /api/health` tries the database, the storage (writes a small file), the text recognition, the last backup, and whether an administrator is active. `down` (503) means
+`GET /api/health` tries the database, the storage (writes a small file), the text recognition, the last backup, the intakes, the planned exports, and whether an administrator is active. `down` (503) means
 the database does not answer; `degraded` (200) names what does not work. The image checks itself with it. `GET /health` is the short form: 200 or 503 for the database.
 The texts are fixed sentences without folders, servers or accounts. *Einstellungen › Zustand* shows the same to a person, with the details.
 
@@ -115,7 +115,11 @@ Windows leftovers skipped), and every document keeps where it came from (`Source
   Many providers want an app password for IMAP. The server is filled in from the address: the usual providers are known (`MailProviders`), for an own domain
   `imap.`, `mail.` and the domain itself are asked on port 993. Microsoft 365 and Outlook.com take no password over IMAP: the page says so.
 - **Every file and every mail stands alone** (table `IntakeItem`, shown as *Eingegangen*, the last 300 per source): one that fails is tried in three runs
-  and then set aside (files to `fehler`, mails read and flagged in the mailbox); the ones after it are taken in all the same.
+  and then set aside (files to `fehler`, mails read and flagged in the mailbox); the ones after it are taken in all the same. The list shows how many were set aside, until somebody
+  presses *Erledigt* on the page of the intake.
+- **When the storage is full or away, or the database**, a run ends at once with that reason: it counts no try, moves no file and marks no mail. The next run goes on, and what was already
+  taken from a ZIP or a mail does not come twice.
+- A stored password that cannot be read any more (the keys in `/data/keys` are gone) stops the run and is named on its page: enter it again.
 - Each run writes its result to the list (*Ergebnis*); runs that took something in or failed go to the activity log.
 
 ## Automatic exports
@@ -126,11 +130,12 @@ monthly) and delivers its file.
 - *Which documents*: **new and changed since the last run** (the default), **new ones only**, or **the last N days** every time. What was delivered is written down
   per document (`ExportDelivery`: revision and a hash of the exported data). A document corrected after its delivery comes again, marked: CSV and XML have a
   column/attribute `change` (`new`, `changed`; with German headings *Änderung*: `neu`, `geändert`), JSON a property `change`. Making a document again
-  without another result delivers nothing. With *nur gültige* an invalid document waits and comes when it is corrected.
-- *Where*: a **folder** (relative to `/data`, default `exporte`, or mounted), a **NAS share** (SMB), or a **webhook**: an HTTP POST of the file to an address,
+  without another result delivers nothing. A file that came in twice is left out until a person confirmed it. With *nur gültige* an invalid document waits and comes when it is corrected.
+- *Where*: a **folder** (relative to `/data`, default `exporte`, or mounted), a **NAS share** (SMB), or a **webhook**. The name of a file has the date and time to the second; a file that
+  is there is never replaced, the new one gets `-2`. The webhook: an HTTP POST of the file to an address,
   with its name in `Content-Disposition` and one optional header of your own (for example `Authorization: Bearer …`, stored encrypted). Any 2xx counts as
   delivered; redirects are not followed; 60 seconds timeout. Headers: `X-InvoiceMesh-Export` (name of the plan, percent-encoded UTF-8),
-  `X-InvoiceMesh-Count`, `X-InvoiceMesh-Changed`. *Prüfen* sends `{"test":true}` with the same headers and `X-InvoiceMesh-Test: true`.
+  `X-InvoiceMesh-Count`, `X-InvoiceMesh-Changed`, `X-InvoiceMesh-Delivery` (the same for the same documents in the same state: a receiver knows a repetition by it). *Prüfen* sends `{"test":true}` with the same headers and `X-InvoiceMesh-Test: true`.
 - *Prüfen* tries the target before saving; saving checks as well and asks when the target does not answer (*Trotzdem speichern*).
 - A failed run is tried again after 15, 30 and 45 minutes, then at the next planned time; what it missed stays new until a run delivers it. It does not stop the
   plans after it. The last 100 runs stand on the page of the plan (*Läufe*).
@@ -144,7 +149,7 @@ Every call sends the key as `Authorization: Bearer im_…` or `X-Api-Key: im_…
 
 | Call | Right | What it does |
 |---|---|---|
-| `POST /api/v1/invoices` | import | Takes documents in: `multipart/form-data` with one or more files (any field name, up to 100), or the bytes of one file as the body with its name in `X-File-Name` or `?fileName=`. ZIPs are unpacked. **202** with `documents` (`id`, `fileName`, `duplicateOf`, `url`) and `problems`; **422** when nothing could be taken; **400** without a file or a name. |
+| `POST /api/v1/invoices` | import | Takes documents in: `multipart/form-data` with one or more files (any field name, up to 100), or the bytes of one file as the body with its name in `X-File-Name` or `?fileName=`. ZIPs are unpacked. **202** with `documents` (`id`, `fileName`, `duplicateOf`, `url`) and `problems`; `duplicateOf` is the id of the document with the same file, and such a double waits for a person; **422** when nothing could be taken; **400** without a file or a name. |
 | `GET /api/v1/invoices?since=&status=&limit=` | read | The documents, newest first. `since`: time of receipt (ISO 8601); `status`: `queued`, `processing`, `processed`, `failed`; `limit` 1–500 (100). |
 | `GET /api/v1/invoices/{id}` | read | State, format, schema and mapping used, validation counts, invoice number, parties, total, generated files with their addresses. |
 | `GET /api/v1/invoices/{id}/normalized` | read | The data in the target schema (409 before the normalization). |
@@ -167,7 +172,7 @@ Every call sends the key as `Authorization: Bearer im_…` or `X-Api-Key: im_…
 | 413 | `too_large` | larger than the limit of a request |
 | 422 | `nothing_taken` | none of the files could be taken, `problems` says why |
 | 500 | `internal_error` | the application failed; send it again later |
-| 503 | `storage_unavailable` | the file store (a NAS) does not answer; ask again later |
+| 503 | `storage_unavailable` | the file store or the database does not answer, or is full; ask again later. For an upload `documents` has what was taken all the same and `notTaken` the names of the others: send only those again |
 
 The description for programs is at `/api/v1/openapi.json` (OpenAPI 3, no key needed), the short one for people at *Einstellungen › API › Anleitung*. A typical client posts the file, keeps the `id`, polls `GET /invoices/{id}` until `processingStatus` is `processed` or `failed`,
 then fetches what it needs.

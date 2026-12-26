@@ -85,7 +85,9 @@ three widths, and publishes only then.
 - **Technical names** change through `SchemaEdit.RenameField` / `RenameGroup` / `MoveField` only: sources follow at once, corrections and exports with the activation.
 - **A field list and its sources are one thing on the pages** ("Meine Felder"). Sources for single formats are the exception; the ones for every format always exist. A source reference never
   stands on a page as it is: `SourceName` says it in words. The words *Schema*, *Mapping*, *Revision* and rule ids are for the code and "Technische Angaben".
-- Intake and exports never throw at the scheduler: a run writes its result to its source or plan. A document is claimed for processing by one `UPDATE … WHERE Status = Queued`; one whose
+- Intake and exports never throw at the scheduler: a run writes its result to its source or plan. A fault of the **installation** (storage or database away or full, `Failure.OfInstallation`,
+  `StorageFaultException`) ends the run and changes nothing; a fault of the **file** counts a try. Nothing that was delivered is replaced (`FreeName`). What is sent uses
+  `SecretProtector.Require`, never `Unprotect`. Uploads and the API take several files with `IntakeService.AddAllAsync`; `AutomationStatus` says what failed for start page and health. A document is claimed for processing by one `UPDATE … WHERE Status = Queued`; one whose
   processing was cut off twice is not tried a third time.
 - Files that people send in are hostile until proven otherwise: limits in `UploadLimits` and `InvoiceReader`, no DTD, the reader process, `FileResults.SendAsync` for everything that is sent back.
 
