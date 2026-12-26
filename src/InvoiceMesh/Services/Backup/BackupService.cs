@@ -215,8 +215,8 @@ public sealed class BackupService(
             }
 
             file = await CreateFileAsync(plan.Scope, passphrase, ct);
-            var name = BackupNames.Make(plan.Name, started, passphrase.Length > 0);
             var store = stores.Create(target);
+            var name = await FreeNameAsync(store, plan.Name, started, passphrase.Length > 0, ct);
             await using (var input = File.OpenRead(file.Path))
             {
                 run.SizeBytes = input.Length;
@@ -226,7 +226,7 @@ public sealed class BackupService(
             run.FileName = name;
             var problems = file.Manifest.Problems;
             run.Status = problems.Count == 0 ? BackupRunStatus.Success : BackupRunStatus.Warning;
-            var removed = problems.Count == 0 ? await ApplyRetentionAsync(plan, store, ct) : 0;
+            var removed = problems.Count == 0 ? await ApplyRetentionAsync(plan, store, name, ct) : 0;
             run.Message = problems.Count > 0 ? MissingText(problems) : removed > 0 ? Ui.Plural(removed, "ältere Sicherung", "ältere Sicherungen") + " entfernt" : null;
             plan.FailedAttempts = 0;
             plan.LastStatus = problems.Count == 0 ? "Erfolgreich" : "Mit Fehlern: " + run.Message;
@@ -297,16 +297,35 @@ public sealed class BackupService(
         }
     }
 
-    private async Task<int> ApplyRetentionAsync(BackupPlan plan, IBackupStore store, CancellationToken ct)
+    /// <summary>A name nobody has used at this target: a backup never replaces another one.</summary>
+    private static async Task<string> FreeNameAsync(IBackupStore store, string label, DateTime started, bool encrypted, CancellationToken ct)
     {
-        var label = BackupNames.LabelOf(BackupNames.Make(plan.Name, clock.GetUtcNow().UtcDateTime, false));
-        var mine = (await store.ListAsync(ct)).Where(f => BackupNames.LabelOf(f.Name) == label).ToList();
+        var taken = (await store.ListAsync(ct)).Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var at = started;
+        string name;
+        while (taken.Contains(name = BackupNames.Make(label, at, encrypted)))
+        {
+            at = at.AddSeconds(1);
+        }
+
+        return name;
+    }
+
+    /// <summary>
+    /// Removes the backups the rules of the plan no longer keep. Only files this plan wrote itself count, as its runs name them: another plan, or another installation that writes to the same
+    /// folder, may use the same name.
+    /// </summary>
+    private async Task<int> ApplyRetentionAsync(BackupPlan plan, IBackupStore store, string latest, CancellationToken ct)
+    {
+        var written = await db.BackupRun.Where(r => r.PlanId == plan.Id && r.FileName != null).Select(r => r.FileName!).ToListAsync(ct);
+        var mine = (await store.ListAsync(ct)).Where(f => f.Name == latest || written.Contains(f.Name)).ToList();
         var delete = BackupRetention.ToDelete(mine, plan.KeepLast, plan.KeepDaily, plan.KeepWeekly, plan.KeepMonthly, Zone);
         foreach (var f in delete)
         {
             try
             {
                 await store.DeleteAsync(f.Name, ct);
+                await db.BackupRun.Where(r => r.PlanId == plan.Id && r.FileName == f.Name).ExecuteUpdateAsync(r => r.SetProperty(x => x.FileName, (string?)null), ct);
             }
             catch (Exception ex) when (ex is StorageException or IOException)
             {

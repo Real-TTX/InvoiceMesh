@@ -118,7 +118,10 @@ public static class BackupNames
 
     public static bool IsEncrypted(string name) => name.EndsWith(EncryptedExtension, StringComparison.Ordinal);
 
-    public static string Make(string label, DateTime utc, bool encrypted)
+    public static string Make(string label, DateTime utc, bool encrypted) => $"invoicemesh-{Slug(label)}-{utc:yyyyMMdd-HHmmss}" + (encrypted ? EncryptedExtension : Extension);
+
+    /// <summary>The name of a plan as it stands in the file names: two names may become the same.</summary>
+    public static string Slug(string label)
     {
         var slug = new string([.. label.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-')]).Trim('-');
         while (slug.Contains("--", StringComparison.Ordinal))
@@ -126,8 +129,7 @@ public static class BackupNames
             slug = slug.Replace("--", "-", StringComparison.Ordinal);
         }
 
-        slug = slug.Length == 0 ? "sicherung" : slug.Length > 40 ? slug[..40].TrimEnd('-') : slug;
-        return $"invoicemesh-{slug}-{utc:yyyyMMdd-HHmmss}" + (encrypted ? EncryptedExtension : Extension);
+        return slug.Length == 0 ? "sicherung" : slug.Length > 40 ? slug[..40].TrimEnd('-') : slug;
     }
 
     /// <summary>The plan label of a file name made by <see cref="Make"/>, for the files of one plan; null when the name does not follow the pattern.</summary>
