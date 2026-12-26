@@ -540,7 +540,52 @@ public sealed class DefinitionTests(AppFixture app) : IClassFixture<AppFixture>
         Assert.Contains("Diese Kennung hat schon ein eigenes Format.", await AppFixture.TextAsync(await AppFixture.PostFormAsync(client, "/Admin/Formats/Edit", format)));
         var list = await AppFixture.TextAsync(client, "/Formats");
         Assert.Contains("Probeformat", list);
-        Assert.Contains("/Admin/Formats/Edit?index=0", list);
+        Assert.Contains("/Admin/Formats/Edit?id=urn%3Aexample.org%3Aprobe", list);
         app.Services.GetRequiredService<ConfigStore>().Update(c => c.Formats.Custom.Clear());
+    }
+
+    /// <summary>Two pages of the same format, in one of them it is deleted: the other one must not hit the next format.</summary>
+    [DatabaseFact]
+    public async Task An_own_format_that_is_gone_takes_no_other_one_with_it()
+    {
+        using var client = await AdminAsync();
+        Dictionary<string, string> Format(string name) => new() { ["Input.Standard"] = name, ["Input.Profile"] = "P", ["Input.Version"] = "1", ["Input.Identifier"] = "urn:example.org:" + name.ToLowerInvariant(), ["Input.En16931"] = "true" };
+        foreach (var name in new[] { "Alpha", "Beta", "Gamma" })
+        {
+            await AppFixture.PostFormAsync(client, "/Admin/Formats/Edit", Format(name));
+        }
+
+        const string alpha = "/Admin/Formats/Edit?id=urn%3Aexample.org%3Aalpha";
+        const string beta = "/Admin/Formats/Edit?id=urn%3Aexample.org%3Abeta";
+        Assert.Equal("/Formats", AppFixture.LocationPath(await AppFixture.PostFormAsync(client, alpha, new Dictionary<string, string>(), alpha + "&handler=Delete")));
+        Assert.Equal(HttpStatusCode.NotFound, (await AppFixture.PostFormAsync(client, beta, new Dictionary<string, string>(), alpha + "&handler=Delete")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await AppFixture.PostFormAsync(client, beta, Format("Alpha"), alpha)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(alpha)).StatusCode);
+        var config = app.Services.GetRequiredService<ConfigStore>();
+        Assert.Equal(["Beta", "Gamma"], config.Current.Formats.Custom.Select(f => f.Standard));
+        Assert.Contains("Alpha · P (urn:example.org:alpha)", await AppFixture.TextAsync(client, "/Admin/Activity"));
+        config.Update(c => c.Formats.Custom.Clear());
+    }
+
+    /// <summary>The column "Belege" counts every document whose format was recognised, and each once: also a ZUGFeRD PDF with the plain identifier of EN 16931.</summary>
+    [DatabaseFact]
+    public async Task The_documents_of_the_formats_add_up()
+    {
+        using var client = await AdminAsync();
+        var schema = await CopyAsync("Zählen");
+        await DocumentAsync("Zaehlen", schema);
+        await app.WithScopeAsync(async sp =>
+        {
+            var pdf = Core.TestPdf.Hybrid(Core.Samples.Bytes("facturx-en16931.xml"), Core.TestPdf.Invoice);
+            await app.ProcessedAsync((await sp.GetRequiredService<InvoiceService>().AddAsync(pdf, "zaehlen.pdf")).Document.Id);
+        });
+
+        var rows = Regex.Matches(await AppFixture.TextAsync(client, "/Formats"), "<tr>\\s*<td data-label=\"Format\".*?</tr>", RegexOptions.Singleline).Select(m => m.Value).Where(r => r.Contains("data-label=\"Belege\"", StringComparison.Ordinal)).ToList();
+        int Count(string row) => int.Parse(Regex.Match(row, "data-label=\"Belege\"[^>]*>\\s*([0-9.]+)").Groups[1].Value);
+        var known = await app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Invoice.CountAsync(i => i.Standard != null && i.Standard != "Unbekannt"));
+        Assert.Equal(known, rows.Sum(Count));
+        var hybrid = rows.Single(r => r.Contains("ZUGFeRD / Factur-X", StringComparison.Ordinal));
+        Assert.True(Count(hybrid) >= 1);
+        Assert.Contains("EN 16931 (Comfort), Extended", hybrid);
     }
 }

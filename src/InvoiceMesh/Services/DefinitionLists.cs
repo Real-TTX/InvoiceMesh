@@ -59,7 +59,7 @@ public sealed class DefinitionLists(ImDbContext db)
 
     // ------------------------------------------------------------------------------------------------------------ formats
 
-    /// <summary>How many documents came in each format.</summary>
+    /// <summary>How many documents came in each format, by the names that are stored with them.</summary>
     public async Task<IReadOnlyDictionary<(string Standard, string Profile, string Version), int>> FormatCountsAsync(CancellationToken ct = default)
         => (await db.Invoice.Where(i => i.Standard != null).GroupBy(i => new { i.Standard, i.Profile, i.FormatVersion }).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
             .ToDictionary(x => (x.Key.Standard!, x.Key.Profile ?? "", x.Key.FormatVersion ?? ""), x => x.Count);
