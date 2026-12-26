@@ -126,6 +126,7 @@ const out = path.resolve(process.argv[3] || path.join(__dirname, '..', 'docs', '
   };
   await open(`/Invoices/XRechnung?id=${scan}`);
   await page.fill('[name="v:BT-10"]', 'Einkauf');
+  await page.fill('[name="v:BT-41"]', 'Petra Müller');
   await page.fill('[name="v:BT-49"]', 'rechnungen@example.com');
   await choose('BT-49-scheme', 'E-Mail');
   await choose('BT-55', 'Deutschland');
