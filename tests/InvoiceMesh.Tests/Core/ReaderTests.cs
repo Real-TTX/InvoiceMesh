@@ -138,7 +138,7 @@ public class ReaderTests
         Assert.Equal(("[Seller tax representative name]", "DE124567"), (d.Get("BT-62"), d.Get("BT-63")));
         Assert.Equal(("[Deliver to party name]", "[Deliver to city]"), (d.Get("BT-70"), d.Get("BT-77")));
 
-        // The accounting currency has a total of its own, whichever of the two stands first.
+        // The accounting currency has a total of its own.
         Assert.Equal(("GBP", "2048.44", "2048.44"), (d.Get("BT-6"), d.Get("BT-110"), d.Get("BT-111")));
 
         // The second bank account.
@@ -163,6 +163,52 @@ public class ReaderTests
         // Two notes are one text with both of them.
         Assert.Contains("Invoice Note Description 2", d.Get("BT-22"));
         Assert.DoesNotContain(result.Messages, m => m.Severity == MessageSeverity.Error);
+    }
+
+    private static async Task<SemanticDocument> ReadChangedAsync(string sample, Func<string, string> change)
+    {
+        var text = Samples.Text(sample);
+        var changed = change(text);
+        Assert.NotEqual(text, changed);
+        return (await Reader.ReadAsync(System.Text.Encoding.UTF8.GetBytes(changed), "x.xml")).Semantic;
+    }
+
+    [Theory]
+    [InlineData("EUR", "2048.44", "GBP", "1800.10")]
+    [InlineData("GBP", "1800.10", "EUR", "2048.44")]
+    public async Task The_tax_total_is_the_one_in_the_currency_of_the_invoice_whichever_stands_first(string first, string firstAmount, string second, string secondAmount)
+    {
+        var d = await ReadChangedAsync("xrechnung/comprehensive-cii.xml", t => t
+            .Replace("currencyID=\"EUR\">2048.44</ram:TaxTotalAmount>", $"currencyID=\"{first}\">{firstAmount} </ram:TaxTotalAmount>", StringComparison.Ordinal)
+            .Replace("currencyID=\"GBP\">2048.44</ram:TaxTotalAmount>", $"currencyID=\"{second}\">{secondAmount} </ram:TaxTotalAmount>", StringComparison.Ordinal));
+
+        Assert.Equal(("EUR", "2048.44", "GBP", "1800.1"), (d.Get("BT-5"), d.Get("BT-110"), d.Get("BT-6"), SemanticDocument.Format(d.Decimal("BT-111")!.Value)));
+    }
+
+    [Theory]
+    [InlineData("xrechnung/comprehensive-ubl.xml")]
+    [InlineData("xrechnung/comprehensive-cii.xml")]
+    public async Task An_indicator_may_be_a_number(string sample)
+    {
+        var d = await ReadChangedAsync(sample, t => t.Replace("Indicator>true<", "Indicator>1<", StringComparison.Ordinal).Replace("Indicator>false<", "Indicator>0<", StringComparison.Ordinal));
+
+        Assert.Equal((2, 2), (d.Items(SemanticCatalog.Allowances).Count, d.Items(SemanticCatalog.Charges).Count));
+        var line = d.Items(SemanticCatalog.Lines)[0];
+        Assert.Equal((2, 2), (line.Items(SemanticCatalog.LineAllowances).Count, line.Items(SemanticCatalog.LineCharges).Count));
+    }
+
+    [Fact]
+    public async Task The_creditor_id_is_no_identifier_of_the_seller()
+    {
+        const string sepa = "<cac:PartyIdentification><cbc:ID schemeID=\"SEPA\">DE98ZZZ09999999999</cbc:ID></cac:PartyIdentification>";
+        const string gln = "<cac:PartyIdentification><cbc:ID schemeID=\"0088\">4012345000009</cbc:ID></cac:PartyIdentification>";
+        const string before = "seller@email.de</cbc:EndpointID>";
+
+        var both = await ReadChangedAsync("xrechnung/simple-ubl.xml", t => t.Replace(before, before + sepa + gln, StringComparison.Ordinal));
+        Assert.Equal(("4012345000009", "0088", "DE98ZZZ09999999999"), (both.Get("BT-29"), both.Get("BT-29-scheme"), both.Get("BT-90")));
+
+        var alone = await ReadChangedAsync("xrechnung/simple-ubl.xml", t => t.Replace(before, before + sepa, StringComparison.Ordinal));
+        Assert.Equal((null, "DE98ZZZ09999999999"), (alone.Get("BT-29"), alone.Get("BT-90")));
     }
 
     [Fact]

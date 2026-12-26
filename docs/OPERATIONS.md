@@ -212,8 +212,9 @@ Versions: releases `<major>.<minor>.<build>-<date>` (from `main`), `nightly-<bui
 
 ## Checking an XRechnung with the KoSIT validator
 
-InvoiceMesh checks the rules of EN 16931, XRechnung (BR-DE) and Peppol BIS that it implements, and reads every XRechnung it writes back before it keeps it.
-The binding check is the validator of the KoSIT; the GitHub action runs it on the XRechnungen of the tests. By hand (Java 17+ or Docker):
+InvoiceMesh applies the official XML schemas and Schematron rules of EN 16931 and XRechnung itself, to every electronic invoice it reads and to every XRechnung it writes, before it keeps it.
+For Peppol BIS it checks the general rules, not those of single countries and not the check digits of party identifiers. The binding check is the validator of the KoSIT; the GitHub action runs it
+on the XRechnungen of the tests. By hand (Java 17+ or Docker):
 
 ```bash
 curl -LO https://github.com/itplr-kosit/validator/releases/download/v1.6.3/validator-1.6.3-standalone.jar
