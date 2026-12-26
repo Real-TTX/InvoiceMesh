@@ -20,14 +20,34 @@ public sealed class IntakeOutcome
     /// <summary>Set when there was nothing that could be an invoice (a mail without an attachment): said to the person, but no failure.</summary>
     public string? Nothing { get; set; }
 
+    /// <summary>
+    /// Set when InvoiceMesh itself could not go on (its storage is full, its database is away): one sentence that says so. It is no failure of a file. Nothing was tried after it;
+    /// <see cref="NotTaken"/> names what is left.
+    /// </summary>
+    public string? Fault { get; set; }
+
+    /// <summary>The files that were not taken because of <see cref="Fault"/>, by name ("belege.zip: a.pdf" for one in a ZIP). They can be sent again as they are.</summary>
+    public List<string> NotTaken { get; } = [];
+
+    /// <summary>An earlier attempt at the same mail or file began then and was cut off: what it took is not taken a second time.</summary>
+    internal DateTime? ResumedSince { get; init; }
+
+    /// <summary>The documents of that earlier attempt.</summary>
+    internal List<long> Known { get; } = [];
+
     public int Duplicates => Added.Count(a => a.DuplicateOf is not null);
 
     public void Add(IntakeOutcome other)
     {
         Added.AddRange(other.Added);
         Problems.AddRange(other.Problems);
+        NotTaken.AddRange(other.NotTaken);
+        Fault ??= other.Fault;
     }
 }
+
+/// <summary>A file of a request. <paramref name="Open"/> gives its content, which must be able to seek; it is closed after it was read.</summary>
+public sealed record IncomingFile(string Name, Func<Stream> Open);
 
 /// <summary>What became of one mail or file of an intake source, and its row.</summary>
 public sealed record ItemResult(long Id, IntakeState State, IntakeOutcome Outcome);
@@ -65,10 +85,40 @@ public sealed class IntakeService(
 
     private long MaxFileBytes => config.Current.Processing.MaxUploadMb * 1024L * 1024L;
 
-    /// <summary>Takes one file in; a ZIP (by name and content) is unpacked first.</summary>
-    public async Task<IntakeOutcome> AddAsync(string fileName, byte[] bytes, InvoiceSource source, string? detail, CancellationToken ct = default)
+    /// <summary>
+    /// Takes in the files of a request (the upload page, the API), one after the other, each with services of its own. Whatever happens to one of them, the answer says of every file
+    /// whether it was taken. The run goes on to its end when the sender does not wait for it: nobody could say otherwise how far it came.
+    /// </summary>
+    public async Task<IntakeOutcome> AddAllAsync(IReadOnlyList<IncomingFile> files, InvoiceSource source, string? detail)
     {
         var outcome = new IntakeOutcome();
+        foreach (var file in files)
+        {
+            if (outcome.Fault is not null)
+            {
+                outcome.NotTaken.Add(file.Name);
+                continue;
+            }
+
+            try
+            {
+                using var scope = scopes.CreateScope();
+                await using var content = file.Open();
+                await scope.ServiceProvider.GetRequiredService<IntakeService>().AddAsync(outcome, file.Name, content, source, detail, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "{File} could not be taken in.", file.Name);
+                outcome.Problems.Add($"„{file.Name}“ ließ sich nicht aufnehmen. Versuche es noch einmal.");
+            }
+        }
+
+        return outcome;
+    }
+
+    /// <summary>Takes one file in and adds what came of it to <paramref name="outcome"/>; a ZIP (by name and content) is unpacked first.</summary>
+    internal async Task AddAsync(IntakeOutcome outcome, string fileName, byte[] bytes, InvoiceSource source, string? detail, CancellationToken ct = default)
+    {
         if (Archives.IsZip(fileName, bytes))
         {
             using var zip = new MemoryStream(bytes, writable: false);
@@ -76,19 +126,16 @@ public sealed class IntakeService(
         }
         else
         {
-            await AddOneAsync(outcome, fileName, bytes, source, detail, ct);
+            await AddOneAsync(outcome, fileName, fileName, bytes, source, detail, ct);
         }
-
-        return outcome;
     }
 
     /// <summary>
     /// Takes in a file of a request, which lies on the disk when it is large: a ZIP is unpacked from there, one file after the other, and a file beyond the limit is refused before it is read.
     /// </summary>
     /// <param name="content">The file; it must be able to seek.</param>
-    public async Task<IntakeOutcome> AddAsync(string fileName, Stream content, InvoiceSource source, string? detail, CancellationToken ct = default)
+    private async Task AddAsync(IntakeOutcome outcome, string fileName, Stream content, InvoiceSource source, string? detail, CancellationToken ct)
     {
-        var outcome = new IntakeOutcome();
         var head = new byte[4];
         var read = await content.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, ct);
         content.Position = 0;
@@ -104,10 +151,8 @@ public sealed class IntakeService(
         {
             var bytes = new byte[content.Length];
             await content.ReadExactlyAsync(bytes, ct);
-            await AddOneAsync(outcome, fileName, bytes, source, detail, ct);
+            await AddOneAsync(outcome, fileName, fileName, bytes, source, detail, ct);
         }
-
-        return outcome;
     }
 
     private async Task AddArchiveAsync(IntakeOutcome outcome, string fileName, Stream zip, InvoiceSource source, string? detail, CancellationToken ct)
@@ -118,7 +163,7 @@ public sealed class IntakeService(
         {
             files++;
             var inner = $"aus {fileName}: {file.Name}";
-            await AddOneAsync(outcome, Path.GetFileName(file.Name), file.Bytes, source, detail is null ? inner : $"{detail} · {inner}", ct);
+            await AddOneAsync(outcome, Path.GetFileName(file.Name), $"{fileName}: {file.Name}", file.Bytes, source, detail is null ? inner : $"{detail} · {inner}", ct);
         }
 
         outcome.Problems.AddRange(skipped.Select(s => $"{fileName}: {s}"));
@@ -128,16 +173,48 @@ public sealed class IntakeService(
         }
     }
 
-    private async Task AddOneAsync(IntakeOutcome outcome, string fileName, byte[] bytes, InvoiceSource source, string? detail, CancellationToken ct)
+    /// <param name="shown">What the file is called when it has to be sent again: with the name of its ZIP.</param>
+    private async Task AddOneAsync(IntakeOutcome outcome, string fileName, string shown, byte[] bytes, InvoiceSource source, string? detail, CancellationToken ct)
     {
+        if (outcome.Fault is not null)
+        {
+            // The rest of a ZIP: it is only named.
+            outcome.NotTaken.Add(shown);
+            return;
+        }
+
+        (fileName, detail) = (XmlText.Clean(fileName), detail is null ? null : XmlText.Clean(detail));
         try
         {
-            outcome.Added.Add(await invoices.AddAsync(bytes, XmlText.Clean(fileName), source, detail is null ? null : XmlText.Clean(detail), ct));
+            if (outcome.ResumedSince is { } since && await FindKnownAsync(outcome, fileName, bytes, source, detail, since, ct) is { } known)
+            {
+                outcome.Known.Add(known);
+                return;
+            }
+
+            outcome.Added.Add(await invoices.AddAsync(bytes, fileName, source, detail, ct));
         }
         catch (InvoiceException ex)
         {
             outcome.Problems.Add(ex.Message);
         }
+        catch (Exception ex) when (!ct.IsCancellationRequested && Failure.OfInstallation(ex) is { } fault)
+        {
+            logger.LogError(ex, "{File} could not be taken in: the installation takes nothing at the moment.", shown);
+            outcome.Fault = fault;
+            outcome.NotTaken.Add(shown);
+        }
+    }
+
+    /// <summary>The document that an earlier attempt at the same mail or file made of this very file before it was cut off.</summary>
+    private Task<long?> FindKnownAsync(IntakeOutcome outcome, string fileName, byte[] bytes, InvoiceSource source, string? detail, DateTime since, CancellationToken ct)
+    {
+        var (name, sha, from) = (FileStoreService.SafeFileName(fileName), FileStoreService.HashOf(bytes), InvoiceService.DetailOf(detail));
+
+        // Also one that a person has deleted since: it was taken, and it does not come back by itself.
+        return db.Invoice.IgnoreQueryFilters().AsNoTracking()
+            .Where(i => i.Sha256 == sha && i.FileName == name && i.Source == source && i.SourceDetail == from && i.ReceivedDate >= since && !outcome.Known.Contains(i.Id))
+            .OrderBy(i => i.Id).Select(i => (long?)i.Id).FirstOrDefaultAsync(ct);
     }
 
     // ------------------------------------------------------------------------------------------------ intake sources
@@ -146,9 +223,10 @@ public sealed class IntakeService(
 
     public Task<IntakeSource?> FindAsync(long id, CancellationToken ct = default) => db.IntakeSource.FirstOrDefaultAsync(s => s.Id == id, ct);
 
-    /// <summary>What came in last through a source, the newest first.</summary>
+    /// <summary>What came in last through a source, the newest first; what was set aside and still waits for a person stands above everything else.</summary>
     public Task<List<IntakeItem>> ItemsAsync(long sourceId, int take, CancellationToken ct = default)
-        => db.IntakeItem.AsNoTracking().Include(i => i.Invoice).Where(i => i.IntakeSourceId == sourceId).OrderByDescending(i => i.SeenDate).ThenByDescending(i => i.Id).Take(take).ToListAsync(ct);
+        => db.IntakeItem.AsNoTracking().Include(i => i.Invoice).Where(i => i.IntakeSourceId == sourceId)
+            .OrderByDescending(i => i.State == IntakeState.SetAside && i.NotedDate == null).ThenByDescending(i => i.SeenDate).ThenByDescending(i => i.Id).Take(take).ToListAsync(ct);
 
     public async Task SaveAsync(IntakeSource source, CancellationToken ct = default)
     {
@@ -195,7 +273,10 @@ public sealed class IntakeService(
         }
     }
 
-    /// <summary>Looks at one source now: takes in what is there and writes down how it went. Never throws for a problem of the source itself.</summary>
+    /// <summary>
+    /// Looks at one source now: takes in what is there and writes down how it went. Never throws for a problem of the source itself, nor when the storage or the database of InvoiceMesh
+    /// is away: that ends the run, and nothing that was not taken is moved, marked or counted as tried.
+    /// </summary>
     public async Task<IntakeOutcome> RunAsync(IntakeSource source, bool manual, CancellationToken ct = default)
     {
         var outcome = new IntakeOutcome();
@@ -226,14 +307,26 @@ public sealed class IntakeService(
                 logger.LogWarning(ex, "The intake source {Name} could not be read.", source.Name);
             }
 
+            failure ??= outcome.Fault;
             source.LastRunDate = started;
             source.NextRunDate = started.AddMinutes(Math.Clamp(source.IntervalMinutes, 1, 1440));
             source.LastRunOk = failure is null;
             source.FailedAttempts = failure is null ? 0 : source.FailedAttempts + 1;
             source.LastCount = outcome.Added.Count;
-            source.LastStatus = Cut(failure ?? Summary(outcome));
-            await db.SaveChangesAsync(ct);
-            await ForgetOldItemsAsync(source.Id, ct);
+            source.LastStatus = Cut(failure is null ? Summary(outcome) : outcome.Added.Count == 0 ? failure : $"{failure} Vorher {Ui.CountNoun(outcome.Added.Count, "Belege")} aufgenommen.");
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                await ForgetOldItemsAsync(source.Id, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && Failure.OfInstallation(ex) is { } away)
+            {
+                // The database is away. The row of the source keeps its old state, so the next tick tries again.
+                logger.LogError(ex, "The result of the intake source {Name} could not be written down.", source.Name);
+                failure ??= away;
+                (source.LastRunOk, source.LastStatus) = (false, failure);
+            }
+
             if (failure is not null)
             {
                 outcome.Problems.Insert(0, failure);
@@ -265,7 +358,9 @@ public sealed class IntakeService(
 
     private async Task ForgetOldItemsAsync(long sourceId, CancellationToken ct)
     {
-        var old = await db.IntakeItem.Where(i => i.IntakeSourceId == sourceId).OrderByDescending(i => i.Id).Skip(KeptItems).Select(i => i.Id).Take(1000).ToListAsync(ct);
+        // What was set aside and nobody has looked at yet stays, however old it is: its row is the only sign that a document did not come in.
+        var old = await db.IntakeItem.Where(i => i.IntakeSourceId == sourceId).OrderByDescending(i => i.Id).Skip(KeptItems).Where(i => i.State != IntakeState.SetAside || i.NotedDate != null)
+            .Select(i => i.Id).Take(1000).ToListAsync(ct);
         if (old.Count > 0)
         {
             await db.IntakeItem.Where(i => old.Contains(i.Id)).ExecuteDeleteAsync(ct);
@@ -288,9 +383,11 @@ public sealed class IntakeService(
 
     /// <summary>
     /// Takes one mail or file in and writes down what became of it. It has services of its own, so that a failure leaves nothing behind for the next one.
-    /// An item that was taken in before and only could not be moved away is not taken a second time.
+    /// An item that was taken in before and only could not be moved away is not taken a second time, nor is the part of it that was taken before a run was cut off.
     /// </summary>
-    internal async Task<ItemResult> TakeAsync(IntakeSource source, string key, string name, string? origin, Func<IntakeService, Task<IntakeOutcome>> take, CancellationToken ct)
+    /// <param name="take">Takes the item in and adds what came of it to the outcome, piece by piece: what was taken before a failure stays known.</param>
+    /// <param name="stillThere">Throws when the source itself is gone: then the failure is not one of this item and is not counted as a try.</param>
+    internal async Task<ItemResult> TakeAsync(IntakeSource source, string key, string name, string? origin, Func<IntakeService, IntakeOutcome, Task> take, CancellationToken ct, Func<Task>? stillThere = null)
     {
         using var rows = scopes.CreateScope();
         var itemDb = rows.ServiceProvider.GetRequiredService<ImDbContext>();
@@ -300,36 +397,71 @@ public sealed class IntakeService(
             return new ItemResult(item.Id, item.State, new IntakeOutcome());
         }
 
+        var outcome = new IntakeOutcome { ResumedSince = item?.CreateDate };
         item ??= itemDb.IntakeItem.Add(new IntakeItem { IntakeSourceId = source.Id, ItemKey = key }).Entity;
         item.Name = Short(name.Length == 0 ? "ohne Betreff" : name, 300);
         item.Origin = origin is null ? null : Short(origin, 300);
         item.SeenDate = clock.GetUtcNow().UtcDateTime;
-        item.Attempts++;
+        item.State = IntakeState.Retry;
 
-        var outcome = new IntakeOutcome();
+        // The row is there before anything is taken: whatever cuts this off, the next run knows that it had begun, and when.
+        await itemDb.SaveChangesAsync(ct);
+
+        Exception? failure = null;
         try
         {
             using var scope = scopes.CreateScope();
-            outcome = await take(scope.ServiceProvider.GetRequiredService<IntakeService>());
-            item.State = outcome.Nothing is not null ? IntakeState.Nothing
-                : outcome.Added.Count == 0 ? IntakeState.SetAside
-                : outcome.Duplicates == outcome.Added.Count ? IntakeState.Duplicate : IntakeState.Taken;
-            if (outcome.Nothing is { } nothing)
-            {
-                outcome.Problems.Add(nothing);
-            }
+            await take(scope.ServiceProvider.GetRequiredService<IntakeService>(), outcome);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "{Item} of the intake source {Name} could not be taken in (attempt {Attempt}).", name, source.Name, item.Attempts);
-            item.State = item.Attempts >= MaxAttempts ? IntakeState.SetAside : IntakeState.Retry;
-            outcome.Problems.Add($"„{item.Name}“ ließ sich nicht aufnehmen{(item.State == IntakeState.Retry ? " und wird noch einmal versucht" : "")}: {Failure.Of(ex, source.Host)}");
+            outcome.Fault = Failure.OfInstallation(ex);
+            if (outcome.Fault is null && stillThere is not null)
+            {
+                await stillThere();
+            }
+
+            failure = ex;
         }
 
-        item.DocumentCount = outcome.Added.Count;
-        item.InvoiceId = outcome.Added.FirstOrDefault()?.Document.Id;
-        item.Message = outcome.Problems.Count == 0 ? null : Short(string.Join(" ", outcome.Problems.Select(p => Beside(p, name))), 1000);
-        await itemDb.SaveChangesAsync(ct);
+        var taken = outcome.Added.Count + outcome.Known.Count;
+        if (outcome.Fault is not null)
+        {
+            // Not a failure of this item: it is not counted, and it is tried again as often as it takes.
+            logger.LogWarning(failure, "{Item} of the intake source {Name} waits: {Fault}", name, source.Name, outcome.Fault);
+        }
+        else if (failure is not null)
+        {
+            item.Attempts++;
+            item.State = item.Attempts >= MaxAttempts ? IntakeState.SetAside : IntakeState.Retry;
+            logger.LogWarning(failure, "{Item} of the intake source {Name} could not be taken in (attempt {Attempt}).", name, source.Name, item.Attempts);
+            outcome.Problems.Add($"„{item.Name}“ ließ sich nicht aufnehmen{(item.State == IntakeState.Retry ? " und wird noch einmal versucht" : "")}: {Failure.Of(failure, source.Host)}");
+        }
+        else if (outcome.Nothing is { } nothing)
+        {
+            item.State = IntakeState.Nothing;
+            outcome.Problems.Add(nothing);
+        }
+        else
+        {
+            item.State = taken == 0 ? IntakeState.SetAside : outcome.Duplicates == taken ? IntakeState.Duplicate : IntakeState.Taken;
+        }
+
+        item.DocumentCount = taken;
+        item.InvoiceId = outcome.Known.Count > 0 ? outcome.Known[0] : outcome.Added.FirstOrDefault()?.Document.Id;
+        var said = outcome.Problems.Select(p => Beside(p, name)).Concat(outcome.Fault is { } fault ? [fault] : []).ToList();
+        item.Message = said.Count == 0 ? null : Short(string.Join(" ", said), 1000);
+        try
+        {
+            await itemDb.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex) when (Failure.OfInstallation(ex) is { } away)
+        {
+            // What was taken is there. The row still says that the item is open, so the next run comes back to it and recognises it.
+            logger.LogError(ex, "What became of {Item} of the intake source {Name} could not be written down.", name, source.Name);
+            outcome.Fault ??= away;
+        }
+
         return new ItemResult(item.Id, item.State, outcome);
     }
 
@@ -360,22 +492,24 @@ public sealed class IntakeService(
         {
             ct.ThrowIfCancellationRequested();
             var key = FormattableString.Invariant($"{file.Size}|{file.ModifiedUtc.Ticks}|{file.Name}");
-            var result = await TakeAsync(source, key, file.Name, null, async intake =>
+            var result = await TakeAsync(source, key, file.Name, null, async (intake, into) =>
             {
                 if (file.Size > Math.Max(MaxFileBytes, 200L * 1024 * 1024))
                 {
-                    var tooLarge = new IntakeOutcome();
-                    tooLarge.Problems.Add($"„{file.Name}“ ist zu groß.");
-                    return tooLarge;
+                    into.Problems.Add($"„{file.Name}“ ist zu groß.");
+                    return;
                 }
 
-                return await intake.AddAsync(file.Name, await folder.ReadAsync(file.Name, ct), InvoiceSource.Folder, $"{source.Name}: {folder.Describe}", ct);
-            }, ct);
+                await intake.AddAsync(into, file.Name, await folder.ReadAsync(file.Name, ct), InvoiceSource.Folder, $"{source.Name}: {folder.Describe}", ct);
+            }, ct, stillThere: () => folder.ListAsync(ct));
             outcome.Add(result.Outcome);
+            if (outcome.Fault is not null)
+            {
+                return;
+            }
+
             if (result.State == IntakeState.Retry)
             {
-                // Is it this file, or is the folder gone? Without the folder the run ends here.
-                await folder.ListAsync(ct);
                 continue;
             }
 

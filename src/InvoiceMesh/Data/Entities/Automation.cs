@@ -139,7 +139,11 @@ public class IntakeItem : AuditedEntity
 
     public InvoiceDocument? Invoice { get; set; }
 
+    /// <summary>How often it was tried and failed. A run that ended because InvoiceMesh itself could take nothing (no room, no database) does not count.</summary>
     public int Attempts { get; set; }
+
+    /// <summary>When a person said that what was set aside is dealt with. Until then the lists and the state of the system point to it.</summary>
+    public DateTime? NotedDate { get; set; }
 }
 
 /// <summary>Which documents a planned export takes.</summary>

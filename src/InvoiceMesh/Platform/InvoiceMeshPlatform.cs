@@ -136,6 +136,8 @@ public sealed class InvoiceMeshPlatform(
     private static string Fault(MatPlatformCall call, string check) => check switch
     {
         "storage" => call.T("Im Speicher lässt sich keine Datei ablegen.", "No file can be written to the storage."),
+        "intake" => call.T("Ein Eingang ist fehlgeschlagen.", "An intake failed."),
+        "exports" => call.T("Ein geplanter Export ist fehlgeschlagen.", "A planned export failed."),
         "ocr" => call.T("Die Texterkennung fehlt: Scans bleiben ungelesen.", "Text recognition is missing: scans stay unread."),
         "backup" => call.T("Die letzte Sicherung ist fehlgeschlagen.", "The last backup failed."),
         "administrator" => call.T("Es gibt keinen aktiven Administrator.", "There is no active administrator."),

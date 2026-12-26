@@ -76,6 +76,12 @@ public class InvoiceDocument : AuditedEntity, ISoftDeletable
 
     public long? ReviewedUserId { get; set; }
 
+    /// <summary>
+    /// The document that came in first with exactly the same file; null when there is none. Until a person has confirmed this one (<see cref="ReviewedDate"/>) it is open whether it is
+    /// wanted at all: it belongs to what is to do and goes into no export that nobody ticked it for.
+    /// </summary>
+    public long? DuplicateOfId { get; set; }
+
     public bool XRechnungReady { get; set; }
 
     // ------------------------------------------------------------------------------------------- the format, as detected
@@ -202,6 +208,9 @@ public class InvoiceCorrection : AuditedEntity
     public string? Reason { get; set; }
 
     public bool Reverted { get; set; }
+
+    /// <summary>What a person did in one go has one id (every value of a deleted line): it is shown and taken back as one thing.</summary>
+    public Guid? ActionId { get; set; }
 
     /// <summary>
     /// The field it was set for was deleted: it is only history. It does not even stand in the way of another field that has the same technical name now, as one that was taken back would.

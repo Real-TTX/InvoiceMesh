@@ -6,9 +6,6 @@ using FileAttributes = SMBLibrary.FileAttributes;
 
 namespace InvoiceMesh.Storage;
 
-/// <summary>A problem with the storage, with a message that says what to do (shown on the page).</summary>
-public sealed class StorageException(string message, Exception? inner = null) : Exception(message, inner);
-
 /// <summary>Where and how to reach a share. The password is in the clear here (the stored one is unprotected by the caller).</summary>
 public sealed record SmbOptions(string Host, string Share, string Folder, string? Domain, string? UserName, string? Password);
 
@@ -124,55 +121,70 @@ public sealed class SmbShare(SmbOptions options)
         },
         ct);
 
-    /// <summary>Writes a stream to <paramref name="relativePath"/> (below the configured folder); folders on the way are made.</summary>
-    public Task WriteAsync(string relativePath, Stream content, CancellationToken ct = default) => Task.Run(
-        () =>
+    /// <summary>Writes a stream to <paramref name="relativePath"/> (below the configured folder); folders on the way are made. A file that is there under this name is replaced.</summary>
+    public Task WriteAsync(string relativePath, Stream content, CancellationToken ct = default) => Task.Run(() => Write(relativePath, content, replace: true, ct), ct);
+
+    /// <summary>Like <see cref="WriteAsync"/>, but a file that is there already is kept: the new one gets the next free name ("export-2.csv"). Returns the name it has.</summary>
+    public Task<string> WriteNewAsync(string relativePath, Stream content, CancellationToken ct = default) => Task.Run(() => Write(relativePath, content, replace: false, ct), ct);
+
+    private string Write(string relativePath, Stream content, bool replace, CancellationToken ct)
+    {
+        using var session = Connect();
+        var parts = SplitPath(relativePath);
+        var directory = string.Join('\\', parts.Take(parts.Count - 1));
+        EnsureFolder(session, directory);
+
+        // Two that write the same name at the same time each have a file of their own until it is complete.
+        var partial = Remote(string.Join('\\', parts)) + $".{Guid.NewGuid().ToString("N")[..8]}.partial";
+        CheckStatus(
+            session.Store.CreateFile(out var handle, out _, partial, AccessMask.GENERIC_WRITE | AccessMask.DELETE | AccessMask.SYNCHRONIZE, FileAttributes.Normal, ShareAccess.None, CreateDisposition.FILE_OVERWRITE_IF, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT, null),
+            "die Datei anlegen");
+
+        var complete = false;
+        try
         {
-            using var session = Connect();
-            var parts = SplitPath(relativePath);
-            var directory = string.Join('\\', parts.Take(parts.Count - 1));
-            EnsureFolder(session, directory);
-
-            var final = Remote(string.Join('\\', parts));
-            var partial = final + ".partial";
-            CheckStatus(
-                session.Store.CreateFile(out var handle, out _, partial, AccessMask.GENERIC_WRITE | AccessMask.DELETE | AccessMask.SYNCHRONIZE, FileAttributes.Normal, ShareAccess.None, CreateDisposition.FILE_OVERWRITE_IF, CreateOptions.FILE_NON_DIRECTORY_FILE | CreateOptions.FILE_SYNCHRONOUS_IO_ALERT, null),
-                "die Datei anlegen");
-
-            var complete = false;
-            try
+            var chunk = (int)Math.Clamp(session.Client.MaxWriteSize, 4096, MaxChunkBytes);
+            var buffer = new byte[chunk];
+            long offset = 0;
+            int read;
+            while ((read = content.Read(buffer, 0, chunk)) > 0)
             {
-                var chunk = (int)Math.Clamp(session.Client.MaxWriteSize, 4096, MaxChunkBytes);
-                var buffer = new byte[chunk];
-                long offset = 0;
-                int read;
-                while ((read = content.Read(buffer, 0, chunk)) > 0)
+                ct.ThrowIfCancellationRequested();
+                offset = Write(session, handle, offset, buffer, read);
+            }
+
+            foreach (var name in FreeName.Of(parts[^1]))
+            {
+                var status = session.Store.SetFileInformation(handle, new FileRenameInformationType2 { FileName = Remote(string.Join('\\', parts.SkipLast(1).Append(name))), ReplaceIfExists = replace });
+                if (status == NTStatus.STATUS_OBJECT_NAME_COLLISION && !replace)
                 {
-                    ct.ThrowIfCancellationRequested();
-                    offset = Write(session, handle, offset, buffer, read);
+                    continue;
                 }
 
-                CheckStatus(session.Store.SetFileInformation(handle, new FileRenameInformationType2 { FileName = final, ReplaceIfExists = true }), "die Datei benennen");
+                CheckStatus(status, "die Datei benennen");
                 complete = true;
+                return name;
             }
-            finally
-            {
-                if (!complete)
-                {
-                    try
-                    {
-                        session.Store.SetFileInformation(handle, new FileDispositionInformation { DeletePending = true });
-                    }
-                    catch (Exception)
-                    {
-                        // the connection is gone with the handle: the share removes what is not closed
-                    }
-                }
 
-                session.CloseQuietly(handle);
+            throw new StorageException($"Unter „{parts[^1]}“ liegen dort schon zu viele Dateien.");
+        }
+        finally
+        {
+            if (!complete)
+            {
+                try
+                {
+                    session.Store.SetFileInformation(handle, new FileDispositionInformation { DeletePending = true });
+                }
+                catch (Exception)
+                {
+                    // the connection is gone with the handle: the share removes what is not closed
+                }
             }
-        },
-        ct);
+
+            session.CloseQuietly(handle);
+        }
+    }
 
     public Task<Stream> OpenReadAsync(string relativePath, CancellationToken ct = default) => Task.Run<Stream>(
         () =>
@@ -553,7 +565,7 @@ public sealed class SmbShare(SmbOptions options)
             return;
         }
 
-        throw new StorageException($"Die Freigabe konnte nicht: {doing}: {Describe(status)}.");
+        throw new StorageException($"Die Freigabe konnte nicht: {doing}: {Describe(status)}.") { IsFull = status == NTStatus.STATUS_DISK_FULL };
     }
 
     private static string Describe(NTStatus status) => status switch

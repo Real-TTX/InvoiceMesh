@@ -152,7 +152,7 @@ public sealed class BackupStoreFactory(ConfigStore config, SecretProtector secre
 {
     public IBackupStore Create(BackupTarget target) => target.Kind == BackupTargetKind.Local
         ? new LocalBackupStore(LocalFolder(target.Path))
-        : new SmbBackupStore(new SmbShare(new SmbOptions(target.Host ?? "", target.Share ?? "", target.Path, target.Domain, target.UserName, secrets.Unprotect(target.PasswordProtected))));
+        : new SmbBackupStore(new SmbShare(new SmbOptions(target.Host ?? "", target.Share ?? "", target.Path, target.Domain, target.UserName, secrets.Require(target.PasswordProtected, $"Das Passwort des Ziels „{target.Name}“ ist nicht mehr lesbar. Gib es dort neu ein."))));
 
     /// <summary>A relative folder is inside the data volume, so that "backups" ends up in the volume and not somewhere in the container.</summary>
     private string LocalFolder(string path) => Path.IsPathRooted(path) ? path : Path.Combine(config.DataDir, string.IsNullOrWhiteSpace(path) ? "backups" : path);

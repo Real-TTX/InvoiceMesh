@@ -2,6 +2,7 @@ using InvoiceMesh.Configuration;
 using InvoiceMesh.Core.Validation;
 using InvoiceMesh.Data;
 using InvoiceMesh.Data.Entities;
+using InvoiceMesh.Services.Automation;
 using InvoiceMesh.Services.Backup;
 using InvoiceMesh.Services.Processing;
 using InvoiceMesh.Storage;
@@ -38,7 +39,7 @@ public sealed record SystemStatus(IReadOnlyList<SystemCheck> Checks, StorageStat
 /// How the installation is doing, asked in one place: the system page, the tiles and the health check of the platform say the same. Every line is tried, not
 /// assumed: a file is written to the storage, the queue is measured by its oldest document, the last backup by what became of it.
 /// </summary>
-public sealed class SystemStatusService(ImDbContext db, ConfigStore config, FileStoreService files, BackupCatalog backups, TesseractOcr ocr, IMemoryCache cache, TimeProvider clock,
+public sealed class SystemStatusService(ImDbContext db, ConfigStore config, FileStoreService files, BackupCatalog backups, AutomationStatus automation, TesseractOcr ocr, IMemoryCache cache, TimeProvider clock,
     ILogger<SystemStatusService> logger)
 {
     internal const string StorageKey = "storage-state";
@@ -60,6 +61,7 @@ public sealed class SystemStatusService(ImDbContext db, ConfigStore config, File
                 await QueueAsync(ct),
                 Storage(storage),
                 Backup(backup),
+                .. await automation.ChecksAsync(ct),
                 ocr.IsAvailable
                     ? new SystemCheck("ocr", "Texterkennung", CheckLevel.Ok, "Scans und Fotos werden gelesen.", "/Admin/Processing")
                     : new SystemCheck("ocr", "Texterkennung", CheckLevel.Error, "Sie fehlt auf diesem System: Scans und Fotos bleiben ungelesen."),

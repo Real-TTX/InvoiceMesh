@@ -129,6 +129,7 @@ builder.Services.AddScoped<FolderFactory>();
 builder.Services.AddSingleton<MailboxReader>();
 builder.Services.AddScoped<IntakeService>();
 builder.Services.AddScoped<ExportPlanService>();
+builder.Services.AddScoped<AutomationStatus>();
 builder.Services.AddScoped<ApiKeyService>();
 builder.Services.AddHostedService<AutomationScheduler>();
 // Planned exports deliver to webhooks: a short timeout, no cookies, redirects not followed (the address is the one the administrator gave).

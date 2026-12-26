@@ -1,6 +1,34 @@
 @page
 @model InvoiceMesh.Pages.Invoices.UploadModel
 
+@if (Model.Report is { } report)
+{
+    <div class="mat-alert mat-alert--danger" role="alert">
+        @Ui.Icon("alert")
+        <div class="mat-alert__body">
+            <strong>@(report.Added == 0 ? "Nichts aufgenommen." : $"{Ui.CountNoun(report.Added, "Belege")} aufgenommen, {report.Missing.Count} nicht.")</strong>
+            @if (report.Fault is { } fault)
+            {
+                <text>@fault Lade diese Dateien später noch einmal hoch.</text>
+            }
+            <ul class="mat-alert__list">
+                @foreach (var line in report.Missing.Take(UploadModel.MaxShown))
+                {
+                    <li>@line</li>
+                }
+                @if (report.Missing.Count > UploadModel.MaxShown)
+                {
+                    <li>und @Fmt.Integer(report.Missing.Count - UploadModel.MaxShown) weitere</li>
+                }
+            </ul>
+            @if (report.Added > 0)
+            {
+                <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/Invoices">@Ui.Icon("list")<span>Belege ansehen</span></a></div>
+            }
+        </div>
+    </div>
+}
+
 <partial name="_Drop" model="true" />
 
 @if (Model.IsAdmin)

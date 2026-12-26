@@ -118,6 +118,19 @@
                 {
                     <p class="im-next">@Ui.Icon("clock")<span>Schaut @Fmt.Time(next) Uhr wieder nach</span></p>
                 }
+                @if (Model.Aside > 0)
+                {
+                    <form class="mat-alert mat-alert--warning im-aside" method="post" asp-page-handler="Noted" asp-route-id="@Model.Id">
+                        @Ui.Icon("alert")
+                        <div class="mat-alert__body">
+                            @(kind == IntakeKind.Mailbox
+                            ? $"{Ui.Plural(Model.Aside, "E-Mail ist im Postfach markiert", "E-Mails sind im Postfach markiert")}: Lade die Anhänge selbst hoch."
+                            : $"{Ui.Plural(Model.Aside, "Datei liegt", "Dateien liegen")} im Unterordner „{InvoiceMesh.Services.Automation.IntakeService.FailedFolder}“.")
+                            <input type="hidden" name="shownAt" value="@Model.ShownAt" />
+                            <div class="mat-alert__actions"><button type="submit" class="mat-btn mat-btn--secondary mat-btn--sm">@Ui.Icon("check")<span>Erledigt</span></button></div>
+                        </div>
+                    </form>
+                }
                 @if (Model.Items.Count == 0)
                 {
                     <p class="mat-muted">Noch nichts.</p>

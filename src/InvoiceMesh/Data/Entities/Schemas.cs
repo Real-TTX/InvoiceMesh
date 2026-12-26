@@ -114,8 +114,11 @@ public class ExportProfile : AuditedEntity, ISoftDeletable
 
     public string OptionsJson { get; set; } = "{}";
 
-    /// <summary>The last download on the page "Exporte": documents processed after it are "new since the last export".</summary>
+    /// <summary>The last download on the page "Exporte": documents processed after it are "new since the last export", and so are those of <see cref="LeftOutIds"/>.</summary>
     public DateTime? LastExportDate { get; set; }
+
+    /// <summary>The documents that were there at the last download and are not in its file (invalid, without data): this profile still owes them. Only a download that takes them removes them.</summary>
+    public List<long>? LeftOutIds { get; set; }
 
     public UpdateState UpdateState { get; set; } = UpdateState.Created;
 }

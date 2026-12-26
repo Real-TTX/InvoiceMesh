@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace InvoiceMesh.Pages.Admin.Intake;
 
 /// <summary>The ways documents come in by themselves: folders, shares of a NAS, mailboxes.</summary>
-public sealed class IndexModel(IntakeService intake) : PageModelBase
+public sealed class IndexModel(IntakeService intake, AutomationStatus automation) : PageModelBase
 {
     public ToolbarModel Toolbar { get; private set; } = null!;
 
@@ -24,6 +24,10 @@ public sealed class IndexModel(IntakeService intake) : PageModelBase
         IntakeKind.Smb => "NAS",
         _ => "E-Mail",
     };
+
+    /// <param name="aside">How many of its mails and files are set aside: that counts more than a last run that found nothing new.</param>
+    private static IHtmlContent Last(IntakeSource s, int aside)
+        => s.LastRunOk && aside > 0 ? Ui.Pill($"{Fmt.Integer(aside)} beiseitegelegt", "warn", "alert") : Labels.LastRun(s.LastRunDate, s.LastRunOk, s.LastCount);
 
     public async Task OnGetAsync()
     {
@@ -45,8 +49,8 @@ public sealed class IndexModel(IntakeService intake) : PageModelBase
             Filters =
             [
                 new FilterSpec<IntakeSource>("art", "Art", ListBuilder.EnumOptions<IntakeKind>(Of), (q, v) => q.Where(s => s.Kind == Enum.Parse<IntakeKind>(v))),
-                new FilterSpec<IntakeSource>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Aus"), new("fehler", "Zuletzt fehlgeschlagen")],
-                    (q, v) => v switch { "aus" => q.Where(s => !s.IsEnabled), "fehler" => q.Where(s => !s.LastRunOk), _ => q.Where(s => s.IsEnabled) }),
+                new FilterSpec<IntakeSource>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Aus"), new("fehler", "Zuletzt fehlgeschlagen"), new("beiseite", "Etwas beiseitegelegt")],
+                    (q, v) => v switch { "aus" => q.Where(s => !s.IsEnabled), "fehler" => q.Where(s => !s.LastRunOk), "beiseite" => automation.WithSetAside(q), _ => q.Where(s => s.IsEnabled) }),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<IntakeSource>, bool, IOrderedQueryable<IntakeSource>>)>
             {
@@ -57,6 +61,7 @@ public sealed class IndexModel(IntakeService intake) : PageModelBase
         };
 
         var result = await ListBuilder.RunAsync(intake.Sources, Request, spec, HttpContext.RequestAborted);
+        var aside = await automation.SetAsideAsync(HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
         Table = TableModel.Of("intake-table", "Eingänge", result.Items,
@@ -65,7 +70,7 @@ public sealed class IndexModel(IntakeService intake) : PageModelBase
             (new TableColumn("Woher", HideOnPhone: true), s => Ui.Text(IntakeService.Where(s))),
             (new TableColumn("Abholen", HideOnPhone: true), s => Ui.Text(IntakeService.Describe(s.IntervalMinutes))),
             (new TableColumn("Zuletzt", HideOnPhone: true), s => Ui.Text(Labels.Last(s.LastRunDate))),
-            (new TableColumn("Ergebnis"), s => Labels.LastRun(s.LastRunDate, s.LastRunOk, s.LastCount)),
+            (new TableColumn("Ergebnis"), s => Last(s, aside.GetValueOrDefault(s.Id))),
             (new TableColumn("Status"), s => Labels.Pill(s.IsEnabled ? EntryState.Active : EntryState.Off)),
         ]);
         Table = Table with

@@ -216,4 +216,16 @@ public sealed class RemoteIntakeTests : IClassFixture<AppFixture>
         Assert.Equal(2, (await share.ListAsync("verarbeitet")).Count);
         Assert.All(outcome.Added, a => Assert.Equal(InvoiceSource.Folder, a.Document.Source));
     }
+
+    [SmbFact]
+    public async Task A_file_on_a_share_is_never_replaced_by_an_export()
+    {
+        var s = SmbFactAttribute.Settings!.Value;
+        var share = new SmbShare(new SmbOptions(s.Host, s.Share, "im-exporte-" + Guid.NewGuid().ToString("N")[..8], null, s.User, s.Password));
+        Assert.Equal("export.csv", await share.WriteNewAsync("export.csv", new MemoryStream("eins"u8.ToArray())));
+        Assert.Equal("export-2.csv", await share.WriteNewAsync("export.csv", new MemoryStream("zwei"u8.ToArray())));
+        Assert.Equal(["export-2.csv", "export.csv"], (await share.ListAsync(string.Empty)).Select(f => f.Name).Order(StringComparer.Ordinal));
+        using var first = new StreamReader(await share.OpenReadAsync("export.csv"));
+        Assert.Equal("eins", await first.ReadToEndAsync());
+    }
 }

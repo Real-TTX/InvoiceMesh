@@ -37,12 +37,33 @@ public sealed class LocalFileStore(string root) : IFileStore
         var path = PathOf(key);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + ".partial";
-        await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+        try
         {
-            await content.CopyToAsync(output, ct);
-        }
+            await using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            {
+                await content.CopyToAsync(output, ct);
+            }
 
-        File.Move(temp, path, overwrite: true);
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            RemoveQuietly(temp);
+            throw;
+        }
+    }
+
+    /// <summary>Removes a file that was not finished: on a full disk it would take the room that is missing. The failure that led here is the one that counts, not one of this.</summary>
+    internal static void RemoveQuietly(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // it stays, under a name that nothing reads
+        }
     }
 
     public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default)
@@ -100,8 +121,11 @@ public sealed class FileStoreService(ConfigStore config, SecretProtector secrets
         var s = config.Current.Storage;
         return string.IsNullOrWhiteSpace(s.Host) || string.IsNullOrWhiteSpace(s.Share)
             ? null
-            : new SmbShare(new SmbOptions(s.Host, s.Share, s.Path, s.Domain, s.UserName, secrets.Unprotect(s.PasswordProtected)));
+            : new SmbShare(new SmbOptions(s.Host, s.Share, s.Path, s.Domain, s.UserName, secrets.Require(s.PasswordProtected, UnreadablePassword)));
     }
+
+    /// <summary>Said when the password of the NAS cannot be read any more.</summary>
+    public const string UnreadablePassword = "Das Passwort für den Speicher auf dem NAS ist nicht mehr lesbar. Gib es unter Einstellungen › Speicher neu ein.";
 
     private IFileStore StoreFor(string scheme) => scheme switch
     {
@@ -117,14 +141,21 @@ public sealed class FileStoreService(ConfigStore config, SecretProtector secrets
     }
 
     /// <summary>Stores the bytes and writes the row of the file (saved with the next SaveChanges of the caller's context).</summary>
+    /// <exception cref="StorageFaultException">The storage takes no file at the moment: that has nothing to do with this one.</exception>
     public async Task<StoredFile> SaveAsync(byte[] bytes, string fileName, string contentType, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        var scheme = config.Current.Storage.Mode == StorageMode.Smb && ConfiguredShare() is not null ? SmbScheme : LocalScheme;
         var path = $"{now:yyyy}/{now:MM}/{Guid.NewGuid():N}";
-        using (var stream = new MemoryStream(bytes, writable: false))
+        string scheme;
+        try
         {
+            scheme = config.Current.Storage.Mode == StorageMode.Smb && ConfiguredShare() is not null ? SmbScheme : LocalScheme;
+            using var stream = new MemoryStream(bytes, writable: false);
             await StoreFor(scheme).SaveAsync(path, stream, ct);
+        }
+        catch (Exception ex) when (ex is StorageException or IOException or UnauthorizedAccessException)
+        {
+            throw StorageFaultException.Of(ex);
         }
 
         var file = new StoredFile
@@ -133,7 +164,7 @@ public sealed class FileStoreService(ConfigStore config, SecretProtector secrets
             FileName = SafeFileName(fileName),
             ContentType = contentType,
             SizeBytes = bytes.LongLength,
-            Sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+            Sha256 = HashOf(bytes),
         };
         db.StoredFile.Add(file);
         return file;
@@ -229,6 +260,9 @@ public sealed class FileStoreService(ConfigStore config, SecretProtector secrets
 
         return new MoveResult(moved, failed, firstError);
     }
+
+    /// <summary>How the content of a file is recognised again.</summary>
+    public static string HashOf(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
     /// <summary>A file name that is safe in a download header and on any file system: no path, no control characters.</summary>
     public static string SafeFileName(string name)

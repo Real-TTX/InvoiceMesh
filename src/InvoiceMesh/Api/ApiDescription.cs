@@ -94,6 +94,7 @@ public static class ApiDescription
         {
             ["202"] = Content("Angenommen, die Verarbeitung läuft", Ref("ImportResult")),
             ["422"] = Content("Keine der Dateien ließ sich aufnehmen", Ref("ImportResult")),
+            ["503"] = Content("InvoiceMesh kann gerade nichts speichern: „documents“ ist aufgenommen, „notTaken“ später noch einmal senden", Ref("ImportResult")),
         }, [400, 413]);
         operation["parameters"] = new JsonArray(new JsonObject
         {
@@ -162,6 +163,7 @@ public static class ApiDescription
             ["errors"] = Type("integer"),
             ["warnings"] = Type("integer"),
             ["needsReview"] = new JsonObject { ["type"] = "boolean", ["description"] = "Ein Mensch soll den Beleg ansehen" },
+            ["duplicateOf"] = new JsonObject { ["type"] = "integer", ["description"] = "Dieselbe Datei gab es schon als diesen Beleg" },
             ["xrechnungReady"] = Type("boolean"),
             ["format"] = Type("string"),
             ["invoiceNumber"] = Type("string"),
@@ -195,7 +197,8 @@ public static class ApiDescription
         ["type"] = "object",
         ["properties"] = new JsonObject
         {
-            ["code"] = new JsonObject { ["type"] = "string", ["description"] = "Nur bei 422: nothing_taken" },
+            ["code"] = new JsonObject { ["type"] = "string", ["description"] = "Bei 422: nothing_taken, bei 503: storage_unavailable" },
+            ["message"] = new JsonObject { ["type"] = "string", ["description"] = "Bei 422 und 503: was los ist" },
             ["documents"] = new JsonObject
             {
                 ["type"] = "array",
@@ -210,6 +213,7 @@ public static class ApiDescription
                 },
             },
             ["problems"] = new JsonObject { ["type"] = "array", ["items"] = Type("string"), ["description"] = "Je Datei, die nicht aufgenommen wurde, ein Satz" },
+            ["notTaken"] = new JsonObject { ["type"] = "array", ["items"] = Type("string"), ["description"] = "Nur bei 503: die Dateien, die wegen der Störung fehlen („belege.zip: a.pdf“ in einem ZIP)" },
         },
     };
 
