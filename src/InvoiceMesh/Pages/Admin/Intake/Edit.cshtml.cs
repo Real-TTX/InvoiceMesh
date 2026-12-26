@@ -14,7 +14,7 @@ namespace InvoiceMesh.Pages.Admin.Intake;
 /// An intake source: a folder, the NAS or a mailbox, how often it is looked at and what happens to what was taken. A new one starts with its kind, then only
 /// the fields of that kind are shown. Saving tries the settings by itself. Passwords are kept protected. What came in last stands beside the form.
 /// </summary>
-public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, SecretProtector secrets, NavCounts counts) : PageModelBase
+public sealed class EditModel(IntakeService intake, AutomationStatus automation, MailboxReader mailboxes, SecretProtector secrets, NavCounts counts, TimeProvider clock) : PageModelBase
 {
     public sealed class InputModel
     {
@@ -69,6 +69,12 @@ public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, Sec
 
     public List<IntakeItem> Items { get; private set; } = [];
 
+    /// <summary>How many mails or files were set aside and still wait for a person.</summary>
+    public int Aside { get; private set; }
+
+    /// <summary>When the page was made: "Erledigt" is said of what stands on it, not of what was set aside meanwhile.</summary>
+    public long ShownAt { get; } = clock.GetUtcNow().UtcTicks;
+
     public (bool Ok, string Message, bool Saving)? Check { get; private set; }
 
     /// <summary>What the provider of the mailbox wants besides the address and the password.</summary>
@@ -77,7 +83,7 @@ public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, Sec
     /// <summary>The server is not known by the address: its fields are open.</summary>
     public bool ShowServer { get; private set; }
 
-    public bool HasPassword => !string.IsNullOrEmpty(Source?.PasswordProtected);
+    public bool HasPassword => secrets.Holds(Source?.PasswordProtected);
 
     public List<Choice> Intervals
     {
@@ -202,7 +208,8 @@ public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, Sec
         Apply(source);
         await intake.SaveAsync(source, HttpContext.RequestAborted);
 
-        var outcome = await intake.RunAsync(source, manual: true, HttpContext.RequestAborted);
+        // It runs to its end when the person leaves the page.
+        var outcome = await intake.RunAsync(source, manual: true, CancellationToken.None);
         counts.Invalidate();
         if (source.LastRunOk && outcome.Problems.Count == 0)
         {
@@ -214,6 +221,18 @@ public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, Sec
         }
 
         return RedirectToPage(new { id = source.Id });
+    }
+
+    /// <summary>The person has dealt with what was set aside.</summary>
+    public async Task<IActionResult> OnPostNotedAsync(long shownAt)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (Id is { } id && shownAt > 0 && shownAt <= now.Ticks)
+        {
+            await automation.NoteAsync(id, new DateTime(shownAt, DateTimeKind.Utc), now, HttpContext.RequestAborted);
+        }
+
+        return RedirectToPage(new { id = Id });
     }
 
     public async Task<IActionResult> OnPostDeleteAsync()
@@ -333,6 +352,7 @@ public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, Sec
 
             Kind = Source.Kind;
             Items = await intake.ItemsAsync(id, 20, HttpContext.RequestAborted);
+            Aside = (await automation.SetAsideAsync(HttpContext.RequestAborted)).GetValueOrDefault(id);
         }
 
         var title = Source?.Name ?? (Kind is { } kind ? $"Neuer Eingang: {IndexModel.Of(kind)}" : "Neuer Eingang");

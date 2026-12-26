@@ -30,6 +30,7 @@
 /* ---- Planned exports, intake, keys ---- */
 .im-next { padding-block-end: var(--mat-space-2); display: flex; align-items: center; gap: var(--mat-space-2); margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
 .im-next > svg { flex: none; }
+.im-aside.mat-alert { margin-block: 0 var(--mat-space-3); }
 .im-mailnote { margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
 .im-newkey, .im-linkrow { margin-block-start: var(--mat-space-2); }
 .im-linkrow > .mat-input { min-width: 0; }

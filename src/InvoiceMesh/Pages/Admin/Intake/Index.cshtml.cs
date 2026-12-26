@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace InvoiceMesh.Pages.Admin.Intake;
 
 /// <summary>The ways documents come in by themselves: folders, shares of a NAS, mailboxes.</summary>
-public sealed class IndexModel(IntakeService intake) : PageModelBase
+public sealed class IndexModel(IntakeService intake, AutomationStatus automation) : PageModelBase
 {
     public ToolbarModel Toolbar { get; private set; } = null!;
 
@@ -25,8 +25,9 @@ public sealed class IndexModel(IntakeService intake) : PageModelBase
         _ => "E-Mail",
     };
 
-    public static IHtmlContent Last(IntakeSource s) => s.LastRunDate is null ? Ui.None()
-        : !s.LastRunOk ? Ui.Pill("fehlgeschlagen", "error", "x-circle") : s.LastCount > 0 ? Ui.Pill(Ui.CountNoun(s.LastCount, "Belege"), "ok") : Ui.Pill("nichts Neues", "plain");
+    /// <param name="aside">How many of its mails and files are set aside: that counts more than a last run that found nothing new.</param>
+    public static IHtmlContent Last(IntakeSource s, int aside) => s.LastRunDate is null ? Ui.None()
+        : !s.LastRunOk ? Ui.Pill("fehlgeschlagen", "error", "x-circle") : aside > 0 ? Ui.Pill($"{Fmt.Integer(aside)} beiseitegelegt", "warn", "alert") : s.LastCount > 0 ? Ui.Pill(Ui.CountNoun(s.LastCount, "Belege"), "ok") : Ui.Pill("nichts Neues", "plain");
 
     public async Task OnGetAsync()
     {
@@ -48,8 +49,8 @@ public sealed class IndexModel(IntakeService intake) : PageModelBase
             Filters =
             [
                 new FilterSpec<IntakeSource>("art", "Art", ListBuilder.EnumOptions<IntakeKind>(Of), (q, v) => q.Where(s => s.Kind == Enum.Parse<IntakeKind>(v))),
-                new FilterSpec<IntakeSource>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Ausgeschaltet"), new("fehler", "Zuletzt fehlgeschlagen")],
-                    (q, v) => v switch { "aus" => q.Where(s => !s.IsEnabled), "fehler" => q.Where(s => !s.LastRunOk), _ => q.Where(s => s.IsEnabled) }),
+                new FilterSpec<IntakeSource>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Ausgeschaltet"), new("fehler", "Zuletzt fehlgeschlagen"), new("beiseite", "Etwas beiseitegelegt")],
+                    (q, v) => v switch { "aus" => q.Where(s => !s.IsEnabled), "fehler" => q.Where(s => !s.LastRunOk), "beiseite" => automation.WithSetAside(q), _ => q.Where(s => s.IsEnabled) }),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<IntakeSource>, bool, IOrderedQueryable<IntakeSource>>)>
             {
@@ -60,6 +61,7 @@ public sealed class IndexModel(IntakeService intake) : PageModelBase
         };
 
         var result = await ListBuilder.RunAsync(intake.Sources, Request, spec, HttpContext.RequestAborted);
+        var aside = await automation.SetAsideAsync(HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
         Table = TableModel.Of("intake-table", "Eingänge", result.Items,
@@ -68,7 +70,7 @@ public sealed class IndexModel(IntakeService intake) : PageModelBase
             (new TableColumn("Woher", HideOnPhone: true), s => Ui.Text(IntakeService.Where(s))),
             (new TableColumn("Abholen", HideOnPhone: true), s => Ui.Text(IntakeService.Describe(s.IntervalMinutes))),
             (new TableColumn("Zuletzt", HideOnPhone: true), s => Ui.Text(s.LastRunDate is null ? "noch nie" : Fmt.Moment(s.LastRunDate))),
-            (new TableColumn("Ergebnis"), Last),
+            (new TableColumn("Ergebnis"), s => Last(s, aside.GetValueOrDefault(s.Id))),
             (new TableColumn("Status"), s => s.IsEnabled ? Ui.Pill("aktiv", "ok") : Ui.Pill("aus", "plain")),
         ],
         s => [new RowAction("edit", "Bearbeiten", $"/Admin/Intake/Edit?id={s.Id}")]);

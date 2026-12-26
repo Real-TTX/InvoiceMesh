@@ -3,6 +3,18 @@
 
 <partial name="_Drop" model="false" />
 
+@foreach (var fault in Model.Faults)
+{
+    var error = fault.Level == CheckLevel.Error;
+    <div class="mat-alert mat-alert--@(error ? "danger" : "warning")" role="status">
+        @Ui.Icon("alert")
+        <div class="mat-alert__body">
+            <strong>@fault.Title</strong> @fault.Text
+            <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="@fault.Url">@Ui.Icon("eye")<span>Ansehen</span></a></div>
+        </div>
+    </div>
+}
+
 @if (Model.IsEmpty)
 {
     @if (Model.CanCreateDemo)
