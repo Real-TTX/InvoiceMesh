@@ -241,7 +241,7 @@ public sealed partial class InvoiceService(
             await EventAsync(doc, "Verarbeitet", $"{result.Format.Summary}, gelesen über {MethodLabel(result.Method)}. Ergebnis der Prüfung: {ValidationLabel(doc.ValidationStatus)}.", ct);
             if (filled is { } said)
             {
-                await EventAsync(doc, said.Kind, said.Message, ct);
+                await EventAsync(doc, said.Kind, said.Message, ct, ByItself);
             }
 
             foreach (var remark in result.Messages.Where(m => m.Detail is not null).Take(3))
@@ -774,6 +774,7 @@ public sealed partial class InvoiceService(
         }
 
         var item = PlaceOf(edit, context);
+        string? ByWhom(string key, string? place) => context.Corrections.LastOrDefault(c => c.Scope == edit.Scope && string.Equals(c.Subject, ManualValue.SubjectOf(key, place), StringComparison.OrdinalIgnoreCase))?.UserName;
         string? Now(string key) => edit.Scope == CorrectionScope.Source ? context.Corrected.Lookup(key)?.Value : context.Schema is null ? null : Core.Schemas.SchemaData.Text(context.Schema, context.Data, key);
         var changes = new List<(string Key, string? Place, string? Value, string? Before)>();
         var conflicts = new List<EditConflict>();
@@ -791,7 +792,7 @@ public sealed partial class InvoiceService(
 
             if (!edit.IsNewItem && edit.Shown is { } shown && !IsSame(shown(asked), before))
             {
-                conflicts.Add(new EditConflict(key, before, context.Corrections.LastOrDefault(c => c.Scope == edit.Scope && string.Equals(c.Subject, ManualValue.SubjectOf(key, field?.Place), StringComparison.OrdinalIgnoreCase))?.UserName));
+                conflicts.Add(new EditConflict(key, before, ByWhom(key, field?.Place)));
             }
 
             changes.Add((key, field?.Place, clean, before));
@@ -799,7 +800,10 @@ public sealed partial class InvoiceService(
 
         var looked = edit.Looked.Where(k => changes.All(c => !string.Equals(c.Key, k, StringComparison.OrdinalIgnoreCase)))
             .Select(k => (Key: k, context.Corrected.Lookup(k)?.Value, Confidence: context.Corrected.Lookup(k)?.Confidence)).Where(v => v.Confidence == Confidence.Low).ToList();
-        if (conflicts.Count > 0 || (changes.Count == 0 && looked.Count == 0))
+        // A proposal somebody accepted meanwhile is a value by now: that it is emptied is a decision about another state.
+        conflicts.AddRange(edit.Declined.Where(k => Now(k) is not null).Select(k => new EditConflict(k, Now(k), ByWhom(k, null))));
+        var declined = edit.Declined.Where(k => context.Corrections.LastOrDefault(c => c.Scope == edit.Scope && string.Equals(c.Key, k, StringComparison.OrdinalIgnoreCase)) is not { Value: null, Reverted: false }).ToList();
+        if (conflicts.Count > 0 || (changes.Count == 0 && looked.Count == 0 && declined.Count == 0))
         {
             return new EditResult(0, null, conflicts, item);
         }
@@ -816,7 +820,14 @@ public sealed partial class InvoiceService(
             InvoiceId = doc.Id, Scope = edit.Scope, TargetSchemaId = edit.Scope == CorrectionScope.Target ? edit.SchemaId : null, Key = key, Place = place, Value = value, PreviousValue = before, Reason = reason,
             ActionId = action, UserName = user.Name,
         };
-        db.InvoiceCorrection.AddRange(changes.Select(c => Row(c.Key, c.Place, c.Value, c.Before)).Concat(looked.Select(v => Row(v.Key, null, v.Value, v.Value))));
+        db.InvoiceCorrection.AddRange(changes.Select(c => Row(c.Key, c.Place, c.Value, c.Before)).Concat(looked.Select(v => Row(v.Key, null, v.Value, v.Value))).Concat(declined.Select(k => Row(k, null, null, null))));
+        foreach (var kind in edit.Scope == CorrectionScope.Source ? KindsOfOtherAddresses(context, [.. changes.Select(c => (c.Key, c.Before, c.Value))]) : [])
+        {
+            var row = Row(kind, null, null, context.Corrected.Get(kind));
+            (row.Reverted, row.Reason) = (!context.Extracted.Has(kind), "Die Adresse ist eine andere");
+            db.InvoiceCorrection.Add(row);
+        }
+
         var following = edit.Scope == CorrectionScope.Source ? await FollowDocumentAsync(context, [.. changes.Select(c => c.Key)], action, ct) : [];
         await db.SaveChangesAsync(ct);
         if (changes.Count > 0)
@@ -824,9 +835,14 @@ public sealed partial class InvoiceService(
             var what = item is not null && reason is not null ? $"{reason}." : $"{(changes.Count == 1 ? "1 Wert" : $"{changes.Count} Werte")} geändert{(reason is null ? "" : $": {reason}")}.";
             await EventAsync(doc, "Korrektur", what + (following.Count == 0 ? "" : $" Wieder aus dem Beleg statt von Hand: {string.Join(", ", following)}."), ct);
         }
-        else
+        else if (looked.Count > 0)
         {
             await EventAsync(doc, "Werte bestätigt", string.Join(" · ", looked.Select(v => $"{SemanticCatalog.LabelOfKey(v.Key)}: „{v.Value}“")), ct);
+        }
+
+        if (declined.Count > 0)
+        {
+            await EventAsync(doc, "Korrektur", $"Vorschlag nicht übernommen: {string.Join(", ", declined.Select(SemanticCatalog.LabelOfKey))}.", ct);
         }
 
         if (edit.Scope == CorrectionScope.Target)
@@ -1115,9 +1131,10 @@ public sealed partial class InvoiceService(
         return Core.Schemas.FieldValues.AsText((data[group] as JsonObject)?[field]);
     }
 
-    public async Task EventAsync(InvoiceDocument doc, string kind, string message, CancellationToken ct = default)
+    /// <param name="by">Who did it, when it was not the person whose request this is.</param>
+    public async Task EventAsync(InvoiceDocument doc, string kind, string message, CancellationToken ct = default, string? by = null)
     {
-        db.InvoiceEvent.Add(new InvoiceEvent { InvoiceId = doc.Id, OccurredDate = clock.GetUtcNow().UtcDateTime, Kind = kind, Message = message, UserName = user.Name ?? "System" });
+        db.InvoiceEvent.Add(new InvoiceEvent { InvoiceId = doc.Id, OccurredDate = clock.GetUtcNow().UtcDateTime, Kind = kind, Message = message, UserName = by ?? user.Name ?? "System" });
         await db.SaveChangesAsync(ct);
     }
 

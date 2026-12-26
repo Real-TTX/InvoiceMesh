@@ -24,7 +24,7 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
     /// <summary>A supplier of its own for every test, so that none completes the documents of another one.</summary>
     private sealed record Sender(string Name, string VatId, string Account = "DE75 5121 0800 1245 1261 99", string Buyer = "Hansen & Söhne KG", string BuyerStreet = "Am Markt 3", string BuyerLabel = "Rechnungsempfänger\n", string Place = "80331 München", string Unit = " Stk", string Note = "")
     {
-        private static readonly string[] Names = "Ahorn Birke Coden Distel Efeu Farn Ginster Hasel Iris Jasmin Kiefer Linde Mohn Nelke Olive Primel Quitte Rose Salbei Tanne Ulme Veilchen Weide Zeder Akazie Buche Dahlie Erle Fichte Goldregen Hopfen Kastanie".Split(' ');
+        private static readonly string[] Names = "Ahorn Birke Coden Distel Efeu Farn Ginster Hasel Iris Jasmin Kiefer Linde Mohn Nelke Olive Primel Quitte Rose Salbei Tanne Ulme Veilchen Weide Zeder Akazie Buche Dahlie Erle Fichte Goldregen Hopfen Kastanie Lavendel Melisse Narzisse Pappel Raps Schlehe Tulpe Wacholder Zypresse Arnika Borretsch Calla".Split(' ');
 
         private static int _next;
 
@@ -162,7 +162,7 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
         Assert.Contains("Ergänzt, wie zuletzt bei diesem Lieferanten.", await AppFixture.TextAsync(client, $"/Invoices/Details?id={second.Doc.Id}&wert=BT-34"), StringComparison.Ordinal);
         var history = await AppFixture.TextAsync(client, $"/Invoices/History?id={second.Doc.Id}");
         Assert.Contains($"{filled.Count} Angaben ergänzt", history, StringComparison.Ordinal);
-        Assert.Contains($"{filled.Count} Angaben für die XRechnung, wie zuletzt bei diesem Lieferanten.", history, StringComparison.Ordinal);
+        Assert.Contains($"{filled.Count} Angaben für die XRechnung, die auf der Rechnung fehlen.", history, StringComparison.Ordinal);
 
         // nothing of it is learned from the program itself, and a second reading comes to the same
         await app.WithScopeAsync(async sp => await sp.GetRequiredService<InvoiceService>().ReprocessAsync(await sp.GetRequiredService<ImDbContext>().Invoice.FirstAsync(i => i.Id == second.Doc.Id)));
@@ -316,7 +316,7 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
         await FilledByHandAsync(client, sender);
         await UntilAsync(async () => (await LoadAsync(waiting[0])).Doc.XRechnungReady && (await LoadAsync(waiting[1])).Doc.XRechnungReady);
         await UntilAsync(async () => !(await SupplierAsync(sender)).IsPending);
-        Assert.Contains((await app.WithScopeAsync(sp => sp.GetRequiredService<DocumentHistoryService>().OfAsync(waiting[0]))).Events, e => e.Kind == InvoiceService.Completed);
+        Assert.Contains((await app.WithScopeAsync(sp => sp.GetRequiredService<DocumentHistoryService>().OfAsync(waiting[0]))).Events, e => e is { Kind: InvoiceService.Completed, UserName: InvoiceService.ByItself });
     }
 
     [DatabaseFact]
@@ -366,6 +366,9 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
         Assert.True(ctx.Doc.XRechnungReady);
         Assert.Contains(FilledIn(ctx), c => c.Key == "BT-41" && c.Value == Answers["BT-41"]);
         Assert.Equal((Answers["BT-41"], true), (await SupplierAsync(sender)).Values.Where(v => v.Term == "BT-41").Select(v => (v.Value, v.IsCertain)).Single());
+        var history = await AppFixture.TextAsync(client, $"/Invoices/History?id={id}");
+        Assert.Contains($"{FilledIn(ctx).Count} Angaben ergänzt", history, StringComparison.Ordinal);
+        Assert.DoesNotContain(SupplierMemory.Reason, history, StringComparison.Ordinal); // it is one of those that were filled in, not a change of its own
     }
 
     [DatabaseFact]
@@ -418,6 +421,7 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
         await ChangeSupplierAsync(client, supplier.Id, new() { [":BT-34"] = "neu@papier.example", [":BT-41"] = "Clara Neu" });
         var filled = await LoadAsync(await AddAsync(sender));
         Assert.Equal(("Clara Neu", "neu@papier.example"), (filled.Corrected.Get("BT-41"), filled.Corrected.Get("BT-34")));
+        Assert.All((await SupplierAsync(sender)).Values.Where(v => v.Term.StartsWith("BT-34", StringComparison.Ordinal)), v => Assert.Null(v.InvoiceId)); // the kind belongs to the address
 
         // an empty field is forgotten, and without the switch it is only proposed
         await ChangeSupplierAsync(client, supplier.Id, new() { ["FillsIn"] = "false", [":BT-41"] = "" });
@@ -531,10 +535,14 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
         var second = await LoadAsync(await AddAsync(sender));
         Assert.True(second.Doc.XRechnungReady);
         Assert.Equal(["C62", "C62", "C62"], second.Corrected.Items("BG-25").Select(l => l.Get("BT-130")));
+        Assert.All(new DocumentReview(second, []).Groups.Single(g => g.Group == "BG-25").Items, i => Assert.Equal(ValueState.FilledIn, i.State));
+        Assert.Contains("Ergänzt, wie zuletzt bei diesem Lieferanten.", await AppFixture.TextAsync(client, $"/Invoices/Item?id={second.Doc.Id}&group=BG-25&n=2"), StringComparison.Ordinal);
 
         // one line is something else: that is about this invoice, and the others say nothing new
         await EditAsync(first.Doc.Id, ("BG-25[2]/BT-130", "HUR"));
         Assert.Equal("C62", (await SupplierAsync(sender)).Values.Single(v => v.Term == "BT-130").Value);
+        await UntilAsync(async () => !(await SupplierAsync(sender)).IsPending);
+        Assert.True((await LoadAsync(second.Doc.Id)).Doc.XRechnungReady);
 
         // all of them: the ones that took it over follow, but hours are never filled in
         await EditAsync(first.Doc.Id, ("BG-25[1]/BT-130", "HUR"), ("BG-25[3]/BT-130", "HUR"));
@@ -623,8 +631,12 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
         Assert.False((await SupplierAsync(sender)).Values.Single(v => v.Term == "BT-43").IsCertain);
 
         // a number is no address without its kind
-        answer = await ChangeSupplierAsync(client, supplier.Id, new() { [":BT-34"] = "4012345000009", [":BT-34-scheme"] = "" });
-        Assert.Contains("Wähle die Art der Adresse.", await AppFixture.TextAsync(answer), StringComparison.Ordinal);
+        foreach (var kind in new[] { "", "EM" })
+        {
+            answer = await ChangeSupplierAsync(client, supplier.Id, new() { [":BT-34"] = "4012345000009", [":BT-34-scheme"] = kind });
+            Assert.Contains("Wähle die Art der Adresse.", await AppFixture.TextAsync(answer), StringComparison.Ordinal);
+        }
+
         Assert.Equal(Answers["BT-34"], (await SupplierAsync(sender)).Values.Single(v => v.Term == "BT-34").Value);
     }
 
@@ -709,6 +721,183 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
         var page = await AppFixture.TextAsync(client, $"/Suppliers/Edit?id={moved.Id}");
         Assert.Contains("Wird nur vorgeschlagen.", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Vorher war es", page, StringComparison.Ordinal);
+    }
+
+    [DatabaseFact]
+    public async Task A_proposal_that_was_emptied_stays_away()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        await FilledByHandAsync(client, sender, new(Answers) { ["BT-10"] = "04011000-1234512345-06" });
+        var id = await AddAsync(sender); // the routing id is only proposed, so the form has everything in it
+        await FillFormAsync(client, id, new() { ["BT-41"] = "" });
+        var ctx = await LoadAsync(id);
+        Assert.Equal((false, null, "04011000-1234512345-06"), (ctx.Doc.XRechnungReady, ctx.Corrected.Get("BT-41"), ctx.Corrected.Get("BT-10")));
+        Assert.Empty(FilledIn(ctx));
+        await app.WithScopeAsync(sp => sp.GetRequiredService<InvoiceService>().CompleteAsync(id));
+        Assert.Null((await LoadAsync(id)).Corrected.Get("BT-41"));
+        Assert.Contains($"Vorschlag nicht übernommen: {SemanticCatalog.LabelOfKey("BT-41")}.", await AppFixture.TextAsync(client, $"/Invoices/History?id={id}"), StringComparison.Ordinal);
+
+        // the form still proposes it, and whoever leaves it there takes it
+        await FillFormAsync(client, id, []);
+        ctx = await LoadAsync(id);
+        Assert.Equal((true, Answers["BT-41"]), (ctx.Doc.XRechnungReady, ctx.Corrected.Get("BT-41")));
+    }
+
+    [DatabaseFact]
+    public async Task What_was_typed_is_not_lost_when_the_invoice_was_completed_meanwhile()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        var id = await AddAsync(sender);
+        var url = $"/Invoices/XRechnung?id={id}";
+        var opened = await client.GetStringAsync(url);
+        await FilledByHandAsync(client, sender);
+        await UntilAsync(async () => (await LoadAsync(id)).Doc.XRechnungReady);
+
+        var answer = await SubmitAsync(client, url, opened, name => name == "v:BT-41" ? "Bernd Beispiel" : Answers.GetValueOrDefault(name.Replace("v:", "")));
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        var html = await answer.Content.ReadAsStringAsync();
+        Assert.Contains("name=\"v:BT-41\"", html, StringComparison.Ordinal);
+        Assert.Contains("Bernd Beispiel", html, StringComparison.Ordinal);
+        Assert.Contains($"„{Answers["BT-41"]}“", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
+        Assert.DoesNotContain("name=\"v:BT-42\"", html, StringComparison.Ordinal); // both say the same
+        Assert.DoesNotContain("Das fehlt noch", html, StringComparison.Ordinal);
+        Assert.Equal(Answers["BT-41"], (await LoadAsync(id)).Corrected.Get("BT-41"));
+
+        // saving once more is a decision, also to empty it
+        Assert.Equal(HttpStatusCode.Redirect, (await SubmitAsync(client, url, html, name => name == "v:BT-41" ? "" : null)).StatusCode);
+        var ctx = await LoadAsync(id);
+        Assert.Equal((false, null), (ctx.Doc.XRechnungReady, ctx.Corrected.Get("BT-41")));
+    }
+
+    [DatabaseFact]
+    public async Task Two_companies_with_one_tax_number_have_an_entry_each()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        await FilledByHandAsync(client, sender);
+        var sister = sender with { Name = "Handelshaus Südwind AG" };
+        var other = new Dictionary<string, string>(Answers) { ["BT-34"] = "post@suedwind.example", ["BT-41"] = "Selma Süd", ["BT-43"] = "selma@suedwind.example" };
+        await FilledByHandAsync(client, sister, other);
+        Assert.Equal((Answers["BT-41"], other["BT-41"]), ((await SupplierAsync(sender)).Values.Single(v => v.Term == "BT-41").Value, (await SupplierAsync(sister)).Values.Single(v => v.Term == "BT-41").Value));
+
+        var (one, two) = (await LoadAsync(await AddAsync(sender)), await LoadAsync(await AddAsync(sister)));
+        Assert.Equal((true, true), (one.Doc.XRechnungReady, two.Doc.XRechnungReady));
+        Assert.Equal((Answers["BT-34"], other["BT-34"]), (one.Corrected.Get("BT-34"), two.Corrected.Get("BT-34")));
+    }
+
+    [DatabaseFact]
+    public async Task What_belongs_to_the_buyer_moves_with_the_buyer()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        var first = await FilledByHandAsync(client, sender);
+        var taken = await AddAsync(sender);
+        Assert.True((await LoadAsync(taken)).Doc.XRechnungReady);
+
+        // the name was read wrongly there: the reference is one of the other company
+        await EditAsync(first.Doc.Id, ("BT-44", "Petersen OHG"));
+        Assert.True((await LoadAsync(first.Doc.Id)).Doc.XRechnungReady);
+        await UntilAsync(async () => !(await LoadAsync(taken)).Doc.XRechnungReady);
+        Assert.Empty(FilledIn(await LoadAsync(taken)));
+        Assert.Null((await ProposalsAsync(taken))["BT-10"]);
+        Assert.Single((await SupplierAsync(sender)).Values.Where(v => v.BuyerKey is not null).Select(v => v.BuyerKey).Distinct());
+        var next = await LoadAsync(await AddAsync(sender with { Buyer = "Petersen OHG" }));
+        Assert.Equal((true, Answers["BT-10"]), (next.Doc.XRechnungReady, next.Corrected.Get("BT-10")));
+    }
+
+    [DatabaseFact]
+    public async Task The_kind_of_an_address_goes_when_the_address_is_put_right()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        var first = await FilledByHandAsync(client, sender, new(Answers) { ["BT-34"] = "4012345000009", ["BT-34-scheme"] = "0088" });
+        var taken = await AddAsync(sender);
+        Assert.Equal("0088", (await LoadAsync(taken)).Corrected.Get("BT-34-scheme"));
+
+        await EditAsync(first.Doc.Id, ("BT-34", "neu@papier.example"));
+        first = await LoadAsync(first.Doc.Id);
+        Assert.Equal((true, null), (first.Doc.XRechnungReady, first.Corrected.Get("BT-34-scheme")));
+        await UntilAsync(async () => (await LoadAsync(taken)).Corrected.Get("BT-34") == "neu@papier.example");
+        Assert.NotEqual("0088", (await LoadAsync(taken)).Corrected.Get("BT-34-scheme"));
+        Assert.True((await LoadAsync(taken)).Doc.XRechnungReady);
+    }
+
+    [DatabaseFact]
+    public async Task A_number_that_was_put_right_is_still_the_same_supplier()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        var paper = sender with { VatId = "" };
+        var first = await FilledByHandAsync(client, paper, new(Answers) { ["BT-31"] = Sender.New().VatId.Replace(" ", "") });
+        await EditAsync(await AddAsync(paper), ("BT-42", "+49 89 2")); // a second document has taught it something too
+
+        var right = sender.VatId.Replace(" ", "");
+        await EditAsync(first.Doc.Id, ("BT-31", right));
+        Assert.Equal((right, right), (await SupplierAsync(sender) is var s ? (s.VatId, s.Values.Single(v => v.Term == "BT-31").Value) : default));
+
+        // taken back: there is no number any more
+        await app.WithScopeAsync(async sp =>
+        {
+            var invoices = sp.GetRequiredService<InvoiceService>();
+            var ctx = (await invoices.LoadAsync(first.Doc.Id))!;
+            await invoices.RevertCorrectionAsync(ctx.Doc, ctx.ActiveCorrections(CorrectionScope.Source).Single(c => c.Key == "BT-31").Id);
+        });
+        Assert.Null((await SupplierAsync(sender)).VatId);
+    }
+
+    [DatabaseFact]
+    public async Task A_value_that_was_taken_back_does_not_come_again()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        await FilledByHandAsync(client, sender);
+        var supplier = await SupplierAsync(sender);
+        await ChangeSupplierAsync(client, supplier.Id, new() { ["FillsIn"] = "false" });
+        var id = await AddAsync(sender);
+        await FillFormAsync(client, id, []);
+        Assert.True((await LoadAsync(id)).Doc.XRechnungReady);
+        await ChangeSupplierAsync(client, supplier.Id, new() { ["FillsIn"] = "true" });
+        await app.WithScopeAsync(async sp =>
+        {
+            var invoices = sp.GetRequiredService<InvoiceService>();
+            var ctx = (await invoices.LoadAsync(id))!;
+            await invoices.RevertCorrectionAsync(ctx.Doc, ctx.ActiveCorrections(CorrectionScope.Source).Single(c => c.Key == "BT-41").Id);
+        });
+        Assert.Null((await LoadAsync(id)).Corrected.Get("BT-41"));
+        Assert.Equal(Answers["BT-41"], (await SupplierAsync(sender)).Values.Single(v => v.Term == "BT-41").Value);
+    }
+
+    [DatabaseFact]
+    public async Task Of_three_different_values_none_is_certain()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        long[] ids = [await AddAsync(sender), await AddAsync(sender), await AddAsync(sender)];
+        async Task<SupplierValue?> LearnAsync(long id, string? contact)
+        {
+            var read = new SemanticDocument();
+            read.Set("BT-27", "Dreimal & Söhne GmbH");
+            read.Set("BT-31", "DE136695976");
+            var now = read.Clone();
+            if (contact is not null)
+            {
+                now.Set("BT-41", contact);
+            }
+
+            await app.WithScopeAsync(sp => sp.GetRequiredService<SupplierService>().LearnAsync(new SupplierLesson(id, now, read, null, ["BT-41"], SawAccount: false)));
+            return (await app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().Supplier.AsNoTracking().Include(s => s.Values).SingleAsync(s => s.VatId == "DE136695976"))).Values.SingleOrDefault();
+        }
+
+        Assert.True((await LearnAsync(ids[0], "Anna"))!.IsCertain);
+        Assert.Equal(("Bernd", false, "Anna"), await LearnAsync(ids[1], "Bernd") is { } second ? (second.Value, second.IsCertain, second.PreviousValue) : default);
+        Assert.Equal(("Clara", false, null), await LearnAsync(ids[2], "Clara") is { } third ? (third.Value, third.IsCertain, third.PreviousValue) : default);
+        Assert.Null(await LearnAsync(ids[2], null)); // nobody knows which of the others it was
+
+        await LearnAsync(ids[0], "Anna");
+        await LearnAsync(ids[1], "Bernd");
+        Assert.Equal(("Bernd", true, ids[2]), await LearnAsync(ids[2], "Bernd") is { } twice ? (twice.Value, twice.IsCertain, twice.InvoiceId) : default);
     }
 
     private static async Task UntilAsync(Func<Task<bool>> condition)

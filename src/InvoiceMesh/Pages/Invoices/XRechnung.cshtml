@@ -17,7 +17,7 @@
         <input type="hidden" name="opened" value="@Model.Opened" />
         <div class="im-values__scroll">
             <im-summary />
-            @if (Model.Parts.Count > 0)
+            @if (Model.HasGaps)
             {
                 <div class="mat-alert mat-alert--info">@Ui.Icon("info")<div class="mat-alert__body"><strong>Das fehlt noch für eine XRechnung.</strong> @if (Model.HasProposals) { <text>Vorschläge sind schon eingetragen, vergleiche sie mit dem Original.</text> }</div></div>
             }
@@ -40,6 +40,10 @@
                         @foreach (var e in p.Entries)
                         {
                             <input type="hidden" name="keys" value="@e.Keys" />
+                            @if (e.IsProposed)
+                            {
+                                <input type="hidden" name="proposed" value="@e.Name" />
+                            }
                             <partial name="_ValueField" model="new ValueField(e.Gap.Id, e.Name, e.Value, Label: e.Label, Hint: e.Hint)" />
                         }
                     </div>

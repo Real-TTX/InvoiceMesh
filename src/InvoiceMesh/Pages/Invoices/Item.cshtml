@@ -32,7 +32,7 @@
             <div class="mat-form__grid im-item-fields">
                 @foreach (var f in Model.Main)
                 {
-                    <partial name="_ValueField" model="new ValueField(f.Id, f.Id, f.Value)" />
+                    <partial name="_ValueField" model="new ValueField(f.Id, f.Id, f.Value, Hint: f.Hint)" />
                 }
             </div>
             @foreach (var n in Model.Nested)
@@ -42,7 +42,7 @@
                     <div class="mat-form__grid im-item-fields">
                         @foreach (var f in n.Fields)
                         {
-                            <partial name="_ValueField" model='new ValueField(f.Id, n.Path + "/" + f.Id, f.Value)' />
+                            <partial name="_ValueField" model='new ValueField(f.Id, n.Path + "/" + f.Id, f.Value, Hint: f.Hint)' />
                         }
                     </div>
                 </details>
@@ -54,7 +54,7 @@
                     <div class="mat-form__grid im-item-fields">
                         @foreach (var f in Model.More)
                         {
-                            <partial name="_ValueField" model="new ValueField(f.Id, f.Id, f.Value)" />
+                            <partial name="_ValueField" model="new ValueField(f.Id, f.Id, f.Value, Hint: f.Hint)" />
                         }
                     </div>
                 </details>

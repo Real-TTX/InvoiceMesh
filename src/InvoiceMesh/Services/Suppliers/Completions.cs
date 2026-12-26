@@ -18,6 +18,8 @@ public sealed class Completions
 
     internal void AddSupplier(long id) => _channel.Writer.TryWrite((id, null));
 
+    internal void AddDocument(long id) => _channel.Writer.TryWrite((null, id));
+
     internal ValueTask<(long? SupplierId, long? DocumentId)> ReadAsync(CancellationToken ct) => _channel.Reader.ReadAsync(ct);
 }
 
@@ -134,12 +136,17 @@ public sealed class CompletionWorker(IServiceScopeFactory scopes, Completions co
         }
     }
 
-    /// <summary>The documents with a value the document it was taken from does not say any more: a slip of the pen is put right once, not everywhere.</summary>
+    /// <summary>
+    /// The documents with a value the document it was taken from does not say any more: a slip of the pen is put right once, not everywhere. A unit that is still at one of its lines is still said.
+    /// </summary>
     private static Task<List<long>> FollowersAsync(ImDbContext db, CancellationToken ct)
         => db.InvoiceCorrection.AsNoTracking()
             .Where(c => c.FilledFromId != null && !c.Reverted && !db.InvoiceCorrection.Any(n => n.InvoiceId == c.InvoiceId && n.Scope == c.Scope && n.Key == c.Key && n.Id > c.Id)
                 && db.InvoiceCorrection.Any(s => s.InvoiceId == c.FilledFromId && s.Scope == c.Scope && !s.Ended && (s.Reverted || s.Value != c.Value)
                     && (s.Key == c.Key || (s.Key.Contains("/") && c.Key.Contains("/") && s.Key.Substring(s.Key.IndexOf("/")) == c.Key.Substring(c.Key.IndexOf("/")))) // a unit was entered at another line
+                    && !db.InvoiceCorrection.Any(n => n.InvoiceId == s.InvoiceId && n.Scope == s.Scope && n.Key == s.Key && n.Id > s.Id))
+                && !db.InvoiceCorrection.Any(s => s.InvoiceId == c.FilledFromId && s.Scope == c.Scope && !s.Ended && !s.Reverted && s.Value == c.Value
+                    && (s.Key == c.Key || (s.Key.Contains("/") && c.Key.Contains("/") && s.Key.Substring(s.Key.IndexOf("/")) == c.Key.Substring(c.Key.IndexOf("/"))))
                     && !db.InvoiceCorrection.Any(n => n.InvoiceId == s.InvoiceId && n.Scope == s.Scope && n.Key == s.Key && n.Id > s.Id)))
             .Select(c => c.InvoiceId).Distinct().ToListAsync(ct);
 

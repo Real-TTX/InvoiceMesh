@@ -432,6 +432,11 @@ public sealed partial class InvoicePdf
             text.Span(uncertain == 1 ? " 1 Wert ist unsicher gelesen." : $" {uncertain} Werte sind unsicher gelesen.");
         }
 
+        if (c.FilledInNote() is { } filled)
+        {
+            text.Span(" " + filled);
+        }
+
         if (c.ValidationReport is { } report)
         {
             // The view is handed on and stays when the field list changes: it says what holds for the invoice, not for the fields of this installation.

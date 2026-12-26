@@ -12,7 +12,11 @@ namespace InvoiceMesh.Services.Suppliers;
 /// <param name="Text">Its pages as text, when it has any.</param>
 /// <param name="Keys">The values the person changed in this go.</param>
 /// <param name="SawAccount">The person was told of every account that is new for the supplier.</param>
-public sealed record SupplierLesson(long InvoiceId, SemanticDocument Document, SemanticDocument Extracted, string? Text, IReadOnlyCollection<string> Keys, bool SawAccount);
+public sealed record SupplierLesson(long InvoiceId, SemanticDocument Document, SemanticDocument Extracted, string? Text, IReadOnlyCollection<string> Keys, bool SawAccount)
+{
+    /// <summary>All values of the document a person entered, also earlier: they belong to somebody else once the supplier or the buyer was put right.</summary>
+    public IReadOnlyCollection<string> ByHand { get; init; } = [];
+}
 
 /// <summary>A supplier in the list.</summary>
 public sealed class SupplierRow
@@ -65,7 +69,8 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
         var (vat, tax, name) = (parties.VatId, parties.TaxNumber, parties.Name);
         var candidates = await suppliers.Include(s => s.Values)
             .Where(s => (vat != null && s.VatId == vat) || (tax != null && s.TaxNumber == tax) || (name != null && s.NameKey == name)).ToListAsync(ct);
-        return candidates.Select(s => (Supplier: s, Sameness: parties.SamenessWith(s))).Where(c => c.Sameness > 0).OrderByDescending(c => c.Sameness).ThenByDescending(c => c.Supplier.UpdateDate).FirstOrDefault().Supplier;
+        return candidates.Select(s => (Supplier: s, Sameness: parties.SamenessWith(s))).Where(c => c.Sameness > 0)
+            .OrderByDescending(c => c.Sameness).ThenByDescending(c => InvoiceParties.IsSameName(parties.Name, c.Supplier.NameKey)).ThenByDescending(c => c.Supplier.UpdateDate).FirstOrDefault().Supplier;
     }
 
     // ------------------------------------------------------------------------------------------------------------ remembering
@@ -83,8 +88,9 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
     public async Task<string?> LearnAsync(SupplierLesson lesson, CancellationToken ct = default)
     {
         var parties = InvoiceParties.Of(lesson.Document, lesson.Extracted, lesson.Text);
-        var found = FindingsOf(lesson);
-        if (!parties.IsNamed || (found.IsEmpty && !lesson.SawAccount))
+        var found = FindingsOf(lesson, lesson.Keys);
+        var isRenamed = lesson.Keys.Any(InvoiceParties.Names);
+        if (!isRenamed && (!parties.IsNamed || (found.IsEmpty && !lesson.SawAccount)))
         {
             return null;
         }
@@ -92,15 +98,35 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
         await Gate.WaitAsync(ct);
         try
         {
+            // Whom the document taught something before: it may have said another name or another buyer then.
+            var taught = isRenamed ? await db.Supplier.Include(s => s.Values).Where(s => s.Values.Any(v => v.InvoiceId == lesson.InvoiceId || v.PreviousInvoiceId == lesson.InvoiceId)).ToListAsync(ct) : [];
             var supplier = await FindAsync(db.Supplier, parties, ct);
+            if (supplier is null || !InvoiceParties.IsSameName(parties.Name, supplier.NameKey))
+            {
+                // The one whose name or number was put right just now. Else it is another company, also when it has the same number: it gets an entry of its own.
+                supplier = taught.Find(s => IsItsOwn(s, lesson));
+            }
+
+            var moved = Unlearn(taught, supplier, parties.Buyer, lesson.InvoiceId);
             var isNew = supplier is null;
+            var values = found.Values;
+            if (moved.Count > 0 || (isRenamed && isNew))
+            {
+                foreach (var (term, value) in FindingsOf(lesson, lesson.ByHand).Values.Where(v => (isNew || moved.Contains(v.Key)) && !values.ContainsKey(v.Key) && (supplier is null || Known(supplier, v.Key, parties) is null)).ToList())
+                {
+                    values.Add(term, value);
+                }
+            }
+
+            if (supplier is null && (!parties.IsNamed || values.Count == 0))
+            {
+                await db.SaveChangesAsync(ct);
+                await QueueAsync(taught, moved, lesson.InvoiceId, ct);
+                return null;
+            }
+
             if (supplier is null)
             {
-                if (found.Values.Count == 0)
-                {
-                    return null;
-                }
-
                 supplier = new Supplier();
                 db.Supplier.Add(supplier);
             }
@@ -120,7 +146,7 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
             supplier.PostCode = parties.PostCode ?? supplier.PostCode;
             Touch(supplier);
             var isChanged = (isNew || lesson.SawAccount) && AddAccounts(supplier, parties.Accounts);
-            foreach (var (term, value) in found.Values)
+            foreach (var (term, value) in values)
             {
                 isChanged |= Remember(supplier, term, value, parties, lesson.InvoiceId);
             }
@@ -142,7 +168,8 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
                 completions.Add(supplier);
             }
 
-            return found.Values.Count > 0 ? supplier.Name : null;
+            await QueueAsync(taught.Where(s => s != supplier), moved, lesson.InvoiceId, ct);
+            return values.Count > 0 ? supplier.Name : null;
         }
         finally
         {
@@ -150,12 +177,65 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
         }
     }
 
-    private static Findings FindingsOf(SupplierLesson lesson)
+    /// <summary>Whether a supplier is known from this document alone, or by the very name or number that was put right in it.</summary>
+    private static bool IsItsOwn(Supplier supplier, SupplierLesson lesson)
+        => supplier.Values.Exists(v => v.InvoiceId == lesson.InvoiceId)
+            && (supplier.Values.TrueForAll(v => v.InvoiceId is null || v.InvoiceId == lesson.InvoiceId)
+                || supplier.Values.Exists(v => v.InvoiceId == lesson.InvoiceId && InvoiceParties.NamesSeller(v.Term) && lesson.Keys.Contains(v.Term, StringComparer.OrdinalIgnoreCase)));
+
+    /// <summary>Takes back what the document taught about another supplier or for another buyer than it names now. Returns the terms.</summary>
+    private HashSet<SupplierTerm> Unlearn(List<Supplier> taught, Supplier? supplier, string buyer, long invoiceId)
+    {
+        var terms = new HashSet<SupplierTerm>();
+        foreach (var other in taught)
+        {
+            var wrong = other.Values.Where(v => (v.InvoiceId == invoiceId || v.PreviousInvoiceId == invoiceId) && (other != supplier || (v.BuyerKey is not null && v.BuyerKey != buyer))).ToList();
+            if (wrong.Count == 0)
+            {
+                continue;
+            }
+
+            foreach (var value in wrong)
+            {
+                TakeBack(other, value, invoiceId);
+                terms.UnionWith(SupplierTerms.Find(value.Term) is { } term ? [term] : []);
+            }
+
+            if (other != supplier && other.Values.Count == 0)
+            {
+                db.Supplier.Remove(other);
+                continue;
+            }
+
+            Touch(other);
+            other.IsPending = true;
+        }
+
+        return terms;
+    }
+
+    /// <summary>What has to be looked at after a document turned out to be from or for somebody else: the suppliers it taught, and the documents that took over what belongs to its buyer.</summary>
+    private async Task QueueAsync(IEnumerable<Supplier> taught, HashSet<SupplierTerm> moved, long invoiceId, CancellationToken ct)
+    {
+        foreach (var other in taught.Where(s => s.IsPending && db.Entry(s).State != EntityState.Detached))
+        {
+            completions.Add(other);
+        }
+
+        var keys = moved.Where(t => t.Kind == SupplierTermKind.Buyer).Select(t => t.Id).ToList();
+        foreach (var id in keys.Count == 0 ? [] : await db.InvoiceCorrection.AsNoTracking().Where(c => c.FilledFromId == invoiceId && !c.Reverted && keys.Contains(c.Key)).Select(c => c.InvoiceId).Distinct().ToListAsync(ct))
+        {
+            completions.AddDocument(id);
+        }
+    }
+
+    /// <param name="changed">The values of the document that are looked at.</param>
+    private static Findings FindingsOf(SupplierLesson lesson, IReadOnlyCollection<string> changed)
     {
         var found = new Findings([], [], []);
         var (read, now) = (lesson.Extracted.Items(SemanticCatalog.Lines), lesson.Document.Items(SemanticCatalog.Lines));
         var lines = Enumerable.Range(0, Math.Min(read.Count, now.Count)).Where(i => now[i].All("").Any()).ToList(); // a line a person took away is empty
-        var groups = lesson.Keys.Where(IsNew).GroupBy(SupplierTerms.TermOf, StringComparer.OrdinalIgnoreCase).ToList();
+        var groups = changed.Where(IsNew).GroupBy(SupplierTerms.TermOf, StringComparer.OrdinalIgnoreCase).ToList();
         foreach (var group in groups)
         {
             // The kind of an address that changed as well is looked at together with the address.
@@ -211,7 +291,7 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
 
     /// <summary>
     /// The first value is certain. Another one at another document is a proposal until it was entered a second time, and the one before is kept with it: it counts again when a person enters it or
-    /// takes the new one back. At the document a value was entered at, it is put right without further ado.
+    /// takes the new one back. When a third one comes before that, nobody knows any more which of the others was right. At the document a value was entered at, it is put right without further ado.
     /// </summary>
     private static bool Remember(Supplier supplier, SupplierTerm term, string? value, InvoiceParties parties, long invoiceId)
     {
@@ -234,7 +314,8 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
                 return false;
             }
 
-            (known.IsCertain, known.PreviousValue, known.PreviousInvoiceId) = (true, null, null);
+            // The document that confirmed it is the one to put it right at.
+            (known.IsCertain, known.InvoiceId, known.PreviousValue, known.PreviousInvoiceId) = (true, invoiceId, null, null);
         }
         else if (known.PreviousValue is not null && known.PreviousValue == value)
         {
@@ -250,11 +331,7 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
         }
         else
         {
-            if (known.IsCertain)
-            {
-                (known.PreviousValue, known.PreviousInvoiceId) = (known.Value, known.InvoiceId);
-            }
-
+            (known.PreviousValue, known.PreviousInvoiceId) = known.IsCertain ? (known.Value, known.InvoiceId) : (null, null);
             (known.Value, known.InvoiceId, known.IsCertain) = (value, invoiceId, false);
         }
 
@@ -274,6 +351,12 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
             return false;
         }
 
+        TakeBack(supplier, known, invoiceId);
+        return true;
+    }
+
+    private static void TakeBack(Supplier supplier, SupplierValue known, long invoiceId)
+    {
         if (known.InvoiceId == invoiceId)
         {
             Restore(known);
@@ -288,7 +371,20 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
             supplier.Values.Remove(known);
         }
 
-        return true;
+        Renumber(supplier, known.Term, known.Value);
+    }
+
+    /// <summary>A number of the supplier that no invoice prints is only known as long as it is remembered: with another one it is looked for by that.</summary>
+    private static void Renumber(Supplier supplier, string term, string? value)
+    {
+        if (term == "BT-31")
+        {
+            supplier.VatId = InvoiceParties.VatOf(value);
+        }
+        else if (term == "BT-32")
+        {
+            supplier.TaxNumber = InvoiceParties.TaxNumberOf(value);
+        }
     }
 
     private static void Restore(SupplierValue known)
@@ -352,8 +448,19 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
                 else if (known.Value != value)
                 {
                     // Whoever writes it here says that it is so. It is no value of a document any more.
-                    (known.InvoiceId, known.Value, known.IsCertain, known.PreviousValue, known.PreviousInvoiceId) = (null, value, true, null, null);
+                    Settle(known);
+                    known.Value = value;
                 }
+
+                Renumber(supplier, field.Term, value);
+            }
+
+            foreach (var (address, buyer) in values.Keys.Select(f => (SupplierTerms.OwnerOf(f.Term) ?? f.Term, f.BuyerKey)).Where(f => SupplierTerms.SchemeOf(f.Item1) is not null).Distinct())
+            {
+                // An address and its kind are one thing: who changes one of them has said that both are so.
+                var pair = supplier.Values.Where(v => v.BuyerKey == buyer && (v.Term == address || v.Term == SupplierTerms.SchemeOf(address))).ToList();
+                pair.ForEach(Settle);
+                supplier.Values.RemoveAll(v => pair.Contains(v) && (v.Value is null || !pair.Exists(p => p.Term == address)));
             }
 
             supplier.IsPending = true;
@@ -367,6 +474,8 @@ public sealed class SupplierService(ImDbContext db, Completions completions, Act
             Gate.Release();
         }
     }
+
+    private static void Settle(SupplierValue known) => (known.InvoiceId, known.IsCertain, known.PreviousValue, known.PreviousInvoiceId) = (null, true, null, null);
 
     /// <summary>Forgets a supplier. The documents keep what they have. Returns the name, or null when it was gone already.</summary>
     public async Task<string?> ForgetAsync(long id, CancellationToken ct = default)

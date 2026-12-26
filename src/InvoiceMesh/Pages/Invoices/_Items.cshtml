@@ -14,7 +14,7 @@
                     <div class="mat-item__row">
                         <a class="mat-item__main" href="/Invoices/Item?id=@Model.Id&amp;group=@g.Group&amp;n=@i.Number">
                             <span class="mat-item__body">
-                                <span class="mat-item__title">@i.Title@if (i.State == ValueState.Unsure) { @Ui.Icon("alert", "im-val__icon im-val__icon--unsure") <span class="mat-sr-only">bitte prüfen</span> }</span>
+                                <span class="mat-item__title">@i.Title@if (i.State == ValueState.Unsure) { @Ui.Icon("alert", "im-val__icon im-val__icon--unsure") <span class="mat-sr-only">bitte prüfen</span> } else if (i.State == ValueState.FilledIn) { @Ui.Icon("sparkles", "im-val__icon") <span class="mat-sr-only">ergänzt</span> }</span>
                                 @if (i.Detail.Length > 0) { <span class="mat-item__text">@i.Detail</span> }
                             </span>
                             <span class="mat-item__end im-money">@i.Amount</span>

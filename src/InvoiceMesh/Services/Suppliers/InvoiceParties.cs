@@ -16,7 +16,15 @@ public sealed record InvoiceParties(string? VatId, string? TaxNumber, string? Na
     /// <summary>What is compared is also what is indexed: nobody has a name this long.</summary>
     public const int MaxLength = 300;
 
+    private static readonly string[] SellerTerms = ["BT-27", "BT-28", "BT-31", "BT-32", "BT-38"];
+
     private static readonly string[] BuyerTerms = ["BT-44", "BT-45", "BT-50", "BT-51", "BT-53", "BT-56"];
+
+    /// <summary>Whether a key of the document says who the invoice is from.</summary>
+    public static bool NamesSeller(string key) => SellerTerms.Contains(key, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether a key of the document says who the invoice is from or who it is for.</summary>
+    public static bool Names(string key) => NamesSeller(key) || BuyerTerms.Contains(key, StringComparer.OrdinalIgnoreCase);
 
     /// <param name="document">The invoice with what people changed in it, without what was filled in.</param>
     /// <param name="extracted">The invoice as it was read. The buyer is what the invoice says: what a person added there is missing on the next one again.</param>
@@ -89,9 +97,11 @@ public sealed record InvoiceParties(string? VatId, string? TaxNumber, string? Na
     /// <summary>Letters and digits only, small: "Muster GmbH &amp; Co. KG" and "MUSTER GmbH&amp;Co.KG" are the same.</summary>
     public static string? Plain(string? text) => text is null ? null : new string([.. text.Where(char.IsLetterOrDigit).Take(MaxLength).Select(char.ToLowerInvariant)]) is { Length: > 0 } plain ? plain : null;
 
-    private static string? VatOf(string? text) => Plain(text)?.ToUpperInvariant() is { Length: >= 7 and <= 20 } vat && char.IsAsciiLetter(vat[0]) && char.IsAsciiLetterOrDigit(vat[1]) && vat.Any(char.IsAsciiDigit) ? vat : null;
+    /// <summary>A VAT id as it is compared.</summary>
+    public static string? VatOf(string? text) => Plain(text)?.ToUpperInvariant() is { Length: >= 7 and <= 20 } vat && char.IsAsciiLetter(vat[0]) && char.IsAsciiLetterOrDigit(vat[1]) && vat.Any(char.IsAsciiDigit) ? vat : null;
 
-    private static string? TaxNumberOf(string? text) => text is null ? null : new string([.. text.Where(char.IsAsciiDigit)]) is { Length: >= 8 and <= 20 } digits ? digits : null;
+    /// <summary>A tax number as it is compared.</summary>
+    public static string? TaxNumberOf(string? text) => text is null ? null : new string([.. text.Where(char.IsAsciiDigit)]) is { Length: >= 8 and <= 20 } digits ? digits : null;
 
     /// <summary>An account as it is compared: "DE75 5121 …" without its spaces.</summary>
     public static string? AccountOf(string? text) => Plain(text)?.ToUpperInvariant();

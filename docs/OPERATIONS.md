@@ -145,14 +145,15 @@ A PDF rarely says everything an XRechnung needs. What a person enters at one inv
 `SupplierValue`, page *Lieferanten*) and filled in at the next one, and at those that were already waiting.
 
 - **Which supplier** it is says the VAT id or the tax number, together with the name or the postcode; without a number both have to be the same. What concerns the buyer (reference, electronic address) counts for exactly the
-  buyer the invoice names: another company, another department or another spelling is another one. An invoice with the same number and quite another name (two companies of one group) gets proposals only.
+  buyer the invoice names: another company, another department or another spelling is another one. An invoice with the same number and quite another name (two companies of one group) gets proposals only; what a person enters
+  there is remembered for that company, in an entry of its own. When the supplier or the buyer of an invoice is put right, what was entered at it moves to the right one.
 - **What is remembered**: only what the invoice did not say, and only name, address, contact, identifiers, electronic address, the reference of the buyer, the unit, the kind of payment and the tax category. Never amounts, dates,
-  numbers of invoices or accounts. A reference of the buyer that is a number of this invoice (its order, for example) is not remembered, a unit only when all lines have the same one. Leitweg-IDs, payment terms, units other than pieces and everything about the tax are proposals in the form, not filled in.
+  numbers of invoices or accounts. What follows from the invoice itself is worked out and not remembered: the sum of its lines, the category of its printed tax rate, a transfer for the printed account. It is filled in and marked like the rest. A reference of the buyer that is a number of this invoice (its order, for example) is not remembered, a unit only when all lines have the same one. Leitweg-IDs, payment terms, units other than pieces and everything about the tax are proposals in the form, not filled in.
 - **When it is filled in**: when the XRechnung is complete with it, otherwise nothing is. A document with values that were read with doubt waits until a person confirms it. So does one that would need another answer than a person gave last
   time (a transfer follows from the account on the invoice, but the last one was paid by card).
 - **A new account**: an invoice with an account anywhere on its pages that no invoice of the supplier had before is not completed: a forged invoice looks exactly like this. The form names the account, and saves nothing before it did.
   Saving makes it known. The page of the supplier lists the known ones; one that is switched off there is new again.
-- **What a person decides counts**: *Zurücknehmen* at a document empties what was filled in, and it stays empty there. Another value at another invoice is a proposal from then on, until it was entered twice. A slip that is put right
+- **What a person decides counts**: *Zurücknehmen* at a document empties what was filled in, and it stays empty there. So does a field of the form whose proposal somebody emptied. Another value at another invoice is a proposal from then on, until it was entered twice. A slip that is put right
   at the invoice where it was entered is put right in those that took it over. A change on the page of the supplier counts for the next ones; finished invoices keep what they say.
 - *Fehlende Angaben von selbst eintragen* switches it off for one supplier: the values are proposals in the form then.
 

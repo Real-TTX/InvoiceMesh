@@ -17,7 +17,11 @@ namespace InvoiceMesh.Pages.Invoices;
 public sealed class XRechnungModel(InvoiceService invoices, PreviewService previews, NavCounts counts) : InvoicePage(invoices)
 {
     /// <summary>One field; the value of several lines is one field with all their keys.</summary>
-    public sealed record Entry(XRechnungGap Gap, string Name, string Keys, string Label, string? Value, string? Hint);
+    /// <param name="IsProposed">The field has something in it that is not missing any more once the form is saved: to empty it is a decision. An empty field that was empty is only still open.</param>
+    public sealed record Entry(XRechnungGap Gap, string Name, string Keys, string Label, string? Value, string? Hint, bool IsProposed);
+
+    /// <summary>A field the person sent.</summary>
+    private sealed record Sent(IReadOnlyList<string> Keys, string? Text, bool WasProposed);
 
     public sealed record Part(string Title, IReadOnlyList<Entry> Entries);
 
@@ -31,6 +35,9 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
     public IReadOnlyList<ReviewTask> Others { get; private set; } = [];
 
     public bool HasProposals { get; private set; }
+
+    /// <summary>False when somebody else entered meanwhile what was missing: then there are only the fields whose text would be lost.</summary>
+    public bool HasGaps { get; private set; }
 
     /// <summary>The supplier is known, but nobody has seen these accounts on an earlier invoice yet. Whoever saves the form was told.</summary>
     public IReadOnlyList<string> NewAccounts { get; private set; } = [];
@@ -56,8 +63,8 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
         return Page();
     }
 
-    /// <param name="typed">What the person typed, when the page comes back with it.</param>
-    private async Task ShowAsync(Func<string, string?>? typed)
+    /// <param name="sent">What the person typed, when the page comes back with it.</param>
+    private async Task ShowAsync(IReadOnlyList<Sent>? sent)
     {
         Head("XRechnung vorbereiten", Title, ("Belege", "/Invoices"), (Title, $"/Invoices/Details?id={Id}"), ("XRechnung", null));
         ViewData["ActiveHref"] = "/Invoices";
@@ -68,9 +75,21 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
         Preview = await previews.GetAsync(Ctx, HttpContext.RequestAborted);
         var (gaps, accounts) = await Invoices.XRechnungFormAsync(Ctx, HttpContext.RequestAborted);
         NewAccounts = [.. NewAccounts.Union(accounts)];
-        Parts = [.. gaps.Values.GroupBy(TitleOf).Select(g => new Part(g.Key, [.. g.Select(gap => EntryOf(gap, typed))]))];
+        var entries = gaps.Values.Select(gap => EntryOf(gap, sent)).ToList();
+        foreach (var other in (sent ?? []).Where(s => (s.WasProposed || !string.IsNullOrWhiteSpace(s.Text)) && !gaps.Values.Any(g => g.Keys.Intersect(s.Keys, StringComparer.OrdinalIgnoreCase).Any())))
+        {
+            // It is not missing any more: somebody else entered it meanwhile. What this person typed stays here, with what is there now said at the field.
+            var (id, now) = (SupplierTerms.TermOf(other.Keys[0]), Ctx.Corrected.Lookup(other.Keys[0])?.Value);
+            if (!ValueText.IsUntouched(id, now, other.Text))
+            {
+                entries.Add(EntryOf(new XRechnungGap(id, other.Keys, now, null, null, null), sent) with { IsProposed = true });
+            }
+        }
+
+        HasGaps = gaps.Values.Count > 0;
+        Parts = [.. entries.GroupBy(e => TitleOf(e.Gap)).Select(g => new Part(g.Key, [.. g]))];
         Others = [.. DocumentFindings.ToDo(Ctx, gaps.Others).Select(f => new ReviewTask(f.Severity, DocumentFindings.TitleOf(f), DocumentFindings.TextOf(f), null, DocumentFindings.LinkOf(Id, f, Ctx.Corrected), f.RuleId))];
-        HasProposals = typed is null && gaps.Values.Any(g => g.Proposal is not null);
+        HasProposals = sent is null && gaps.Values.Any(g => g.Proposal is not null);
     }
 
     /// <summary>The section a field stands in: a line by its number, everything of the document by the part it belongs to.</summary>
@@ -79,7 +98,7 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
             : SemanticDocument.TryParseItemKey(gap.Keys[0], out var group, out var index, out _) ? DocumentEdit.NameOf($"{group}[{index + 1}]")
             : SemanticCatalog.Field(gap.Id)?.Section ?? "Rechnung";
 
-    private static Entry EntryOf(XRechnungGap gap, Func<string, string?>? typed)
+    private static Entry EntryOf(XRechnungGap gap, IReadOnlyList<Sent>? sent)
     {
         var name = NameOf(gap.Keys[0]);
         var hint = gap.Proposal is not null ? $"Vorschlag: {gap.Reason?.TrimEnd('.')}." : gap.Rule is { } rule && (gap.Current is not null || gap.IsConditional || HasAlternative(rule)) ? FindingText.Plain(rule) : null;
@@ -88,7 +107,8 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
             hint = $"Für {gap.Keys.Count} Positionen.{(hint is null ? "" : " " + hint)}";
         }
 
-        return new Entry(gap, name, string.Join(' ', gap.Keys), ValueText.ShortLabel(gap.Id), typed is null ? gap.Current ?? gap.Proposal : typed(name), hint);
+        return new Entry(gap, name, string.Join(' ', gap.Keys), ValueText.ShortLabel(gap.Id),
+            sent is null ? gap.Current ?? gap.Proposal : sent.FirstOrDefault(s => s.Keys.Intersect(gap.Keys, StringComparer.OrdinalIgnoreCase).Any())?.Text, hint, gap is { Current: null, Proposal: not null });
     }
 
     private static bool HasAlternative(Core.Validation.Finding rule) => rule.Message.Contains(" oder ", StringComparison.Ordinal) || rule.Message.Contains("bei Behörden", StringComparison.Ordinal);
@@ -99,8 +119,9 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
 
     /// <summary>Saves what is filled in; what is still empty stays on the page.</summary>
     /// <param name="keys">For each field the values it stands for.</param>
+    /// <param name="proposed">The names of the fields that had something in them.</param>
     /// <param name="accounts">The new accounts the form named.</param>
-    public async Task<IActionResult> OnPostAsync(string[] keys, string? opened, string[] accounts)
+    public async Task<IActionResult> OnPostAsync(string[] keys, string[] proposed, string? opened, string[] accounts)
     {
         if (!await LoadAsync())
         {
@@ -111,11 +132,17 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
         var shown = await Invoices.ShownAsync(Ctx, FormState.Parse(opened), CorrectionScope.Source, ct);
         var changes = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var places in keys.Select(k => k.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(p => p.Length > 0 && p.All(DocumentFindings.IsValue)))
+        var declined = new List<string>();
+        List<Sent> sent = [.. keys.Select(k => k.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Where(p => p.Length > 0 && p.All(DocumentFindings.IsValue)).Select(p => new Sent(p, Request.Form[NameOf(p[0])], proposed.Contains(NameOf(p[0]))))];
+        foreach (var (places, typed, wasProposed) in sent)
         {
-            var id = places[0][(places[0].LastIndexOf('/') + 1)..];
-            string? typed = Request.Form[NameOf(places[0])];
-            if (string.IsNullOrWhiteSpace(typed))
+            var (id, name) = (SupplierTerms.TermOf(places[0]), NameOf(places[0]));
+            foreach (var key in places)
+            {
+                names[key] = name;
+            }
+
+            if (string.IsNullOrWhiteSpace(typed) && !wasProposed)
             {
                 continue;
             }
@@ -123,41 +150,41 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
             var value = ValueText.Parse(id, typed, out var problem);
             if (problem is not null)
             {
-                ModelState.AddModelError(NameOf(places[0]), problem);
+                ModelState.AddModelError(name, problem);
             }
 
+            declined.AddRange(places.Where(k => value is null && shown(k) is null));
             foreach (var key in places.Where(k => !ValueText.IsUntouched(id, shown(k), typed)))
             {
                 changes[key] = value;
-                names[key] = NameOf(places[0]);
             }
         }
 
         if (!ModelState.IsValid)
         {
-            return await RefuseAsync();
+            return await RefuseAsync(sent);
         }
 
         string? remembered;
         try
         {
-            var result = await Invoices.EditAsync(Doc, new DocumentEdit(CorrectionScope.Source, changes) { Reason = "Für die XRechnung", Shown = shown, SeenAccounts = accounts }, ct);
+            var result = await Invoices.EditAsync(Doc, new DocumentEdit(CorrectionScope.Source, changes) { Reason = "Für die XRechnung", Shown = shown, SeenAccounts = accounts, Declined = declined }, ct);
             remembered = result.Remembered;
             if (result.Conflicts.Count > 0)
             {
                 await LoadAsync();
                 foreach (var c in result.Conflicts)
                 {
-                    ModelState.AddModelError(names.GetValueOrDefault(c.Key, NameOf(c.Key)), ConflictText(c, ValueText.Of(c.Key[(c.Key.LastIndexOf('/') + 1)..], c.Now, Ctx.Corrected.Get("BT-5"))));
+                    ModelState.AddModelError(names.GetValueOrDefault(c.Key, NameOf(c.Key)), ConflictText(c, ValueText.Of(SupplierTerms.TermOf(c.Key), c.Now, Ctx.Corrected.Get("BT-5"))));
                 }
 
-                return await RefuseAsync();
+                return await RefuseAsync(sent);
             }
 
             if (result.NewAccounts.Count > 0)
             {
                 (NewAccounts, IsHeldByAccount) = ([.. accounts.Where(IsAccount).Union(result.NewAccounts)], true);
-                return await RefuseAsync();
+                return await RefuseAsync(sent);
             }
 
             counts.Invalidate();
@@ -173,10 +200,10 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
         return Doc.XRechnungReady ? Back("/Invoices/Files") : RedirectToPage(new { id = Id });
     }
 
-    private async Task<IActionResult> RefuseAsync()
+    private async Task<IActionResult> RefuseAsync(IReadOnlyList<Sent> sent)
     {
         IsRefused = true;
-        await ShowAsync(name => Request.Form[name]);
+        await ShowAsync(sent);
         return Page();
     }
 }

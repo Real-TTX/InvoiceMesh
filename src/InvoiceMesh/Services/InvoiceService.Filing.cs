@@ -109,10 +109,9 @@ public sealed partial class InvoiceService
         }
 
         var corrections = await db.InvoiceCorrection.AsNoTracking().Where(c => c.InvoiceId == doc.Id && c.Scope == CorrectionScope.Source).ToListAsync(ct);
-        var filled = new InvoiceContext { Doc = doc, Corrections = corrections }.ActiveCorrections(CorrectionScope.Source).Where(c => c.FilledFor is not null).Select(c => SemanticCatalog.LabelOfKey(SupplierTerms.TermOf(c.Key))).Distinct().ToList();
-        if (filled.Count > 0)
+        if (new InvoiceContext { Doc = doc, Corrections = corrections }.FilledInNote() is { } filled)
         {
-            notes.Add($"InvoiceMesh hat ergänzt, was auf der Rechnung fehlt: {string.Join(", ", filled)}.");
+            notes.Add(filled);
         }
 
         if (await db.InvoiceValidation.AsNoTracking().Where(v => v.Id == doc.CurrentValidationId).Select(v => v.ReportJson).FirstOrDefaultAsync(ct) is { } report)

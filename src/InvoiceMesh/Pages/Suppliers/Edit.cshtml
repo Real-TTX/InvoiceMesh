@@ -2,6 +2,9 @@
 @model InvoiceMesh.Pages.Suppliers.EditModel
 @using InvoiceMesh.Pages.Invoices
 @using InvoiceMesh.Services.Documents
+@section Scripts {
+    <script src="~/js/document.js" asp-append-version="true"></script>
+}
 
 <form class="mat-form im-stack" method="post" asp-route-id="@Model.Id" data-guard="@(ViewData.ModelState.IsValid ? "" : "changed")" data-validate novalidate>
     <im-summary />

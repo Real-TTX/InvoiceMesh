@@ -46,9 +46,12 @@ public sealed class HistoryModel(InvoiceService invoices, DocumentHistoryService
         }
 
         HashSet<long> active = [.. Ctx.ActiveCorrections().Select(c => c.Id)];
-        Changes = [.. FilledIn(), .. Ctx.Corrections.Where(c => (c.PreviousValue != c.Value || c.Reverted) && !(c.FilledFor is not null && c.UserName == InvoiceService.ByItself) && c.Reason != InvoiceService.CompletionTakenBack).GroupBy(c => c.ActionId ?? Guid.NewGuid()).OrderByDescending(g => g.Max(c => c.Id)).SelectMany(g => ChangesOf([.. g.OrderByDescending(c => c.Id)], active))];
+        Changes = [.. FilledIn(), .. Ctx.Corrections.Where(c => (c.PreviousValue != c.Value || c.Reverted) && !IsOfCompletion(c) && c.Reason != InvoiceService.CompletionTakenBack).GroupBy(c => c.ActionId ?? Guid.NewGuid()).OrderByDescending(g => g.Max(c => c.Id)).SelectMany(g => ChangesOf([.. g.OrderByDescending(c => c.Id)], active))];
         return Page();
     }
+
+    /// <summary>Also a value that a person only brought back stands in the entry of the others that were filled in.</summary>
+    private static bool IsOfCompletion(InvoiceCorrection c) => c.FilledFor is not null && (c.UserName == InvoiceService.ByItself || !c.Reverted);
 
     /// <summary>What was filled in and still counts is one entry: value by value it would hide what people did.</summary>
     private IEnumerable<Change> FilledIn()

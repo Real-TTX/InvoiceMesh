@@ -13,7 +13,7 @@ public sealed class ActivityService(ImDbContext db)
 
     private static readonly string[] SignIn = ["Anmeldung", "Anmeldung mit zweitem Faktor", "Anmeldung über MatIdentity", "Abmeldung"];
 
-    private static readonly string[] Work = ["Invoice", nameof(InvoiceDocument), nameof(TargetSchema), nameof(MappingSet), nameof(ExportProfile)];
+    private static readonly string[] Work = ["Invoice", nameof(InvoiceDocument), nameof(TargetSchema), nameof(MappingSet), nameof(ExportProfile), nameof(Supplier)];
 
     private static readonly string[] Automation = [nameof(ShareLink), nameof(IntakeSource), nameof(ExportPlan), nameof(ApiKey)];
 

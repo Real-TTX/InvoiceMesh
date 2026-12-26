@@ -94,7 +94,8 @@ That correction is stored next to the original, which is never touched.
   - InvoiceMesh asks for what is missing, with proposals, and **remembers it for the supplier**: the next invoice is complete by itself, and so are
     those that were already waiting.
   - Every value that was filled in is marked, and can be taken back as a whole. *Lieferanten* shows what is remembered, to change or to forget it.
-  - Amounts, dates and accounts are never filled in. An invoice with an **account that is new for its supplier** waits for you.
+  - Amounts, dates, accounts and the tax are never taken from another invoice; what follows from the invoice itself, like the sum of its lines, is marked as well.
+    An invoice with an **account that is new for its supplier** waits for you.
 - **Other output:**
   - A **readable PDF** when there is no original PDF, with everything the invoice says, also in Chinese, Japanese,
     Korean, Arabic and Hebrew.

@@ -8,6 +8,7 @@ using InvoiceMesh.Core.Schemas;
 using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Core.Validation;
 using InvoiceMesh.Data.Entities;
+using InvoiceMesh.Services.Suppliers;
 
 namespace InvoiceMesh.Services;
 
@@ -121,11 +122,17 @@ public sealed class InvoiceContext
     public IEnumerable<InvoiceCorrection> ActiveCorrections(CorrectionScope scope, long? schemaId = null)
         => Newest(Corrections.Where(c => c.Scope == scope && (scope == CorrectionScope.Source || c.TargetSchemaId == schemaId)));
 
+    /// <summary>What was filled in because the invoice does not say it, as a sentence for whoever gets something that is made of it; null when nothing was.</summary>
+    public string? FilledInNote()
+        => ActiveCorrections(CorrectionScope.Source).Where(c => c.FilledFor is not null).Select(c => SemanticCatalog.LabelOfKey(SupplierTerms.TermOf(c.Key))).Distinct().ToList() is { Count: > 0 } filled
+            ? $"InvoiceMesh hat ergänzt, was auf der Rechnung fehlt: {string.Join(", ", filled)}." : null;
+
     /// <summary>The corrections that count, of the document and of every field list: those that can be taken back.</summary>
     public IEnumerable<InvoiceCorrection> ActiveCorrections()
         => ActiveCorrections(CorrectionScope.Source).Concat(Corrections.Where(c => c.Scope == CorrectionScope.Target).GroupBy(c => c.TargetSchemaId).SelectMany(Newest));
 
-    private static IEnumerable<InvoiceCorrection> Newest(IEnumerable<InvoiceCorrection> corrections)
+    /// <summary>Those of the corrections of one document that count: the newest per value, unless it was taken back.</summary>
+    public static IEnumerable<InvoiceCorrection> Newest(IEnumerable<InvoiceCorrection> corrections)
         => corrections.Where(c => !c.Ended).GroupBy(c => c.Subject, StringComparer.OrdinalIgnoreCase).Select(g => g.MaxBy(c => c.Id)!).Where(c => !c.Reverted);
 
     /// <summary>The value set by hand that a field of the current data shows; null when its value comes from the document.</summary>

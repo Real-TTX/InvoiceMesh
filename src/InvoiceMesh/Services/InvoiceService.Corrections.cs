@@ -4,6 +4,7 @@ using InvoiceMesh.Core.Schemas;
 using InvoiceMesh.Core.Semantics;
 using InvoiceMesh.Data.Entities;
 using InvoiceMesh.Services.Documents;
+using InvoiceMesh.Services.Suppliers;
 using Microsoft.EntityFrameworkCore;
 
 namespace InvoiceMesh.Services;
@@ -17,6 +18,17 @@ public sealed partial class InvoiceService
     public static string RestoredReason(string item) => $"{DocumentEdit.NameOf(item)} wiederhergestellt";
 
     private static bool IsSame(string? a, string? b) => string.Equals((a ?? "").ReplaceLineEndings("\n"), (b ?? "").ReplaceLineEndings("\n"), StringComparison.Ordinal);
+
+    /// <summary>
+    /// The kinds of electronic addresses that went with their address: it is an e-mail address now and was a number before, or the other way round, and the edit does not say what the new one is.
+    /// The kind of the old one would make the new one wrong. What was filled in is worked out again anyway.
+    /// </summary>
+    private static List<string> KindsOfOtherAddresses(InvoiceContext context, IReadOnlyList<(string Key, string? Before, string? Now)> changes)
+    {
+        static bool IsMail(string? address) => address?.Contains('@', StringComparison.Ordinal) == true;
+        return [.. changes.Where(c => c.Key is "BT-34" or "BT-49" && c is { Before: not null, Now: not null } && IsMail(c.Before) != IsMail(c.Now)).Select(c => SupplierTerms.SchemeOf(c.Key)!)
+            .Where(kind => changes.All(c => c.Key != kind) && context.Corrected.Has(kind) && !context.ActiveCorrections(CorrectionScope.Source).Any(c => c.Key == kind && c.FilledFor is not null))];
+    }
 
     /// <summary>The line an edit goes to. A new one gets the number after the last one there is now, whatever the form thought; one that was deleted meanwhile does not come back by a single value.</summary>
     private static string? PlaceOf(DocumentEdit edit, InvoiceContext context)

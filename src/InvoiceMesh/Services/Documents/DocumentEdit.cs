@@ -46,6 +46,9 @@ public sealed record DocumentEdit(CorrectionScope Scope, IReadOnlyDictionary<str
     /// </summary>
     public IReadOnlyCollection<string>? SeenAccounts { get; init; }
 
+    /// <summary>The keys of proposals the person emptied, for values that are not there: they are not wanted, so nothing fills them in. The other empty fields of a form are only still open.</summary>
+    public IReadOnlyCollection<string> Declined { get; init; } = [];
+
     /// <summary>The keys of the values the person looked at: those that were read with doubt are certain from now on.</summary>
     public IReadOnlyCollection<string> Looked { get; init; } = [];
 

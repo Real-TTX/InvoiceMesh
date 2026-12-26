@@ -87,7 +87,7 @@ three widths, and publishes only then.
   overwritten.
 - **Filled-in values** (`InvoiceCorrection.FilledFor`) are the only ones a document gets without a person, and never look like something that was read. They come from what a person entered at another invoice of the same supplier
   (`SupplierMemory.Reason`, `FilledFromId`) or follow from the invoice itself (`XRechnungGaps.FollowsFrom`), all of them or none, and are worked out again with every change of the document. Whatever decides about money (accounts, amounts,
-  dates, terms, tax) stays a proposal. When supplier or buyer is not certain, an account is new or a person said something else last time, nothing is filled in: the wrong contact on an invoice is worse than a missing one. What a person took
+  dates, terms, tax) is never taken from another invoice, only proposed; what follows from the invoice itself is filled in. When supplier or buyer is not certain, an account is new or a person said something else last time, nothing is filled in: the wrong contact on an invoice is worse than a missing one. What a person took
   back stays away. A value that is put right where it was entered is put right in the documents that took it over (`SupplierMemory.Follow`); a finished document otherwise keeps what it says.
 - **Doubles** (`DuplicateOfId`) are open until a person confirms them (`DocumentViews.OpenDouble`) and stay out of exports until then.
 - **Generated files** depend on the reading and the corrections, never on the field list: `GeneratedFiles.Current` is the one rule for pages, API, links and filters.

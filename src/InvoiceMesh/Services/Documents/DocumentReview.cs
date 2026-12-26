@@ -128,7 +128,7 @@ public sealed class DocumentReview
     /// <summary>How many values were guessed from their place or shape and nobody has looked at yet.</summary>
     public int UnsureCount { get; }
 
-    /// <summary>How many values were filled in from earlier invoices of the supplier.</summary>
+    /// <summary>How many values the invoice does not say were filled in.</summary>
     public int FilledCount { get; }
 
     /// <summary>How many values were read from text with their label: probably right, worth a comparison with the original.</summary>
@@ -147,6 +147,9 @@ public sealed class DocumentReview
         => GroupTexts.FirstOrDefault(g => string.Equals(g.Id, group, StringComparison.OrdinalIgnoreCase)).Title ?? SemanticCatalog.Group(group)?.Label;
 
     private bool IsShown(string id) => Doc.Has(id) || Expected.Contains(id) || _corrections.ContainsKey(id);
+
+    /// <summary>What is said at the field of a value that was filled in; null for every other one.</summary>
+    public string? HintOf(string key) => Value(key) is { State: ValueState.FilledIn } value ? $"Ergänzt, {value.Source}." : null;
 
     /// <summary>The value under a key, whether it is there or not.</summary>
     public ReviewValue Value(string key)
@@ -206,7 +209,8 @@ public sealed class DocumentReview
                 _ => (item.Get("BT-DEX-003") ?? item.Get("BT-DEX-001") ?? "Zahlung", item.Get("BT-DEX-003") is null ? "" : item.Get("BT-DEX-001") ?? "", Text("BT-DEX-002")),
             };
             var states = item.All($"{group}[{i + 1}]").Select(v => StateOf(v.Key, v.Value)).ToHashSet();
-            var state = states.Contains(ValueState.Unsure) ? ValueState.Unsure : states.Contains(ValueState.Read) ? ValueState.Read : states.Contains(ValueState.Corrected) ? ValueState.Corrected : ValueState.Sure;
+            ValueState[] first = [ValueState.Unsure, ValueState.FilledIn, ValueState.Read, ValueState.Corrected];
+            var state = first.Where(states.Contains).Append(ValueState.Sure).First();
             result.Add(new ReviewItem(group, i + 1, title, detail, amount, state, MarksOf(group, i + 1), item.Get(SemanticCatalog.AttachmentSize) is not null));
         }
 

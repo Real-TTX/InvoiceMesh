@@ -15,7 +15,8 @@ namespace InvoiceMesh.Pages.Invoices;
 /// </summary>
 public sealed class ItemModel(InvoiceService invoices, PreviewService previews, NavCounts counts) : InvoicePage(invoices)
 {
-    public sealed record Field(string Id, string? Value);
+    /// <param name="Hint">Where a value that was filled in comes from.</param>
+    public sealed record Field(string Id, string? Value, string? Hint);
 
     /// <summary>What a person fills in or checks as a rule; everything else of the group is below "Weitere Angaben".</summary>
     /// <remarks>An item of a group that is not here has no page (there is none that a document shows).</remarks>
@@ -137,9 +138,10 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
         ViewData["PageClass"] = "im-workpage";
         Preview = await previews.GetAsync(Ctx, HttpContext.RequestAborted);
         var review = new DocumentReview(Ctx, Preview.Lines, Preview.IsRendered, only: Group);
-        Main = [.. main.Select(f => new Field(f, value(f)))];
-        More = [.. SemanticCatalog.FieldsOf(Group).Select(f => f.Id).Except(main).Where(f => f != SemanticCatalog.AttachmentSize).Select(f => new Field(f, value(f)))];
-        Nested = [.. NestedOf(IsNew ? null : Ctx.Corrected.Items(Group)[Number!.Value - 1], Group, "", value)];
+        string? HintOf(string field) => IsNew ? null : review.HintOf(Key(field));
+        Main = [.. main.Select(f => new Field(f, value(f), HintOf(f)))];
+        More = [.. SemanticCatalog.FieldsOf(Group).Select(f => f.Id).Except(main).Where(f => f != SemanticCatalog.AttachmentSize).Select(f => new Field(f, value(f), HintOf(f)))];
+        Nested = [.. NestedOf(IsNew ? null : Ctx.Corrected.Items(Group)[Number!.Value - 1], Group, "", value, HintOf)];
         Marks = IsNew ? [] : review.MarksOf(Group, Number!.Value);
         var prefix = $"{Group}[{Number}]/";
         IsUnsure = review.Groups[0].Unsure.Any(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
@@ -149,7 +151,7 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
     /// <summary>What a finding says on the page of the item: "Position 2: Der Nettobetrag fehlt." without the position.</summary>
     private string TextIn(Finding f) => FindingText.Plain(f) is var text && text.StartsWith(Name + ": ", StringComparison.Ordinal) ? text[(Name.Length + 2)..] : text;
 
-    private static IEnumerable<NestedItem> NestedOf(SemanticItem? item, string group, string prefix, Func<string, string?> value)
+    private static IEnumerable<NestedItem> NestedOf(SemanticItem? item, string group, string prefix, Func<string, string?> value, Func<string, string?> hint)
     {
         foreach (var nested in SemanticCatalog.GroupsIn(group))
         {
@@ -159,14 +161,14 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
             {
                 var path = $"{prefix}{nested.Id}[{i + 1}]";
                 var isNew = i == items.Count;
-                var inside = isNew ? [] : NestedOf(items[i], nested.Id, path + "/", value).ToList();
+                var inside = isNew ? [] : NestedOf(items[i], nested.Id, path + "/", value, hint).ToList();
                 if (!isNew && inside.Count == 0 && !items[i].All("").Any())
                 {
                     continue; // every value of it was taken away
                 }
 
                 var title = SemanticCatalog.LabelOfKey($"{path}/{SemanticCatalog.FieldsOf(nested.Id).First().Id}");
-                yield return new NestedItem(path, isNew ? $"{nested.ItemLabel} der Position hinzufügen" : title[..title.IndexOf(": ", StringComparison.Ordinal)], [.. SemanticCatalog.FieldsOf(nested.Id).Select(f => new Field(f.Id, value($"{path}/{f.Id}")))], isNew);
+                yield return new NestedItem(path, isNew ? $"{nested.ItemLabel} der Position hinzufügen" : title[..title.IndexOf(": ", StringComparison.Ordinal)], [.. SemanticCatalog.FieldsOf(nested.Id).Select(f => new Field(f.Id, value($"{path}/{f.Id}"), isNew ? null : hint($"{path}/{f.Id}")))], isNew);
                 foreach (var deeper in inside)
                 {
                     yield return deeper;
@@ -191,7 +193,7 @@ public sealed class ItemModel(InvoiceService invoices, PreviewService previews, 
 
         var shown = IsNew ? _ => null : await Invoices.ShownAsync(Ctx, FormState.Parse(opened), CorrectionScope.Source, HttpContext.RequestAborted);
         var changes = new Dictionary<string, string?>();
-        var nested = NestedOf(IsNew ? null : Ctx.Corrected.Items(Group)[Number!.Value - 1], Group, "", _ => null);
+        var nested = NestedOf(IsNew ? null : Ctx.Corrected.Items(Group)[Number!.Value - 1], Group, "", _ => null, _ => null);
         foreach (var (name, id) in SemanticCatalog.FieldsOf(Group).Select(f => (Name: f.Id, f.Id)).Concat(nested.SelectMany(n => n.Fields.Select(f => (Name: $"{n.Path}/{f.Id}", f.Id)))).Where(f => Request.Form.ContainsKey(f.Name)))
         {
             if (ValueText.IsUntouched(id, shown(Key(name)), Request.Form[name]))

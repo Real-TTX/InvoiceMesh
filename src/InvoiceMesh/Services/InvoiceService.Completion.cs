@@ -1,3 +1,4 @@
+using InvoiceMesh.Core;
 using InvoiceMesh.Core.Extraction;
 using InvoiceMesh.Core.Output;
 using InvoiceMesh.Core.Semantics;
@@ -73,7 +74,7 @@ public sealed partial class InvoiceService
             }
 
             await RefreshAsync(doc, extraction, Completed, null, ct, withOutputs: false);
-            await EventAsync(doc, said.Kind, said.Message, ct);
+            await EventAsync(doc, said.Kind, said.Message, ct, ByItself);
             await transaction.CommitAsync(ct);
         }
 
@@ -88,7 +89,7 @@ public sealed partial class InvoiceService
         await RefreshAsync(doc, extraction, reason, null, ct);
         if (said is { } s)
         {
-            await EventAsync(doc, s.Kind, s.Message, ct);
+            await EventAsync(doc, s.Kind, s.Message, ct, ByItself);
         }
     }
 
@@ -116,11 +117,11 @@ public sealed partial class InvoiceService
         // person put right where it was entered is put right here too.
         var isSame = filled.Count > 0 && filled.TrueForAll(f => f.FilledFor == parties.Pair);
         var stays = isSame ? filled.Where(f => f.Reason == SupplierMemory.Reason).ToDictionary(f => f.Key, StringComparer.OrdinalIgnoreCase) : [];
-        var putRight = memory is null ? [] : await PutRightAsync(stays.Values, ct);
+        var putRight = await PutRightAsync(stays.Values, parties.Buyer, ct);
         var from = new Dictionary<string, long?>(StringComparer.OrdinalIgnoreCase);
         var complete = isSame ? InvoiceContext.Apply(document, filled) : document;
         var wanted = mayFillIn || isSame ? await CompletionOfAsync(doc, parts, document, byHand, Known, ct) : [];
-        if (wanted.Keys.Any(DecidedByHand(corrections).Contains) || wanted.Any(IsOnlyLikely))
+        if (wanted.Any(w => IsRefused(corrections.FindAll(c => IsKey(c, w.Key)), w.Value.Value)) || wanted.Any(IsOnlyLikely))
         {
             wanted = [];
         }
@@ -144,7 +145,7 @@ public sealed partial class InvoiceService
         db.InvoiceCorrection.AddRange(rows);
         await db.SaveChangesAsync(ct);
         return wanted.Count == 0 ? (CompletionTakenBack, "Die Angaben passen nicht mehr zum Beleg.")
-            : filled.Count == 0 ? (Completed, $"{(wanted.Count == 1 ? "1 Angabe" : $"{wanted.Count} Angaben")} für die XRechnung, {SupplierMemory.Reason}.")
+            : filled.Count == 0 ? (Completed, wanted.Count == 1 ? "1 Angabe für die XRechnung, die auf der Rechnung fehlt." : $"{wanted.Count} Angaben für die XRechnung, die auf der Rechnung fehlen.")
             : (Completed, "Die Angaben für die XRechnung sind an den Beleg angepasst.");
 
         KnownValue? Known(string key)
@@ -157,7 +158,7 @@ public sealed partial class InvoiceService
 
             if (stays.TryGetValue(key, out var stay) && !IsOfOtherAddress(stay))
             {
-                var follows = putRight.Contains(key) ? memory!.Follow(key, stay.FilledFromId!.Value) : (stay.Value!, stay.FilledFromId);
+                var follows = putRight.Contains(key) ? memory?.Follow(key, stay.FilledFromId!.Value) : (stay.Value!, stay.FilledFromId);
                 from[key] = follows?.InvoiceId;
                 return follows is { } f ? new KnownValue(f.Value, SupplierMemory.Reason) : null;
             }
@@ -176,13 +177,31 @@ public sealed partial class InvoiceService
         static bool IsKey(InvoiceCorrection c, string key) => string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Which of these values the document they were entered at does not say any more.</summary>
-    private async Task<HashSet<string>> PutRightAsync(IReadOnlyCollection<InvoiceCorrection> filled, CancellationToken ct)
+    /// <summary>Which of these values the document they were entered at does not say any more, or not for this buyer.</summary>
+    private async Task<HashSet<string>> PutRightAsync(IReadOnlyCollection<InvoiceCorrection> filled, string buyer, CancellationToken ct)
     {
         var ids = filled.Select(f => f.FilledFromId).OfType<long>().Distinct().ToList();
-        var sources = ids.Count == 0 ? [] : (await db.InvoiceCorrection.AsNoTracking().Where(c => ids.Contains(c.InvoiceId) && c.Scope == CorrectionScope.Source && !c.Ended).ToListAsync(ct)).GroupBy(c => c.InvoiceId)
-            .ToDictionary(g => g.Key, g => g.GroupBy(c => c.Key, StringComparer.OrdinalIgnoreCase).Select(k => k.MaxBy(c => c.Id)!).Where(c => !c.Reverted).Select(c => (SupplierTerms.TermOf(c.Key), c.Value)).ToHashSet());
-        return filled.Where(f => f.FilledFromId is { } id && sources.TryGetValue(id, out var said) && !said.Contains((SupplierTerms.TermOf(f.Key), f.Value))).Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var sources = (await db.InvoiceCorrection.AsNoTracking().Where(c => ids.Contains(c.InvoiceId) && c.Scope == CorrectionScope.Source).ToListAsync(ct)).GroupBy(c => c.InvoiceId).ToDictionary(g => g.Key, g => InvoiceContext.Newest(g).ToList());
+        var buyers = new Dictionary<long, string>();
+        if (filled.Any(IsOfBuyer))
+        {
+            foreach (var source in await db.Invoice.AsNoTracking().Where(i => ids.Contains(i.Id)).Join(db.InvoiceExtraction, i => i.CurrentExtractionId, e => e.Id, (i, e) => new { i.Id, e.SemanticJson }).ToListAsync(ct))
+            {
+                var read = CoreJson.Deserialize<SemanticDocument>(source.SemanticJson);
+                buyers[source.Id] = InvoiceParties.Of(InvoiceContext.Apply(read, sources.GetValueOrDefault(source.Id, [])), read, null).Buyer;
+            }
+        }
+
+        return filled.Where(f => f.FilledFromId is { } id && ((sources.TryGetValue(id, out var said) && !said.Exists(c => SupplierTerms.TermOf(c.Key) == SupplierTerms.TermOf(f.Key) && c.Value == f.Value))
+                || (IsOfBuyer(f) && buyers.TryGetValue(id, out var now) && now != buyer)))
+            .Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        static bool IsOfBuyer(InvoiceCorrection c) => SupplierTerms.Find(SupplierTerms.TermOf(c.Key)) is { Kind: SupplierTermKind.Buyer };
     }
 
     /// <summary>The values that make an XRechnung of the invoice possible, each with where it comes from; empty when something is still missing with them, or when nothing is missing without them.</summary>
@@ -210,11 +229,10 @@ public sealed partial class InvoiceService
         return (await CheckAsync(values.ToDictionary(v => v.Key, v => (string?)v.Value.Value, StringComparer.OrdinalIgnoreCase))).Count == 0 ? values : [];
     }
 
-    /// <summary>The values a person took away: one that was filled in, or one that was read. They stay empty.</summary>
-    private static HashSet<string> DecidedByHand(IEnumerable<InvoiceCorrection> corrections)
-        => corrections.Where(c => !c.Ended).GroupBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
-            .Where(g => g.MaxBy(c => c.Id)! is { FilledFor: null } last && (last.Reverted ? g.Any(c => c.FilledFor is not null) : last.Value is null))
-            .Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Whether a person does not want a value here: they took away one that was filled in or read, or this very one that they had entered, or emptied the field of the form it was proposed in.</summary>
+    /// <param name="ofKey">The corrections of the one value.</param>
+    private static bool IsRefused(List<InvoiceCorrection> ofKey, string value)
+        => ofKey.Where(c => !c.Ended).MaxBy(c => c.Id) is { FilledFor: null } last && (last.Reverted ? last.PreviousValue == value || ofKey.Exists(c => !c.Ended && c.FilledFor is not null) : last.Value is null);
 
     /// <summary>A person does not want what was filled in: the document is as it was read again, and stays so.</summary>
     public async Task TakeBackCompletionAsync(InvoiceDocument doc, CancellationToken ct = default)
@@ -248,8 +266,8 @@ public sealed partial class InvoiceService
 
         var extracted = InvoiceContext.Parse(extraction).Semantic;
         var corrections = await db.InvoiceCorrection.AsNoTracking().Where(c => c.InvoiceId == doc.Id && c.Scope == CorrectionScope.Source).ToListAsync(ct);
-        var byHand = new InvoiceContext { Doc = doc, Corrections = corrections }.ActiveCorrections(CorrectionScope.Source).Where(c => c.FilledFor is null);
-        return await suppliers.LearnAsync(new SupplierLesson(doc.Id, InvoiceContext.Apply(extracted, byHand), extracted, extraction.Text, keys, sawAccount), ct);
+        var byHand = new InvoiceContext { Doc = doc, Corrections = corrections }.ActiveCorrections(CorrectionScope.Source).Where(c => c.FilledFor is null).ToList();
+        return await suppliers.LearnAsync(new SupplierLesson(doc.Id, InvoiceContext.Apply(extracted, byHand), extracted, extraction.Text, keys, sawAccount) { ByHand = [.. byHand.Select(c => c.Key)] }, ct);
     }
 
     /// <summary>
