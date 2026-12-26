@@ -36,7 +36,7 @@ public sealed partial class InvoiceService
     {
         var active = ctx.ActiveCorrections(CorrectionScope.Source).ToList();
         var parties = InvoiceParties.Of(ctx.Corrected, ctx.Extracted, ctx.Extraction?.Text);
-        var memory = await suppliers.FindAsync(parties, ct) is { } supplier ? new SupplierMemory(supplier, parties, ctx.Corrected) : null;
+        var memory = await suppliers.FindAsync(parties, ct) is { } match ? new SupplierMemory(match, parties, ctx.Corrected) : null;
         var gaps = await XRechnungGaps.OfAsync(ctx.Corrected, [.. ctx.XRechnungProblems], more => ProblemsAsync(ctx.Doc, ctx.Format!, ctx.Extracted, active, more, ct), key => memory?.Of(key, onlyCertain: false));
         return new XRechnungForm(gaps, memory?.NewAccounts ?? []);
     }
@@ -105,7 +105,7 @@ public sealed partial class InvoiceService
         var parts = InvoiceContext.Parse(extraction);
         var document = InvoiceContext.Apply(parts.Semantic, byHand);
         var parties = InvoiceParties.Of(document, parts.Semantic, extraction.Text);
-        var memory = await suppliers.FindAsync(parties, ct) is { } supplier ? new SupplierMemory(supplier, parties, document) : null;
+        var memory = await suppliers.FindAsync(parties, ct) is { } match ? new SupplierMemory(match, parties, document) : null;
         var mayFillIn = memory is { FillsIn: true } && (isConfirmed || !document.Unsure().Any());
 
         if (filled.Count == 0 && !mayFillIn)
@@ -115,9 +115,10 @@ public sealed partial class InvoiceService
 
         // What a finished invoice says does not change because the supplier has another contact since, or was forgotten. What belongs to somebody else goes, and what a
         // person put right where it was entered is put right here too.
-        var isSame = filled.Count > 0 && filled.TrueForAll(f => f.FilledFor == parties.Pair);
+        var isSame = filled.Count > 0 && filled.TrueForAll(f => parties.IsPair(f.FilledFor));
+        var pair = isSame ? filled[0].FilledFor! : parties.PairOf(memory?.Supplier.NameKey);
         var stays = isSame ? filled.Where(f => f.Reason == SupplierMemory.Reason).ToDictionary(f => f.Key, StringComparer.OrdinalIgnoreCase) : [];
-        var putRight = await PutRightAsync(stays.Values, parties.Buyer, ct);
+        var putRight = await PutRightAsync(stays.Values, parties, ct);
         var from = new Dictionary<string, long?>(StringComparer.OrdinalIgnoreCase);
         var complete = isSame ? InvoiceContext.Apply(document, filled) : document;
         var wanted = mayFillIn || isSame ? await CompletionOfAsync(doc, parts, document, byHand, Known, ct) : [];
@@ -129,13 +130,13 @@ public sealed partial class InvoiceService
         var action = Guid.NewGuid();
         InvoiceCorrection Row(string key, string? value, string? reason) => new()
         {
-            InvoiceId = doc.Id, Scope = CorrectionScope.Source, Key = key, Value = value, PreviousValue = filled.Find(f => IsKey(f, key))?.Value, Reason = reason, Reverted = value is null, FilledFor = parties.Pair, UserName = ByItself,
+            InvoiceId = doc.Id, Scope = CorrectionScope.Source, Key = key, Value = value, PreviousValue = filled.Find(f => IsKey(f, key))?.Value, Reason = reason, Reverted = value is null, FilledFor = pair, UserName = ByItself,
             FilledFromId = reason == SupplierMemory.Reason ? from.GetValueOrDefault(key) : null, ActionId = action,
         };
         List<InvoiceCorrection> rows =
         [
             .. filled.Where(f => !wanted.ContainsKey(f.Key)).Select(f => Row(f.Key, null, null)),
-            .. wanted.Where(w => !filled.Exists(f => IsKey(f, w.Key) && f.Value == w.Value.Value && f.FilledFor == parties.Pair)).Select(w => Row(w.Key, w.Value.Value, w.Value.Reason)),
+            .. wanted.Where(w => !filled.Exists(f => IsKey(f, w.Key) && f.Value == w.Value.Value && f.FilledFor == pair)).Select(w => Row(w.Key, w.Value.Value, w.Value.Reason)),
         ];
         if (rows.Count == 0)
         {
@@ -177,8 +178,8 @@ public sealed partial class InvoiceService
         static bool IsKey(InvoiceCorrection c, string key) => string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Which of these values the document they were entered at does not say any more, or not for this buyer.</summary>
-    private async Task<HashSet<string>> PutRightAsync(IReadOnlyCollection<InvoiceCorrection> filled, string buyer, CancellationToken ct)
+    /// <summary>Which of these values the document they were entered at does not say any more, or not of this supplier or for this buyer.</summary>
+    private async Task<HashSet<string>> PutRightAsync(IReadOnlyCollection<InvoiceCorrection> filled, InvoiceParties parties, CancellationToken ct)
     {
         var ids = filled.Select(f => f.FilledFromId).OfType<long>().Distinct().ToList();
         if (ids.Count == 0)
@@ -187,18 +188,15 @@ public sealed partial class InvoiceService
         }
 
         var sources = (await db.InvoiceCorrection.AsNoTracking().Where(c => ids.Contains(c.InvoiceId) && c.Scope == CorrectionScope.Source).ToListAsync(ct)).GroupBy(c => c.InvoiceId).ToDictionary(g => g.Key, g => InvoiceContext.Newest(g).ToList());
-        var buyers = new Dictionary<long, string>();
-        if (filled.Any(IsOfBuyer))
+        var others = new Dictionary<long, InvoiceParties>();
+        foreach (var source in await db.Invoice.AsNoTracking().Where(i => ids.Contains(i.Id)).Join(db.InvoiceExtraction, i => i.CurrentExtractionId, e => e.Id, (i, e) => new { i.Id, e.SemanticJson }).ToListAsync(ct))
         {
-            foreach (var source in await db.Invoice.AsNoTracking().Where(i => ids.Contains(i.Id)).Join(db.InvoiceExtraction, i => i.CurrentExtractionId, e => e.Id, (i, e) => new { i.Id, e.SemanticJson }).ToListAsync(ct))
-            {
-                var read = CoreJson.Deserialize<SemanticDocument>(source.SemanticJson);
-                buyers[source.Id] = InvoiceParties.Of(InvoiceContext.Apply(read, sources.GetValueOrDefault(source.Id, [])), read, null).Buyer;
-            }
+            var read = CoreJson.Deserialize<SemanticDocument>(source.SemanticJson);
+            others[source.Id] = InvoiceParties.Of(InvoiceContext.Apply(read, sources.GetValueOrDefault(source.Id, []).Where(c => c.FilledFor is null)), read, null);
         }
 
         return filled.Where(f => f.FilledFromId is { } id && ((sources.TryGetValue(id, out var said) && !said.Exists(c => SupplierTerms.TermOf(c.Key) == SupplierTerms.TermOf(f.Key) && c.Value == f.Value))
-                || (IsOfBuyer(f) && buyers.TryGetValue(id, out var now) && now != buyer)))
+                || (others.TryGetValue(id, out var now) && (!now.IsSameSeller(parties) || (IsOfBuyer(f) && now.Buyer != parties.Buyer)))))
             .Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         static bool IsOfBuyer(InvoiceCorrection c) => SupplierTerms.Find(SupplierTerms.TermOf(c.Key)) is { Kind: SupplierTermKind.Buyer };
@@ -278,6 +276,6 @@ public sealed partial class InvoiceService
         var byHand = context.ActiveCorrections(CorrectionScope.Source).Where(c => c.FilledFor is null).Concat(typed.Select(t => new InvoiceCorrection { Scope = CorrectionScope.Source, Key = t.Key, Value = t.Value }));
         var document = InvoiceContext.Apply(context.Extracted, byHand);
         var parties = InvoiceParties.Of(document, context.Extracted, context.Extraction?.Text);
-        return await suppliers.FindAsync(parties, ct) is { } supplier ? [.. new SupplierMemory(supplier, parties, document).NewAccounts.Except(seen)] : [];
+        return await suppliers.FindAsync(parties, ct) is { } match ? [.. new SupplierMemory(match, parties, document).NewAccounts.Except(seen)] : [];
     }
 }

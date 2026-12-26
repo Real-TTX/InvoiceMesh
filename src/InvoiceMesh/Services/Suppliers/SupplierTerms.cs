@@ -35,6 +35,8 @@ public static partial class SupplierTerms
 
     private const string Scheme = "-scheme";
 
+    private const string Mail = "EM";
+
     private static readonly string[] SellerAddress = ["BT-35", "BT-36", "BT-37", "BT-38", "BT-39"];
 
     public static SupplierTerm? Find(string id) => ById.GetValueOrDefault(id);
@@ -46,6 +48,9 @@ public static partial class SupplierTerms
     public static string? OwnerOf(string id) => id.EndsWith(Scheme, StringComparison.OrdinalIgnoreCase) ? id[..^Scheme.Length] : null;
 
     public static string? SchemeOf(string id) => ById.ContainsKey(id + Scheme) ? id + Scheme : null;
+
+    /// <summary>Whether an electronic address can be of a kind: an e-mail address is no number of a register, and nothing else is an e-mail address.</summary>
+    public static bool IsKindOf(string address, string? kind) => address.Contains('@', StringComparison.Ordinal) ? string.IsNullOrWhiteSpace(kind) || kind == Mail : !string.IsNullOrWhiteSpace(kind) && kind != Mail;
 
     public static bool IsSellerAddress(string id) => SellerAddress.Contains(id, StringComparer.OrdinalIgnoreCase);
 

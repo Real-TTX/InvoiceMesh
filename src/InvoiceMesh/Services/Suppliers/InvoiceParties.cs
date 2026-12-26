@@ -44,7 +44,17 @@ public sealed record InvoiceParties(string? VatId, string? TaxNumber, string? Na
     }
 
     /// <summary>The pair of supplier and buyer as one text; what was filled in for one pair does not belong to another one.</summary>
-    public string Pair => $"{VatId ?? TaxNumber ?? $"{Name}|{PostCode}"}#{Buyer}";
+    /// <param name="knownAs">The name of the supplier when the invoice does not say it.</param>
+    public string PairOf(string? knownAs) => string.Join('#', VatId ?? TaxNumber ?? PostCode, Name ?? knownAs, Buyer);
+
+    /// <summary>Whether a text of <see cref="PairOf"/> is about this supplier and this buyer. With a number the name may be read a little differently; without one the name is what counts.</summary>
+    public bool IsPair(string? pair)
+        => pair?.Split('#') is [var id, var name, var buyer] && buyer == Buyer && id == (VatId ?? TaxNumber ?? PostCode ?? "")
+            && (VatId is null && TaxNumber is null ? name == Name : IsSameName(name.Length == 0 ? null : name, Name));
+
+    /// <summary>Whether another invoice is from the same supplier, as far as both say it.</summary>
+    public bool IsSameSeller(InvoiceParties other)
+        => (VatId is null || other.VatId is null ? TaxNumber is null || other.TaxNumber is null || TaxNumber == other.TaxNumber : VatId == other.VatId) && IsSameName(Name, other.Name);
 
     /// <summary>Whether the invoice says enough about the supplier to know it again.</summary>
     public bool IsNamed => VatId is not null || TaxNumber is not null || (Name is not null && PostCode is not null);

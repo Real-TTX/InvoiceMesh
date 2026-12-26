@@ -100,15 +100,17 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
 
     private static Entry EntryOf(XRechnungGap gap, IReadOnlyList<Sent>? sent)
     {
+        // A field that was sent empty is still only open, also when there is a proposal for it by now: nobody saw it, so nobody refused it.
         var name = NameOf(gap.Keys[0]);
-        var hint = gap.Proposal is not null ? $"Vorschlag: {gap.Reason?.TrimEnd('.')}." : gap.Rule is { } rule && (gap.Current is not null || gap.IsConditional || HasAlternative(rule)) ? FindingText.Plain(rule) : null;
+        var was = sent?.FirstOrDefault(s => s.Keys.Intersect(gap.Keys, StringComparer.OrdinalIgnoreCase).Any());
+        var isProposed = was?.WasProposed ?? gap is { Current: null, Proposal: not null };
+        var hint = gap.Proposal is not null && (was is null || isProposed) ? $"Vorschlag: {gap.Reason?.TrimEnd('.')}." : gap.Rule is { } rule && (gap.Current is not null || gap.IsConditional || HasAlternative(rule)) ? FindingText.Plain(rule) : null;
         if (gap.Keys.Count > 1)
         {
             hint = $"Für {gap.Keys.Count} Positionen.{(hint is null ? "" : " " + hint)}";
         }
 
-        return new Entry(gap, name, string.Join(' ', gap.Keys), ValueText.ShortLabel(gap.Id),
-            sent is null ? gap.Current ?? gap.Proposal : sent.FirstOrDefault(s => s.Keys.Intersect(gap.Keys, StringComparer.OrdinalIgnoreCase).Any())?.Text, hint, gap is { Current: null, Proposal: not null });
+        return new Entry(gap, name, string.Join(' ', gap.Keys), ValueText.ShortLabel(gap.Id), was is null ? gap.Current ?? gap.Proposal : was.Text, hint, isProposed);
     }
 
     private static bool HasAlternative(Core.Validation.Finding rule) => rule.Message.Contains(" oder ", StringComparison.Ordinal) || rule.Message.Contains("bei Behörden", StringComparison.Ordinal);
@@ -157,6 +159,16 @@ public sealed class XRechnungModel(InvoiceService invoices, PreviewService previ
             foreach (var key in places.Where(k => !ValueText.IsUntouched(id, shown(k), typed)))
             {
                 changes[key] = value;
+            }
+        }
+
+        foreach (var (key, kind) in changes.Where(c => c is { Key: "BT-34-scheme" or "BT-49-scheme", Value: not null }))
+        {
+            // The kind was proposed for the address that was proposed with it; the person typed another one.
+            var owner = SupplierTerms.OwnerOf(key)!;
+            if ((changes.GetValueOrDefault(owner) ?? shown(owner)) is { } address && !SupplierTerms.IsKindOf(address, kind))
+            {
+                ModelState.AddModelError(names[key], "Wähle die Art der Adresse.");
             }
         }
 

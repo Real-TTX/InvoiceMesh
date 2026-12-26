@@ -128,11 +128,11 @@ public sealed class EditModel(SupplierService suppliers) : PageModelBase
             ModelState.AddModelError("", "Diesen Käufer hat inzwischen jemand gelöscht. Trage die Angaben bei einem Beleg ein.");
         }
 
-        foreach (var scheme in fields.Where(f => f.Term is "BT-34-scheme" or "BT-49-scheme" && (string.IsNullOrWhiteSpace(f.Value) || f.Value == "EM")))
+        foreach (var scheme in fields.Where(f => f.Term is "BT-34-scheme" or "BT-49-scheme"))
         {
             // An e-mail address says itself what it is, and nothing else is one.
             var address = fields.Find(f => f.BuyerKey == scheme.BuyerKey && f.Term == SupplierTerms.OwnerOf(scheme.Term));
-            if (address is not null && !string.IsNullOrWhiteSpace(address.Value) && !address.Value.Contains('@', StringComparison.Ordinal) && (changed.Contains(address) || changed.Contains(scheme)))
+            if (address is not null && !string.IsNullOrWhiteSpace(address.Value) && !address.Value.Contains('@', StringComparison.Ordinal) && !SupplierTerms.IsKindOf(address.Value, scheme.Value) && (changed.Contains(address) || changed.Contains(scheme)))
             {
                 ModelState.AddModelError(scheme.Name, "Wähle die Art der Adresse.");
             }

@@ -34,6 +34,33 @@ public class SupplierMatchTests
     public void A_supplier_is_known_by_what_is_certain(string? vat, string? tax, string? name, string? postCode, bool isSame)
         => Assert.Equal(isSame, Of(vat, tax, name, postCode).SamenessWith(Known) > 0);
 
+    [Theory]
+    [InlineData("DE123456789", "Muster & Sohne GmbH", null, true)] // read a little differently
+    [InlineData("DE123456789", null, "99999", true)]
+    [InlineData("DE123456789", "Ganz Anders AG", null, false)]
+    [InlineData("DE999999999", "Muster & Söhne GmbH", null, false)]
+    [InlineData(null, "Muster & Söhne GmbH", null, false)]
+    public void What_was_filled_in_for_a_supplier_is_about_that_one(string? vat, string? name, string? postCode, bool isSame)
+        => Assert.Equal(isSame, Of(vat, null, name, postCode).IsPair(Of("DE 123 456 789").PairOf("mustersöhnegmbh")));
+
+    [Fact]
+    public void Without_a_number_only_the_very_name_is_the_same()
+    {
+        var pair = Of(name: "Muster & Söhne GmbH", postCode: "10115").PairOf(null);
+        Assert.True(Of(name: "MUSTER & Söhne GmbH", postCode: "10115").IsPair(pair));
+        Assert.False(Of(name: "Muster & Sohne GmbH", postCode: "10115").IsPair(pair));
+        Assert.False(Of(name: "Muster & Söhne GmbH", postCode: "10117").IsPair(pair));
+    }
+
+    [Theory]
+    [InlineData("a@b.example", null, true)]
+    [InlineData("a@b.example", "EM", true)]
+    [InlineData("a@b.example", "0088", false)]
+    [InlineData("4012345000009", "0088", true)]
+    [InlineData("4012345000009", "EM", false)]
+    [InlineData("4012345000009", null, false)]
+    public void An_electronic_address_and_its_kind_belong_together(string address, string? kind, bool isKind) => Assert.Equal(isKind, SupplierTerms.IsKindOf(address, kind));
+
     [Fact]
     public void A_buyer_is_what_the_invoice_says()
     {

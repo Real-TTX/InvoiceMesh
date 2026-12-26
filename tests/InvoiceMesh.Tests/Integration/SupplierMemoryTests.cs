@@ -34,6 +34,9 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
             return new Sender($"Papierladen {Names[n - 1]} GmbH", VatOf(30_000_000 + (n * 37)));
         }
 
+        /// <summary>Another company of the same group: its number, address and account.</summary>
+        public Sender Sister => this with { Name = Name.Replace("Papierladen", "Großhandel Südwind").Replace("GmbH", "AG") };
+
         /// <summary>A VAT id with its check digit, of nobody.</summary>
         private static string VatOf(int number)
         {
@@ -777,7 +780,7 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
         using var client = await SignInAsync();
         var sender = Sender.New();
         await FilledByHandAsync(client, sender);
-        var sister = sender with { Name = "Handelshaus Südwind AG" };
+        var sister = sender.Sister;
         var other = new Dictionary<string, string>(Answers) { ["BT-34"] = "post@suedwind.example", ["BT-41"] = "Selma Süd", ["BT-43"] = "selma@suedwind.example" };
         await FilledByHandAsync(client, sister, other);
         Assert.Equal((Answers["BT-41"], other["BT-41"]), ((await SupplierAsync(sender)).Values.Single(v => v.Term == "BT-41").Value, (await SupplierAsync(sister)).Values.Single(v => v.Term == "BT-41").Value));
@@ -898,6 +901,181 @@ public sealed partial class SupplierMemoryTests(AppFixture app) : IClassFixture<
         await LearnAsync(ids[0], "Anna");
         await LearnAsync(ids[1], "Bernd");
         Assert.Equal(("Bernd", true, ids[2]), await LearnAsync(ids[2], "Bernd") is { } twice ? (twice.Value, twice.IsCertain, twice.InvoiceId) : default);
+    }
+
+    [DatabaseFact]
+    public async Task Without_a_name_nothing_is_filled_in_when_two_companies_fit()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        var sister = sender.Sister;
+        await FilledByHandAsync(client, sender);
+        await FilledByHandAsync(client, sister, new(Answers) { ["BT-34"] = "post@suedwind.example", ["BT-41"] = "Selma Süd" });
+
+        // the name is only a picture
+        var id = await AddAsync(sender);
+        await EditAsync(id, ("BT-27", null));
+        var ctx = await LoadAsync(id);
+        Assert.Equal((false, null), (ctx.Doc.XRechnungReady, ctx.Corrected.Get("BT-27")));
+        Assert.Empty(FilledIn(ctx));
+        Assert.NotNull((await ProposalsAsync(id))["BT-41"]);
+
+        // and nobody can say whose contact it is
+        await EditAsync(id, ("BT-41", "Clara Neu"));
+        Assert.DoesNotContain((await SupplierAsync(sender)).Values.Concat((await SupplierAsync(sister)).Values), v => v.Value == "Clara Neu" || v.PreviousValue == "Clara Neu");
+
+        await EditAsync(id, ("BT-27", sender.Name));
+        ctx = await LoadAsync(id);
+        Assert.Equal((true, Answers["BT-34"], "Clara Neu"), (ctx.Doc.XRechnungReady, ctx.Corrected.Get("BT-34"), ctx.Corrected.Get("BT-41")));
+    }
+
+    [DatabaseFact]
+    public async Task An_address_on_the_page_of_a_supplier_takes_no_kind_of_another_one()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        await FilledByHandAsync(client, sender, new(Answers) { ["BT-34"] = "4012345000009", ["BT-34-scheme"] = "0088" });
+        var supplier = await SupplierAsync(sender);
+        Assert.Equal(HttpStatusCode.Redirect, (await ChangeSupplierAsync(client, supplier.Id, new() { ["BT-34"] = "neu@papier.example" })).StatusCode);
+        Assert.Equal(["neu@papier.example"], (await SupplierAsync(sender)).Values.Where(v => v.Term.StartsWith("BT-34", StringComparison.Ordinal)).Select(v => v.Value));
+        var next = await LoadAsync(await AddAsync(sender));
+        Assert.Equal((true, "neu@papier.example"), (next.Doc.XRechnungReady, next.Corrected.Get("BT-34")));
+        Assert.NotEqual("0088", next.Corrected.Get("BT-34-scheme"));
+
+        // a number does not say what it is
+        var refused = await ChangeSupplierAsync(client, supplier.Id, new() { ["BT-34"] = "4012345000009" });
+        Assert.Contains("Wähle die Art der Adresse.", WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+    }
+
+    [DatabaseFact]
+    public async Task The_form_does_not_take_the_proposed_kind_for_another_address()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        await FilledByHandAsync(client, sender, new(Answers) { ["BT-34"] = "4012345000009", ["BT-34-scheme"] = "0088" });
+        await ChangeSupplierAsync(client, (await SupplierAsync(sender)).Id, new() { ["FillsIn"] = "false" });
+        var id = await AddAsync(sender);
+        var refused = await FillFormAsync(client, id, new() { ["BT-34"] = "neu@papier.example" });
+        Assert.Contains("Wähle die Art der Adresse.", WebUtility.HtmlDecode(await refused.Content.ReadAsStringAsync()), StringComparison.Ordinal);
+        Assert.Empty((await LoadAsync(id)).Corrections);
+
+        await FillFormAsync(client, id, new() { ["BT-34"] = "neu@papier.example", ["BT-34-scheme"] = "EM" });
+        var ctx = await LoadAsync(id);
+        Assert.Equal((true, "EM"), (ctx.Doc.XRechnungReady, ctx.Corrected.Get("BT-34-scheme")));
+    }
+
+    [DatabaseFact]
+    public async Task A_new_account_is_named_also_after_a_single_value_was_entered()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        await FilledByHandAsync(client, sender);
+        var other = sender.Sister with { Account = "DE02 1203 0000 0000 2020 51" };
+        var id = await AddAsync(other);
+        await EditAsync(id, ("BT-41", "Selma Süd"));
+        Assert.Equal("Selma Süd", (await SupplierAsync(other)).Values.Single().Value);
+        Assert.Contains("Neues Konto: DE02 1203 0000 0000 2020 51.", await AppFixture.TextAsync(client, $"/Invoices/XRechnung?id={id}"), StringComparison.Ordinal);
+
+        // whoever saves the form was told
+        await FillFormAsync(client, id);
+        Assert.True((await LoadAsync(id)).Doc.XRechnungReady);
+        Assert.True((await LoadAsync(await AddAsync(other))).Doc.XRechnungReady);
+    }
+
+    [DatabaseFact]
+    public async Task What_was_filled_in_goes_when_the_name_is_put_right()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        await FilledByHandAsync(client, sender);
+        var (wrong, same) = (await AddAsync(sender), await AddAsync(sender));
+        await EditAsync(wrong, ("BT-27", sender.Sister.Name));
+        var ctx = await LoadAsync(wrong);
+        Assert.Equal((false, null), (ctx.Doc.XRechnungReady, ctx.Corrected.Get("BT-41")));
+        Assert.Empty(FilledIn(ctx));
+
+        await EditAsync(same, ("BT-27", sender.Name + " & Co. KG"));
+        ctx = await LoadAsync(same);
+        Assert.Equal((true, Answers["BT-41"]), (ctx.Doc.XRechnungReady, ctx.Corrected.Get("BT-41")));
+    }
+
+    [DatabaseFact]
+    public async Task What_was_entered_moves_with_the_supplier()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        var first = await FilledByHandAsync(client, sender);
+        var taken = await AddAsync(sender);
+        Assert.True((await LoadAsync(taken)).Doc.XRechnungReady);
+
+        // the name of the group stands on the invoice of its sister as well
+        var sister = sender.Sister;
+        await EditAsync(first.Doc.Id, ("BT-27", sister.Name));
+        Assert.True((await LoadAsync(first.Doc.Id)).Doc.XRechnungReady);
+        await UntilAsync(async () => !(await LoadAsync(taken)).Doc.XRechnungReady);
+        Assert.Empty(FilledIn(await LoadAsync(taken)));
+        Assert.Equal(Answers["BT-41"], (await LoadAsync(await AddAsync(sister))).Corrected.Get("BT-41"));
+    }
+
+    [DatabaseFact]
+    public async Task An_address_that_moves_to_another_buyer_brings_no_kind_to_the_one_that_is_known()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        var first = await FilledByHandAsync(client, sender, new(Answers) { ["BT-49"] = "4012345000009", ["BT-49-scheme"] = "0088" });
+        await FilledByHandAsync(client, sender with { Buyer = "Petersen OHG" }, new(Answers) { ["BT-49"] = "eingang@petersen.example", ["BT-49-scheme"] = "" });
+        await EditAsync(first.Doc.Id, ("BT-44", "Petersen OHG"));
+        Assert.Equal([("BT-49", "eingang@petersen.example")], (await SupplierAsync(sender)).Values.Where(v => v.Term.StartsWith("BT-49", StringComparison.Ordinal)).Select(v => (v.Term, v.Value!)));
+    }
+
+    [DatabaseFact]
+    public async Task The_kind_of_an_address_comes_back_with_the_address()
+    {
+        var xml = (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Samples", "xrechnung-ubl.xml"))).Replace("<cbc:EndpointID schemeID=\"EM\">rechnung@nordlicht-it.de<", "<cbc:EndpointID schemeID=\"0088\">4012345000009<", StringComparison.Ordinal);
+        var id = await app.WithScopeAsync(async sp => (await sp.GetRequiredService<InvoiceService>().AddAsync(System.Text.Encoding.UTF8.GetBytes(xml), "nummer.xml")).Document.Id);
+        await app.ProcessedAsync(id);
+        Assert.Equal(("4012345000009", "0088"), await AddressAsync());
+        await EditAsync(id, ("BT-34", "neu@papier.example"));
+        Assert.Equal(("neu@papier.example", null), await AddressAsync());
+        await EditAsync(id, ("BT-34", "neuer@papier.example"));
+        await app.WithScopeAsync(async sp =>
+        {
+            var invoices = sp.GetRequiredService<InvoiceService>();
+            var ctx = (await invoices.LoadAsync(id))!;
+            await invoices.RevertCorrectionAsync(ctx.Doc, ctx.ActiveCorrections(CorrectionScope.Source).Single(c => c.Key == "BT-34").Id);
+        });
+        Assert.Equal(("4012345000009", "0088"), await AddressAsync());
+        Assert.True((await LoadAsync(id)).Doc.XRechnungReady);
+
+        // a kind that was entered for the new address before it stays
+        await EditAsync(id, ("BT-34", "neu@papier.example"));
+        await EditAsync(id, ("BT-34-scheme", "0204"));
+        await EditAsync(id, ("BT-34", "04011000-12345-03"));
+        Assert.Equal(("04011000-12345-03", "0204"), await AddressAsync());
+
+        async Task<(string?, string?)> AddressAsync() => await LoadAsync(id) is { } ctx ? (ctx.Corrected.Get("BT-34"), ctx.Corrected.Get("BT-34-scheme")) : default;
+    }
+
+    [DatabaseFact]
+    public async Task An_empty_field_is_not_refused_when_there_is_a_proposal_for_it_since()
+    {
+        using var client = await SignInAsync();
+        var sender = Sender.New();
+        var id = await AddAsync(sender with { Account = "DE02 1203 0000 0000 2020 51" });
+        var url = $"/Invoices/XRechnung?id={id}";
+        var opened = await client.GetStringAsync(url);
+        await FilledByHandAsync(client, sender);
+        await UntilAsync(async () => !(await SupplierAsync(sender)).IsPending);
+
+        var held = await SubmitAsync(client, url, opened, name => name == "v:BT-42" ? "" : Answers.GetValueOrDefault(name.Replace("v:", "")));
+        var html = await held.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, held.StatusCode);
+        Assert.Contains("Neues Konto: DE02 1203 0000 0000 2020 51.", WebUtility.HtmlDecode(html), StringComparison.Ordinal);
+        Assert.Contains("name=\"v:BT-42\"", html, StringComparison.Ordinal);
+        await SubmitAsync(client, url, html, _ => null);
+        var ctx = await LoadAsync(id);
+        Assert.Equal((true, Answers["BT-42"]), (ctx.Doc.XRechnungReady, ctx.Corrected.Get("BT-42")));
+        Assert.DoesNotContain("Vorschlag nicht übernommen", await AppFixture.TextAsync(client, $"/Invoices/History?id={id}"), StringComparison.Ordinal);
     }
 
     private static async Task UntilAsync(Func<Task<bool>> condition)

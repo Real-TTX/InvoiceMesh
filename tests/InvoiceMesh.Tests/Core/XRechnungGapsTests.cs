@@ -113,6 +113,14 @@ public class XRechnungGapsTests
     }
 
     [Fact]
+    public async Task A_tax_row_that_was_emptied_is_asked_for_in_its_place()
+    {
+        // Else the next one would be another value, one nobody has emptied yet.
+        var gaps = await GapsOf(Invoice(("BG-23[1]/BT-119", null), ("BG-23[1]/BT-116", null)));
+        Assert.Equal(["BG-23[1]/BT-116", "BG-23[1]/BT-117", "BG-23[1]/BT-118", "BG-23[1]/BT-119"], gaps.Values.SelectMany(g => g.Keys).Where(k => k.StartsWith("BG-23", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task What_the_invoice_does_not_say_is_not_proposed()
     {
         // No tax at all: which category that is, only the person knows. And without a VAT number nobody knows the country.

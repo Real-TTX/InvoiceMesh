@@ -824,7 +824,7 @@ public sealed partial class InvoiceService(
         foreach (var kind in edit.Scope == CorrectionScope.Source ? KindsOfOtherAddresses(context, [.. changes.Select(c => (c.Key, c.Before, c.Value))]) : [])
         {
             var row = Row(kind, null, null, context.Corrected.Get(kind));
-            (row.Reverted, row.Reason) = (!context.Extracted.Has(kind), "Die Adresse ist eine andere");
+            (row.Reverted, row.Reason) = (!context.Extracted.Has(kind), KindOfOther);
             db.InvoiceCorrection.Add(row);
         }
 
@@ -887,7 +887,12 @@ public sealed partial class InvoiceService(
         var action = Guid.NewGuid();
         if (correction.Scope == CorrectionScope.Source && await LoadAsync(doc.Id, ct) is { } context)
         {
-            await FollowDocumentAsync(context, [correction.Key], action, ct);
+            var kind = KindThatComesBack(context, correction);
+            await FollowDocumentAsync(context, kind is null ? [correction.Key] : [correction.Key, kind], action, ct);
+            if (kind is not null)
+            {
+                db.InvoiceCorrection.Add(new InvoiceCorrection { InvoiceId = doc.Id, Scope = CorrectionScope.Source, Key = kind, Reverted = true, Reason = "Korrektur zurückgenommen", UserName = user.Name, ActionId = action });
+            }
         }
 
         // A person takes a value of their own back: what was filled in there before may come again, unless a person had taken that away as well. One that was filled in stays away.

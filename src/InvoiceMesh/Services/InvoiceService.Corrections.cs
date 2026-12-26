@@ -17,18 +17,27 @@ public sealed partial class InvoiceService
 
     public static string RestoredReason(string item) => $"{DocumentEdit.NameOf(item)} wiederhergestellt";
 
+    /// <summary>The reason of the correction that takes the kind of an address away with the address it belonged to.</summary>
+    private const string KindOfOther = "Die Adresse ist eine andere";
+
     private static bool IsSame(string? a, string? b) => string.Equals((a ?? "").ReplaceLineEndings("\n"), (b ?? "").ReplaceLineEndings("\n"), StringComparison.Ordinal);
 
     /// <summary>
     /// The kinds of electronic addresses that went with their address: it is an e-mail address now and was a number before, or the other way round, and the edit does not say what the new one is.
-    /// The kind of the old one would make the new one wrong. What was filled in is worked out again anyway.
+    /// The kind of the old one would make the new one wrong; one that was entered for the new one before stays. What was filled in is worked out again anyway.
     /// </summary>
     private static List<string> KindsOfOtherAddresses(InvoiceContext context, IReadOnlyList<(string Key, string? Before, string? Now)> changes)
     {
         static bool IsMail(string? address) => address?.Contains('@', StringComparison.Ordinal) == true;
-        return [.. changes.Where(c => c.Key is "BT-34" or "BT-49" && c is { Before: not null, Now: not null } && IsMail(c.Before) != IsMail(c.Now)).Select(c => SupplierTerms.SchemeOf(c.Key)!)
-            .Where(kind => changes.All(c => c.Key != kind) && context.Corrected.Has(kind) && !context.ActiveCorrections(CorrectionScope.Source).Any(c => c.Key == kind && c.FilledFor is not null))];
+        return [.. changes.Where(c => c.Key is "BT-34" or "BT-49" && c is { Before: not null, Now: not null } && IsMail(c.Before) != IsMail(c.Now)).Select(c => (Kind: SupplierTerms.SchemeOf(c.Key)!, Address: c.Now!))
+            .Where(a => changes.All(c => c.Key != a.Kind) && context.Corrected.Get(a.Kind) is { } kind && !SupplierTerms.IsKindOf(a.Address, kind)
+                && !context.ActiveCorrections(CorrectionScope.Source).Any(c => c.Key == a.Kind && c.FilledFor is not null)).Select(a => a.Kind)];
     }
+
+    /// <summary>The kind that went with an address, when the address of the invoice counts again: the two belong together. Null when there is none, or when a person said something about it since.</summary>
+    private static string? KindThatComesBack(InvoiceContext context, InvoiceCorrection address)
+        => address is { Scope: CorrectionScope.Source, Key: "BT-34" or "BT-49" } && SupplierTerms.SchemeOf(address.Key) is { } kind
+            && context.ActiveCorrections(CorrectionScope.Source).Any(c => c.Key == kind && c is { Value: null, Reason: KindOfOther }) ? kind : null;
 
     /// <summary>The line an edit goes to. A new one gets the number after the last one there is now, whatever the form thought; one that was deleted meanwhile does not come back by a single value.</summary>
     private static string? PlaceOf(DocumentEdit edit, InvoiceContext context)

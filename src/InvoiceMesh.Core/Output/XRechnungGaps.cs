@@ -147,12 +147,12 @@ public sealed record XRechnungGaps(IReadOnlyList<XRechnungGap> Values, IReadOnly
             }
         }
 
-        // One row for every rate the lines have; one empty row when they do not say it.
+        // One row for every rate the lines have; one empty row when they do not say it. No tax row has a value here, so one that is there is an empty place: with a number of its own the next one
+        // would come back by itself after a person emptied it.
         IEnumerable<string> MissingTaxRows()
         {
-            var first = document.Items(SemanticCatalog.VatBreakdown).Count + 1;
             var rows = Math.Max(1, new Facts(document).LineRates.Count);
-            return Enumerable.Range(first, rows).SelectMany(n => new[] { "BT-119", "BT-118", "BT-116", "BT-117" }.Select(t => $"{SemanticCatalog.VatBreakdown}[{n}]/{t}"));
+            return Enumerable.Range(1, rows).SelectMany(n => new[] { "BT-119", "BT-118", "BT-116", "BT-117" }.Select(t => $"{SemanticCatalog.VatBreakdown}[{n}]/{t}"));
         }
 
         List<XRechnungGap> Fields()
