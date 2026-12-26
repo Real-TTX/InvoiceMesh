@@ -129,6 +129,18 @@ public sealed class SettingsPagesTests(AppFixture app) : IClassFixture<AppFixtur
 
     /// <summary>A target nobody can reach is not found out at night: saving checks it, and it is kept only when the person says so.</summary>
     [DatabaseFact]
+    public async Task What_shows_a_secret_is_kept_nowhere()
+    {
+        using var client = await AdminAsync();
+        var made = await AppFixture.PostFormAsync(client, "/Admin/ApiKeys/Edit", new Dictionary<string, string> { ["Input.Name"] = "Einmal", ["Input.CanRead"] = "true" });
+        using var key = await client.GetAsync(made.Headers.Location);
+        Assert.Contains("id=\"new-key\"", await AppFixture.TextAsync(key));
+        using var begin = await AppFixture.PostFormAsync(client, "/Account/Security", new Dictionary<string, string>(), "/Account/Security?handler=Begin");
+        Assert.Contains("totp-secret", await AppFixture.TextAsync(begin));
+        Assert.All([key, begin], answer => Assert.True(answer.Headers.CacheControl?.NoStore));
+    }
+
+    [DatabaseFact]
     public async Task What_does_not_fit_a_field_is_said_in_German_and_a_strange_address_is_not_there()
     {
         using var client = await AdminAsync();

@@ -241,6 +241,12 @@ app.Use(async (context, next) =>
     headers["Content-Security-Policy"] =
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; " +
         "frame-src 'self' blob:; object-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+    if (context.Request.Path.StartsWithSegments("/Admin") || context.Request.Path.StartsWithSegments("/Account"))
+    {
+        // They show keys, codes and links that are meant to be seen once. (The same words the forms' token sets, so that it does not complain.)
+        headers.CacheControl = "no-cache, no-store";
+    }
+
     await next();
 });
 
