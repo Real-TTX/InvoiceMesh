@@ -121,6 +121,16 @@ function fail(message) {
   await page.click('form[data-live-rule] button.mat-btn--danger');
   await submit('.mat-dialog:visible .mat-btn--danger');
 
+  // a check leaves the form as it is: the password that was typed is still there when the target is saved afterwards
+  await open('/Admin/Backup/Targets/Edit');
+  for (const [field, value] of [['Name', 'Nicht da'], ['Host', '127.0.0.9'], ['Share', 'sicherung'], ['Password', 'Start12345']]) await page.fill('#Input_' + field, value);
+  for (const button of ['button[formaction*="handler=Test"]', 'form[data-in-place] button.mat-btn--primary']) {
+    await page.click(button);
+    await page.waitForSelector('[data-check-result] .mat-alert--danger', { timeout: 20000 });
+    if (await page.inputValue('#Input_Password') !== 'Start12345') fail('the check of a target empties its password');
+    if (button.includes('Test')) await page.dispatchEvent('#Input_Name', 'input'); // the answer goes as soon as something is typed
+  }
+
   // every page that can be reached by a link, one of each kind; the documents one by one
   const seen = new Map();
   const queue = ['/', '/Invoices', '/Invoices/Upload', '/Schemas', '/Mappings', '/Exports', '/Formats', '/About', '/Account/Profile', '/Admin/System'];

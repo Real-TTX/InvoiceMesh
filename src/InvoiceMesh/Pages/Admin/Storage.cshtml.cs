@@ -37,7 +37,7 @@ public sealed class StorageModel(StorageSettings storage, SystemService system, 
     public StoredFiles Stored { get; private set; } = null!;
 
     /// <summary>What "Prüfen" found out.</summary>
-    public (bool Ok, string Message)? Check { get; private set; }
+    public (bool Ok, string Message, bool Saving)? Check { get; private set; }
 
     /// <summary>Files that are not in the place that is chosen: they can be moved there.</summary>
     public FileCount Elsewhere => storage.Current.Mode == StorageMode.Smb ? Stored.Local : Stored.Nas;
@@ -69,7 +69,7 @@ public sealed class StorageModel(StorageSettings storage, SystemService system, 
             var check = await storage.CheckAsync(Nas, HttpContext.RequestAborted);
             if (!check.Ok)
             {
-                Check = (false, "Nicht gespeichert: " + check.Message);
+                Check = (false, "Nicht gespeichert: " + check.Message, false);
                 return Page();
             }
 
@@ -87,7 +87,8 @@ public sealed class StorageModel(StorageSettings storage, SystemService system, 
         await PrepareAsync();
         if (IsComplete(withShare: false))
         {
-            Check = await storage.CheckAsync(Nas, HttpContext.RequestAborted);
+            var (ok, message) = await storage.CheckAsync(Nas, HttpContext.RequestAborted);
+            Check = (ok, message, false);
         }
 
         return Page();

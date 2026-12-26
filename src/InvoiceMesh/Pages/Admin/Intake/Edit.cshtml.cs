@@ -51,10 +51,14 @@ public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, Sec
 
         public string? Password { get; set; }
 
+        /// <summary>Empty: the inbox.</summary>
         public string? MailFolder { get; set; }
     }
 
     private const string Move = "move";
+
+    /// <summary>What every mail server calls the inbox.</summary>
+    private const string Inbox = "INBOX";
 
     [BindProperty(SupportsGet = true)]
     public long? Id { get; set; }
@@ -69,6 +73,7 @@ public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, Sec
 
     public List<IntakeItem> Items { get; private set; } = [];
 
+    /// <summary>The answer of the other side: was it reached, what did it say, and was it asked while saving (then the person may save anyway).</summary>
     public (bool Ok, string Message, bool Saving)? Check { get; private set; }
 
     /// <summary>What the provider of the mailbox wants besides the address and the password.</summary>
@@ -107,7 +112,7 @@ public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, Sec
             Input = new InputModel
             {
                 Name = s.Name, IsEnabled = s.IsEnabled, IntervalMinutes = s.IntervalMinutes, Path = s.Path, DoneFolder = s.DoneFolder, Host = s.Host, Port = s.Port, Security = s.Security,
-                Done = string.IsNullOrEmpty(s.DoneFolder) ? "keep" : Move, Share = s.Share, Domain = s.Domain, MailFolder = s.MailFolder,
+                Done = string.IsNullOrEmpty(s.DoneFolder) ? "keep" : Move, Share = s.Share, Domain = s.Domain, MailFolder = s.MailFolder == Inbox ? null : s.MailFolder,
                 Address = s.Kind == IntakeKind.Mailbox && address ? s.UserName : null, UserName = s.Kind == IntakeKind.Mailbox && address ? null : s.UserName,
             };
             if (s.Kind != IntakeKind.Mailbox && Input.Done != Move)
@@ -120,7 +125,6 @@ public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, Sec
             Input.Path = kind == IntakeKind.Folder ? "eingang" : null;
             Input.Done = kind == IntakeKind.Mailbox ? "keep" : Move;
             Input.DoneFolder = kind == IntakeKind.Mailbox ? null : "verarbeitet";
-            Input.MailFolder = "INBOX";
         }
 
         return Page();
@@ -310,7 +314,7 @@ public sealed class EditModel(IntakeService intake, MailboxReader mailboxes, Sec
         {
             source.Port = Input.Port;
             source.Security = Input.Security;
-            source.MailFolder = string.IsNullOrWhiteSpace(Input.MailFolder) ? "INBOX" : Input.MailFolder.Trim();
+            source.MailFolder = string.IsNullOrWhiteSpace(Input.MailFolder) ? Inbox : Input.MailFolder.Trim();
         }
 
         source.Name = !string.IsNullOrWhiteSpace(Input.Name) ? Input.Name.Trim() : source.Kind switch

@@ -127,6 +127,40 @@ public sealed class SettingsPagesTests(AppFixture app) : IClassFixture<AppFixtur
         Assert.Equal(HttpStatusCode.Redirect, (await AppFixture.PostFormAsync(client, "/Admin/Storage", new Dictionary<string, string> { ["Input.Mode"] = "Local" })).StatusCode);
     }
 
+    /// <summary>A target nobody can reach is not found out at night: saving checks it, and it is kept only when the person says so.</summary>
+    [DatabaseFact]
+    public async Task A_target_that_does_not_answer_is_saved_only_when_the_person_wants_it()
+    {
+        using var client = await AdminAsync();
+        Task<BackupTarget?> SavedAsync(string name) => app.WithScopeAsync(sp => sp.GetRequiredService<Data.ImDbContext>().BackupTarget.AsNoTracking().FirstOrDefaultAsync(t => t.Name == name));
+        var fields = new Dictionary<string, string> { ["Input.Kind"] = "Smb", ["Input.Name"] = "Unerreichbar", ["Input.Host"] = "127.0.0.9", ["Input.Share"] = "sicherung", ["Input.UserName"] = "nas", ["Input.Password"] = "geheim" };
+
+        var html = await AppFixture.TextAsync(await AppFixture.PostFormAsync(client, "/Admin/Backup/Targets/Edit", fields));
+        Assert.Contains("127.0.0.9", html);
+        Assert.Contains("Trotzdem speichern", html);
+        Assert.Null(await SavedAsync("Unerreichbar"));
+
+        var saved = await AppFixture.PostFormAsync(client, "/Admin/Backup/Targets/Edit", new Dictionary<string, string>(fields) { ["force"] = "true" });
+        Assert.Equal("/Admin/Backup/Targets", AppFixture.LocationPath(saved));
+        Assert.False(string.IsNullOrEmpty((await SavedAsync("Unerreichbar"))!.PasswordProtected));
+
+        // a folder that can be written needs no question
+        saved = await AppFixture.PostFormAsync(client, "/Admin/Backup/Targets/Edit", new Dictionary<string, string> { ["Input.Kind"] = "Local", ["Input.Name"] = "Erreichbar", ["Input.Folder"] = "ziel-geprueft" });
+        Assert.Equal("/Admin/Backup/Targets", AppFixture.LocationPath(saved));
+    }
+
+    /// <summary>The script of a form with a check goes to the next page itself, so that the message of the save is still there for it.</summary>
+    [DatabaseFact]
+    public async Task A_form_that_is_sent_in_place_learns_where_to_go_next()
+    {
+        using var client = await AdminAsync();
+        client.DefaultRequestHeaders.Add("X-In-Place", "1");
+        var saved = await AppFixture.PostFormAsync(client, "/Admin/Backup/Targets/Edit", new Dictionary<string, string> { ["Input.Kind"] = "Local", ["Input.Name"] = "An Ort und Stelle", ["Input.Folder"] = "ziel-hier" });
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal("/Admin/Backup/Targets", saved.Headers.GetValues("X-Go-To").Single());
+        Assert.Contains("Das Ziel „An Ort und Stelle“ ist gespeichert.", await AppFixture.TextAsync(client, "/Admin/Backup/Targets"));
+    }
+
     [DatabaseFact]
     public async Task An_address_that_the_server_sets_is_shown_and_cannot_be_changed()
     {
