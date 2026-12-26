@@ -45,56 +45,85 @@ internal readonly record struct SumLabel(SumKind Kind, int Strength);
 /// </summary>
 internal sealed partial class TextSums
 {
-    private static Regex Words(string pattern) => new($@"(?<!\p{{L}})(?:{pattern})(?!\p{{L}})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // Compiled at build time: every row with a number is held against all of these words.
+    private const string Open = @"(?<!\p{L})(?:";
+
+    private const string Close = @")(?!\p{L})";
+
+    private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
     private const string TaxWords = @"mwst|m\.?\s?w\.?\s?st|ust|u\.\s?st|umsatzsteuer|mehrwertsteuer|steuerbetrag|steuer|vat|v\.a\.t|sales\s+tax|tax|gst|hst|tva|t\.v\.a|iva|i\.v\.a|btw|b\.t\.w|mva|moms|dph|podatek";
 
-    public static readonly Regex Tax = Words(TaxWords);
+    [GeneratedRegex(Open + TaxWords + Close, Options)]
+    public static partial Regex Tax { get; }
 
-    private static readonly Regex Skonto = Words(@"skonto|skontobetrag|skontiert\p{L}*|cash\s+discount|escompte|early\s+payment|kassarabatt|betalingskorting");
+    [GeneratedRegex(Open + @"skonto|skontobetrag|skontiert\p{L}*|cash\s+discount|escompte|early\s+payment|kassarabatt|betalingskorting" + Close, Options)]
+    private static partial Regex Skonto { get; }
 
-    private static readonly Regex Carry = new(@"^\W*(?:\p{L}*übertrag|uebertrag|seitensumme|seitenübertrag|carried\s+forward|brought\s+forward|amount\s+(?:carried|brought)|report|à\s+reporter|suma\s+y\s+sigue|a\s+riportare|riporto|transporteren|transport)(?!\p{L})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^\W*(?:\p{L}*übertrag|uebertrag|seitensumme|seitenübertrag|carried\s+forward|brought\s+forward|amount\s+(?:carried|brought)|report|à\s+reporter|suma\s+y\s+sigue|a\s+riportare|riporto|transporteren|transport)(?!\p{L})", Options)]
+    private static partial Regex Carry { get; }
 
-    private static readonly Regex Prepaid = Words(@"an-?zahlung(?:en)?|a-?konto(?:zahlung(?:en)?)?|a\s+conto|\p{L}*abschlag|abschlagszahlung(?:en)?|bereits\s+(?:ge|be)zahlt\p{L}*|bereits\s+geleistet\p{L}*|geleistete\s+zahlung(?:en)?|erhaltene\s+(?:zahlung|anzahlung)(?:en)?|vorauszahlung(?:en)?|zahlung\s+vom|deposit(?:\s+paid)?|prepaid|pre-?payment|amount\s+paid|paid|payments?\s+(?:received|made)|less\s+payments?|acomptes?|déjà\s+(?:payé|réglé|versé)|versement|anticipo|pagos?\s+recibidos?|acconto|già\s+(?:pagato|versato)|voorschot|aanbetaling|reeds\s+(?:betaald|voldaan)|forskud|förskott|forskudd|zaliczka|zapłacono|adiantamento");
+    [GeneratedRegex(Open + @"an-?zahlung(?:en)?|a-?konto(?:zahlung(?:en)?)?|a\s+conto|\p{L}*abschlag|abschlagszahlung(?:en)?|bereits\s+(?:ge|be)zahlt\p{L}*|bereits\s+geleistet\p{L}*|geleistete\s+zahlung(?:en)?|erhaltene\s+(?:zahlung|anzahlung)(?:en)?|vorauszahlung(?:en)?|zahlung\s+vom|deposit(?:\s+paid)?|prepaid|pre-?payment|amount\s+paid|paid|payments?\s+(?:received|made)|less\s+payments?|acomptes?|déjà\s+(?:payé|réglé|versé)|versement|anticipo|pagos?\s+recibidos?|acconto|già\s+(?:pagato|versato)|voorschot|aanbetaling|reeds\s+(?:betaald|voldaan)|forskud|förskott|forskudd|zaliczka|zapłacono|adiantamento" + Close, Options)]
+    private static partial Regex Prepaid { get; }
 
-    private static readonly Regex Due = Words(@"guthaben(?:betrag)?|credit\s+balance|zu\s+(?:be)?zahlen(?:de[rs]?\s+betrag)?|zu\s+zahlende[rs]?\s+(?:gesamt|rechnungs|end|rest)?betrag|zu\s+überweisen(?:der\s+betrag)?|zahlbetrag|rest(?:betrag|zahlung|summe)|offener\s+(?:rest)?betrag|noch\s+offen|amount\s+(?:due|payable)|balance(?:\s+due)?|(?:total\s+)?(?:amount\s+)?due|total\s+payable|payable\s+amount|net\s+[àa]\s+payer|reste\s+[àa]\s+payer|solde(?:\s+[àa]\s+payer)?|(?:total\s+|montant\s+)?[àa]\s+payer|(?:total|importe|líquido)\s+a\s+pagar|a\s+pagar|(?:totale\s+|netto\s+)?(?:da|a)\s+pagare|(?:totaal\s+)?te\s+betalen(?:\s+bedrag)?|att\s+betala|[åa]t?\s+betale|til\s+betaling|do\s+zapłaty|(?:celkem\s+)?k\s+(?:úhradě|zaplacení)");
+    [GeneratedRegex(Open + @"guthaben(?:betrag)?|credit\s+balance|zu\s+(?:be)?zahlen(?:de[rs]?\s+betrag)?|zu\s+zahlende[rs]?\s+(?:gesamt|rechnungs|end|rest)?betrag|zu\s+überweisen(?:der\s+betrag)?|zahlbetrag|rest(?:betrag|zahlung|summe)|offener\s+(?:rest)?betrag|noch\s+offen|amount\s+(?:due|payable)|balance(?:\s+due)?|(?:total\s+)?(?:amount\s+)?due|total\s+payable|payable\s+amount|net\s+[àa]\s+payer|reste\s+[àa]\s+payer|solde(?:\s+[àa]\s+payer)?|(?:total\s+|montant\s+)?[àa]\s+payer|(?:total|importe|líquido)\s+a\s+pagar|a\s+pagar|(?:totale\s+|netto\s+)?(?:da|a)\s+pagare|(?:totaal\s+)?te\s+betalen(?:\s+bedrag)?|att\s+betala|[åa]t?\s+betale|til\s+betaling|do\s+zapłaty|(?:celkem\s+)?k\s+(?:úhradě|zaplacení)" + Close, Options)]
+    private static partial Regex Due { get; }
 
-    private static readonly Regex Withheld = Words(@"ritenuta|retenci[óo]n(?:es)?|irpf|retenue|withholding|quellensteuer|bauabzugsteuer");
+    [GeneratedRegex(Open + @"ritenuta|retenci[óo]n(?:es)?|irpf|retenue|withholding|quellensteuer|bauabzugsteuer" + Close, Options)]
+    private static partial Regex Withheld { get; }
 
-    private static readonly Regex Exclusive = Words(@"exkl(?:usive)?|excl(?:uding|usive|usief)?|ohne|vor|hors\s+taxes?|hors|sin|senza|esclusa|sem|uden|utan|eks|ekskl|exkl|bez");
+    [GeneratedRegex(Open + @"exkl(?:usive)?|excl(?:uding|usive|usief)?|ohne|vor|hors\s+taxes?|hors|sin|senza|esclusa|sem|uden|utan|eks|ekskl|exkl|bez" + Close, Options)]
+    private static partial Regex Exclusive { get; }
 
-    private static readonly Regex Inclusive = Words(@"inkl(?:usive)?|incl(?:uding|usive|usief)?|einschl(?:ießlich)?|mit|enthaltene?|darin|toutes\s+taxes|con|incluido|inclusa|compresa|compris|com|med|inklusiv|included|z|vč|včetně");
+    [GeneratedRegex(Open + @"inkl(?:usive)?|incl(?:uding|usive|usief)?|einschl(?:ießlich)?|mit|enthaltene?|darin|toutes\s+taxes|con|incluido|inclusa|compresa|compris|com|med|inklusiv|included|z|vč|včetně" + Close, Options)]
+    private static partial Regex Inclusive { get; }
 
-    private static readonly Regex Plus = Words(@"zzgl|zuzüglich|zuzügl|plus|\+");
+    [GeneratedRegex(Open + @"zzgl|zuzüglich|zuzügl|plus|\+" + Close, Options)]
+    private static partial Regex Plus { get; }
 
-    private static readonly Regex NetCodes = Words(@"ht|h\.t");
+    [GeneratedRegex(Open + @"ht|h\.t" + Close, Options)]
+    private static partial Regex NetCodes { get; }
 
-    private static readonly Regex GrossCodes = Words(@"ttc|t\.t\.c");
+    [GeneratedRegex(Open + @"ttc|t\.t\.c" + Close, Options)]
+    private static partial Regex GrossCodes { get; }
 
-    private static readonly Regex Net = Words(@"netto-?(?:gesamt|rechnungs)?-?(?:betrag|summe|wert|preis|total)?|netto(?!gewicht|fläche)\p{L}*|(?:gesamt|summe|total)-?\s?netto|net(?:\s+(?:amount|total|value|price))?|total\s+net|taxable\s+(?:amount|value)|montant\s+net|base\s+(?:imponible|imposable|ht)|importe\s+neto|neto|(?:totale\s+)?imponibile|grundbetrag|bemessungsgrundlage|základ\s+daně|wartość\s+netto|valor\s+tributável|nettosumma|netsum");
+    [GeneratedRegex(Open + @"netto-?(?:gesamt|rechnungs)?-?(?:betrag|summe|wert|preis|total)?|netto(?!gewicht|fläche)\p{L}*|(?:gesamt|summe|total)-?\s?netto|net(?:\s+(?:amount|total|value|price))?|total\s+net|taxable\s+(?:amount|value)|montant\s+net|base\s+(?:imponible|imposable|ht)|importe\s+neto|neto|(?:totale\s+)?imponibile|grundbetrag|bemessungsgrundlage|základ\s+daně|wartość\s+netto|valor\s+tributável|nettosumma|netsum" + Close, Options)]
+    private static partial Regex Net { get; }
 
-    private static readonly Regex Subtotal = Words(@"zwischen(?:summe|total|betrag|ergebnis)|warenwert|summe\s+(?:der\s+)?(?:positionen|leistungen|artikel)|positionssumme|sub\s*-?\s*total|sous\s*-?\s*total|subtotaal|subtotale|del(?:summa|sum)|mellansumma|total\s+marchandises|goods\s+total|suma\s+częściowa|mezisoučet");
+    [GeneratedRegex(Open + @"zwischen(?:summe|total|betrag|ergebnis)|warenwert|summe\s+(?:der\s+)?(?:positionen|leistungen|artikel)|positionssumme|(?:merchandise\s+|items?\s+|parts\s+)?sub\s*-?\s*total|sous\s*-?\s*total|subtotaal|subtotale|del(?:summa|sum)|mellansumma|total\s+marchandises|goods(?:\s+total)?|suma\s+częściowa|mezisoučet" + Close, Options)]
+    private static partial Regex Subtotal { get; }
 
-    private static readonly Regex Gross = Words(@"gesamtbetrag|rechnungs(?:betrag|summe|endbetrag|total)|gutschrift(?:s)?(?:betrag|summe)|end(?:betrag|summe)|gesamt(?:summe|preis|rechnungsbetrag)|brutto(?!gewicht|fläche)\p{L}*|grand\s+total|invoice\s+(?:total|amount)|total\s+(?:invoice|credit|amount)|total\s+(?:de\s+la\s+)?(?:factura|facture)|importe\s+total|totale\s+(?:fattura|documento)|importo\s+totale|totaalbedrag|factuurbedrag|razem\s+brutto|wartość\s+brutto|fakturabel(?:opp|øb)|total\s+général");
+    [GeneratedRegex(Open + @"gesamtbetrag|rechnungs(?:betrag|summe|endbetrag|total)|gutschrift(?:s)?(?:betrag|summe)|end(?:betrag|summe)|gesamt(?:summe|preis|rechnungsbetrag)|brutto(?!gewicht|fläche)\p{L}*|grand\s+total|invoice\s+(?:total|amount)|total\s+(?:invoice|credit|amount)|total\s+(?:de\s+la\s+)?(?:factura|facture)|importe\s+total|totale\s+(?:fattura|documento)|importo\s+totale|totaalbedrag|factuurbedrag|razem\s+brutto|wartość\s+brutto|fakturabel(?:opp|øb)|total\s+général" + Close, Options)]
+    private static partial Regex Gross { get; }
 
-    private static readonly Regex Total = Words(@"gesamt|summe|total|totale|totaal|razem|celkem|summa|sum|i\s+alt|insgesamt|suma|soma");
+    [GeneratedRegex(Open + @"gesamt|summe|total|totale|totaal|razem|celkem|summa|sum|i\s+alt|insgesamt|suma|soma" + Close, Options)]
+    private static partial Regex Total { get; }
 
-    private static readonly Regex Amount = Words(@"betrag|preis|amount|montant|importe|importo|bedrag|belopp|beløb|beløp");
+    [GeneratedRegex(Open + @"betrag|preis|amount|montant|importe|importo|bedrag|belopp|beløb|beløp" + Close, Options)]
+    private static partial Regex Amount { get; }
 
-    private static readonly Regex Discount = Words(@"\p{L}*rabatt|\p{L}*nachlass|\p{L}*nachlaß|discount|remise|descuento|dto|sconto|korting|rabat|sleva|desconto|gutschein");
+    [GeneratedRegex(Open + @"\p{L}*rabatt|\p{L}*nachlass|\p{L}*nachlaß|discount|remise|descuento|dto|sconto|korting|rabat|sleva|desconto|gutschein" + Close, Options)]
+    private static partial Regex Discount { get; }
 
-    private static readonly Regex Charge = Words(@"lieferung|zustellung|transport(?:kosten)?|versand(?:kosten(?:pauschale|anteil)?|pauschale|gebühr)?|porto(?:kosten)?|fracht(?:kosten|pauschale)?|liefer(?:kosten|pauschale|gebühr)|verpackung(?:skosten)?|(?:porto|versand|fracht)\s*(?:und|&|\+|/)\s*verpackung|p\s*&\s*p|shipping(?:\s*(?:and|&)\s*handling)?|freight|postage|handling|delivery(?:\s+(?:charge|fee|cost)s?)?|carriage|frais\s+de\s+(?:port|livraison|transport)|gastos\s+de\s+env[íi]o|portes|spese\s+di\s+(?:spedizione|trasporto)|verzendkosten|frakt(?:kostnad)?|fragt|\p{L}*zuschlag|koszty\s+(?:dostawy|wysyłki)|doprava");
+    [GeneratedRegex(Open + @"lieferung|zustellung|transport(?:kosten)?|versand(?:kosten(?:pauschale|anteil)?|pauschale|gebühr)?|porto(?:kosten)?|fracht(?:kosten|pauschale)?|liefer(?:kosten|pauschale|gebühr)|verpackung(?:skosten)?|(?:porto|versand|fracht)\s*(?:und|&|\+|/)\s*verpackung|p\s*&\s*p|shipping(?:\s*(?:and|&)\s*handling)?|freight|postage|handling|delivery(?:\s+(?:charge|fee|cost)s?)?|carriage|frais\s+(?:de\s+(?:port|livraison|transport)|d['’]\s?(?:emballage|expédition|envoi))(?:\s+et\s+(?:de\s+|d['’]\s?)?(?:port|emballage|livraison))?|gastos\s+de\s+env[íi]o|portes|spese\s+di\s+(?:spedizione|trasporto)|(?:verzend|bezorg|transport)kosten|frakt(?:kostnad)?|fragt|\p{L}*zuschlag|koszty\s+(?:dostawy|wysyłki)|doprava" + Close, Options)]
+    private static partial Regex Charge { get; }
 
-    private static readonly Regex Rounding = Words(@"rundung(?:sdifferenz|sbetrag|sausgleich)?|rounding|arrondi|redondeo|arrotondamento|afronding|öres(?:avrundning|utjämning)|avrundning|zaokrąglenie|zaokrouhlení");
+    [GeneratedRegex(Open + @"rundung(?:sdifferenz|sbetrag|sausgleich)?|rounding|arrondi|redondeo|arrotondamento|afronding|öres(?:avrundning|utjämning)|avrundning|zaokrąglenie|zaokrouhlení" + Close, Options)]
+    private static partial Regex Rounding { get; }
 
-    private static readonly Regex Fillers = Words(@"zzgl|zuzüglich|zuzügl|abzgl|abzüglich|inkl(?:usive)?|incl(?:uding|usive|usief)?|einschl(?:ießlich)?|enthaltene?|darin|exkl(?:usive)?|excl(?:uding|usive|usief)?|ohne|plus|less|minus|moins|auf|von|vom|aus|über|in|sur|over|su|on|of|at|the|der|die|das|des|den|de|la|le|les|du|à|al|del|di|da|av|og|für|for|pour|per|por|total|summe|gesamt|betrag|amount|montant|importe|importo|bedrag|netto|brutto|geleistet\p{L}*|erhalten\p{L}*|gezahlt\p{L}*|bereits|bisher\p{L}*|bis\s+(?:dato|heute)|positionen|artikel|leistungen|items|reverse|charge|satz|rate|ihr|ihre|ihrer|noch|now|today|und|and|et|rechnung|invoice|facture|factura|fattura|factuur|faktura|reduced|standard|ermäßigt|voll|euro?|gesetzl(?:iche)?|versé|totaal|totale|summa|sum|razem|celkem|suma|soma|insgesamt|sem|sin|senza|eks|ekskl|uden|utan|bez|hors|taxes?|" + TextNumbers.CurrencyCodes);
+    [GeneratedRegex(Open + @"zzgl|zuzüglich|zuzügl|abzgl|abzüglich|inkl(?:usive)?|incl(?:uding|usive|usief)?|einschl(?:ießlich)?|enthaltene?|darin|exkl(?:usive)?|excl(?:uding|usive|usief)?|ohne|plus|less|minus|moins|auf|von|vom|aus|über|in|sur|over|su|on|of|at|the|der|die|das|des|den|de|la|le|les|du|à|al|del|di|da|av|og|für|for|pour|per|por|total|summe|gesamt|betrag|amount|montant|importe|importo|bedrag|netto|brutto|geleistet\p{L}*|erhalten\p{L}*|gezahlt\p{L}*|bereits|bisher\p{L}*|bis\s+(?:dato|heute)|positionen|artikel|leistungen|items|reverse|charge|satz|rate|ihr|ihre|ihrer|noch|now|today|und|and|et|rechnung|invoice|facture|factura|fattura|factuur|faktura|reduced|standard|ermäßigt|voll|euro?|gesetzl(?:iche)?|versé|totaal|totale|summa|sum|razem|celkem|suma|soma|insgesamt|sem|sin|senza|eks|ekskl|uden|utan|bez|hors|taxes?|" + TextNumbers.CurrencyCodes + Close, Options)]
+    private static partial Regex Fillers { get; }
 
-    private static readonly Regex OfBasis = new(@"(?<!\p{L})(?:auf|aus|von|sur|over|su|on|of|sobre|på|av|z|ze|basis)\W*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"(?<!\p{L})(?:auf|aus|von|sur|over|su|on|of|sobre|på|av|z|ze|basis)\W*$", Options)]
+    private static partial Regex OfBasis { get; }
+
+    private const int MaxLabel = 160;
 
     /// <summary>What the words before (or in the row of) an amount say. <paramref name="behindAmount"/>: another amount stands before them in the same cell ("1.190,00 € inkl. 19 % MwSt. 190,00").</summary>
     public static SumLabel LabelOf(string words, bool behindAmount = false)
     {
-        if (!words.Any(char.IsLetter))
+        // So many words are a paragraph, no label.
+        if (!words.Any(char.IsLetter) || words.Length > MaxLabel && (words = GapRegex().Replace(words, " ")).Length > MaxLabel)
         {
             return default;
         }
@@ -151,6 +180,12 @@ internal sealed partial class TextSums
         var tax = Tax.Match(w);
         var net = Net.Match(w);
         var total = Gross.IsMatch(w) || Total.IsMatch(w) || Subtotal.IsMatch(w) || Amount.IsMatch(w);
+        // "Sous-total HT", "Zwischensumme netto": what comes before discounts and charges is without tax as well, and it is not yet the net amount.
+        if (!tax.Success && Subtotal.IsMatch(w))
+        {
+            return (SumKind.Subtotal, Subtotal);
+        }
+
         if (tax.Success && Exclusive.IsMatch(w) || NetCodes.IsMatch(w))
         {
             return (SumKind.Net, NetCodes.IsMatch(w) ? NetCodes : tax.Success ? Tax : Net);
@@ -207,9 +242,14 @@ internal sealed partial class TextSums
     private readonly TextPage _page;
     private readonly SemanticDocument _doc;
     private readonly decimal _tolerance;
+    private readonly List<Fact>?[] _facts;
 
-    private TextSums(TextPage page, SemanticDocument doc)
+    /// <summary>Every sum is compared with every other. An invoice has a dozen of them; of a text with hundreds only the first and the last ones are looked at.</summary>
+    private const int MaxFacts = 300;
+
+    public TextSums(TextPage page, SemanticDocument doc)
     {
+        _facts = new List<Fact>?[page.Rows.Count];
         _page = page;
         _doc = doc;
 
@@ -221,10 +261,9 @@ internal sealed partial class TextSums
     public readonly record struct Sum(int Row, SumKind Kind, decimal Value);
 
     /// <summary>All sums of the text, against which the lines are checked.</summary>
-    public static List<Sum> All(TextPage page, SemanticDocument doc)
+    public List<Sum> All()
     {
-        var sums = new TextSums(page, doc);
-        return [.. page.Rows.SelectMany(sums.FactsOf).Where(f => f.Kind is SumKind.Net or SumKind.Subtotal or SumKind.Total or SumKind.Gross or SumKind.Due).Select(f => new Sum(f.Row.Index, f.Kind, f.Value))];
+        return [.. _page.Rows.SelectMany(FactsOf).Where(f => f.Kind is SumKind.Net or SumKind.Subtotal or SumKind.Total or SumKind.Gross or SumKind.Due).Select(f => new Sum(f.Row.Index, f.Kind, f.Value))];
     }
 
     /// <summary>The totals found, for the check of the lines.</summary>
@@ -237,15 +276,22 @@ internal sealed partial class TextSums
     /// <param name="itemRows">The rows of the lines and their head; they hold no totals.</param>
     /// <param name="lastItem">The index of the last row of the lines, -1 without lines.</param>
     /// <param name="sumOfLines">The sum of the line amounts, when every line has one.</param>
-    public static Outcome Read(TextPage page, SemanticDocument doc, IReadOnlySet<int> itemRows, int lastItem, decimal? sumOfLines)
+    public Outcome Read(IReadOnlySet<int> itemRows, int lastItem, decimal? sumOfLines)
     {
-        var sums = new TextSums(page, doc);
-        var all = page.Rows.Where(r => !itemRows.Contains(r.Index)).SelectMany(r => sums.FactsOf(r)).ToList();
+        var all = _page.Rows.Where(r => !itemRows.Contains(r.Index)).SelectMany(FactsOf).ToList();
 
         // The totals stand below the lines; an invoice with its sums on the first page and the lines behind them is read from the whole text.
         var below = all.Where(f => f.Row.Index > lastItem).ToList();
         var facts = below.Any(f => f.Kind is SumKind.Gross or SumKind.Total or SumKind.Due && f.Strength >= 2) ? below : all;
-        return sums.Solve(facts, sumOfLines);
+        if (facts.Count > MaxFacts)
+        {
+            _page.LeftOut.Add($"{facts.Count - MaxFacts} der {facts.Count} Summen, aus der Mitte des Textes");
+            facts = [.. facts.Take(MaxFacts / 2), .. facts.TakeLast(MaxFacts / 2)];
+        }
+
+        var outcome = Solve(facts, sumOfLines);
+        PutUnassigned(facts);
+        return outcome;
     }
 
     private static IEnumerable<decimal> Readings(TextNumber n)
@@ -263,7 +309,9 @@ internal sealed partial class TextSums
         }
     }
 
-    private List<Fact> FactsOf(TextRow row)
+    private List<Fact> FactsOf(TextRow row) => _facts[row.Index] ??= FactsIn(row);
+
+    private List<Fact> FactsIn(TextRow row)
     {
         var facts = new List<Fact>();
         if (row.Numbers.Count == 0 || row.Numbers.All(n => n.IsPercent || n.IsGlued))
@@ -308,10 +356,15 @@ internal sealed partial class TextSums
             foreach (var n in numbers)
             {
                 var start = Math.Max(from, Math.Min(n.Start, n.Joined?.Start ?? n.Start));
+                if (!n.IsMoney && !alone && (n != numbers[^1] || row.Words(n.End, cell.End).Any(char.IsLetter)))
+                {
+                    continue;
+                }
+
                 var words = row.Words(from, start);
                 var hasWords = words.Any(char.IsLetter);
                 var meaning = hasWords ? LabelOf(words, from > cell.Start) : default;
-                if (!n.IsMoney && !alone && !(meaning.Strength == 3 && n == numbers[^1] && !row.Words(n.End, cell.End).Any(char.IsLetter)))
+                if (!n.IsMoney && !alone && meaning.Strength != 3)
                 {
                     continue;
                 }
@@ -509,13 +562,13 @@ internal sealed partial class TextSums
         var rounding = facts.Where(f => f.Kind == SumKind.Rounding && f.Strength >= 2 && Math.Abs(f.Value) < 1).MaxBy(f => f.Strength);
         var dues = facts.Where(f => f.Kind == SumKind.Due).ToList();
 
-        // A rounding is printed and explains the amount to pay exactly: then that amount is not the total before the rounding.
-        if (rounding is not null && ByRounding(facts, nets, taxes, dues, rounding) is { } rounded)
+        // A rounding is printed and explains the amount to pay exactly: then that amount is not the total before the rounding, whatever its label calls it (Switzerland).
+        if (rounding is not null && ByParts(facts, nets, taxes, grosses, prepaid, paid, rounding, sumOfLines) is { } rounded)
         {
             return rounded;
         }
 
-        if (facts.Where(f => f.Kind == SumKind.Withheld && f.Strength >= 1).ToList() is { Count: 1 } withheld && ByWithholding(facts, nets, taxes, grosses, withheld[0]) is { } reduced)
+        if (facts.Where(f => f.Kind == SumKind.Withheld && f.Strength >= 1).ToList() is { Count: 1 } withheld && ByWithholding(facts, nets, taxes, grosses, withheld[0], sumOfLines) is { } reduced)
         {
             return reduced;
         }
@@ -554,27 +607,86 @@ internal sealed partial class TextSums
             return new Outcome(b.Net.Value, sub, b.Gross.Value, b.Tax.Value != 0, Rates(taxes), facts.Min(f => (int?)f.Row.Index));
         }
 
-        return Unproven(facts, nets, grosses, taxes, dues, prepaid, paid, rounding, sumOfLines);
+        return ByParts(facts, nets, taxes, grosses, prepaid, paid, null, sumOfLines) ?? Unproven(facts, nets, grosses, taxes, dues, prepaid, paid, rounding, sumOfLines);
     }
 
-    /// <summary>Net + VAT + rounding = the amount to pay, without a gross total on the paper (Switzerland).</summary>
-    private Outcome? ByRounding(List<Fact> facts, List<Fact> nets, List<TaxOption> taxes, List<Fact> dues, Fact rounding)
+    /// <summary>
+    /// A total that is not printed, but whose parts are: a rounding behind it (net + VAT + rounding = the amount to pay), or a charge before it (subtotal + shipping + VAT = total). Four printed
+    /// amounts that add up prove what each of them is, so the total between them is calculated and marked as that.
+    /// </summary>
+    /// <param name="rounding">With a rounding only sums that need it are looked for; without one only sums that need a charge or a discount.</param>
+    private Outcome? ByParts(List<Fact> facts, List<Fact> nets, List<TaxOption> taxes, List<Fact> totals, List<Fact> prepaid, decimal paid, Fact? rounding, decimal? sumOfLines)
     {
-        foreach (var n in nets.OrderByDescending(f => f.Strength))
+        var (named, unnamed) = Adjustments(facts);
+        var options = taxes.Count > 0 ? taxes : rounding is null ? [new TaxOption(0, 0, [])] : [];
+        foreach (var n in nets.OrderByDescending(f => f.Kind == SumKind.Subtotal ? 2 : f.Kind == SumKind.Net ? 1 : 0).ThenByDescending(f => f.Strength))
         {
-            foreach (var t in taxes)
+            // What is left to pay after a payment is not the total.
+            foreach (var total in totals.Where(f => f.Row.Index > n.Row.Index && !(f.Kind == SumKind.Due && prepaid.Count > 0)).OrderByDescending(f => f.Kind == SumKind.Gross ? 2 : f.Kind == SumKind.Total ? 1 : 0).ThenByDescending(f => f.Strength))
             {
-                if (dues.FirstOrDefault(d => n.Value + t.Value + rounding.Value == d.Value) is not { } due || facts.Any(f => f.Kind is SumKind.Gross or SumKind.Total && f.Value == n.Value + t.Value))
+                List<Fact> Between(IEnumerable<Fact> rows) => [.. rows.Where(f => f.Row.Index > n.Row.Index && f.Row.Index < total.Row.Index)];
+                var withNames = Between(named);
+                List<List<Fact>> tries = rounding is null ? [] : [[]];
+                if (n.Value > 0 && withNames.Count > 0)
                 {
-                    continue;
+                    tries.Add(withNames);
                 }
 
-                Put("BT-109", n, Confidence.Medium);
-                PutTax(t, Confidence.Medium);
-                Put("BT-114", rounding, Confidence.Medium);
-                Put("BT-115", due, Confidence.Medium);
-                PutBreakdown(t, n);
-                return new Outcome(n.Value, null, null, true, Rates(taxes), facts.Min(f => (int?)f.Row.Index));
+                if (n.Value > 0 && Between(unnamed) is { Count: > 0 } others)
+                {
+                    tries.Add([.. withNames.Concat(others).OrderBy(f => f.Row.Index)]);
+                }
+
+                foreach (var rows in tries)
+                {
+                    var discounts = rows.Where(f => f.Kind == SumKind.Discount).ToList();
+                    var charges = rows.Where(f => f.Kind == SumKind.Charge).ToList();
+                    var (off, on) = (discounts.Sum(f => Math.Abs(f.Value)), charges.Sum(f => Math.Abs(f.Value)));
+                    var net = n.Value - off + on;
+                    foreach (var t in options)
+                    {
+                        // The sign of a rounding is often left out ("Rundung 0.02" below a higher amount): the sum has to be right to the cent with it.
+                        var round = rounding is null ? 0 : net + t.Value + rounding.Value == total.Value ? rounding.Value : net + t.Value - rounding.Value == total.Value ? -rounding.Value : (decimal?)null;
+                        if (round is not { } r || rounding is null && !Same(net + t.Value, total.Value) || rounding is not null && facts.Any(f => f.Kind is SumKind.Gross or SumKind.Total && f.Value == net + t.Value))
+                        {
+                            continue;
+                        }
+
+                        var stated = n;
+                        if (rows.Count > 0)
+                        {
+                            Put("BT-106", n, Confidence.Medium);
+                            WriteBoth(discounts, off, charges, on, n.Value);
+                            var how = "Zwischensumme" + (discounts.Count > 0 ? " − Nachlässe" : string.Empty) + (charges.Count > 0 ? " + Zuschläge" : string.Empty);
+                            PutCalculated("BT-109", net, how, [n, .. rows]);
+                            stated = n with { Value = net, Where = _doc.Value("BT-109")!.Source! };
+                        }
+                        else
+                        {
+                            Put("BT-109", n, Confidence.Medium);
+                        }
+
+                        if (t.Facts.Count > 0)
+                        {
+                            PutTax(t, Confidence.Medium);
+                            PutBreakdown(t, t.Facts is [{ Rate: { } rate }] && !Same(net * rate / 100, t.Value) ? n : stated);
+                        }
+
+                        if (rounding is null)
+                        {
+                            Put("BT-112", total, Confidence.Medium);
+                            PutDue(total, [.. totals.Where(f => f.Kind == SumKind.Due)], prepaid, paid, null, Confidence.Medium);
+                        }
+                        else
+                        {
+                            PutCalculated("BT-112", net + t.Value, "Nettobetrag + Umsatzsteuer", [n, .. rows, .. t.Facts]);
+                            PutDue(total with { Value = net + t.Value }, [.. totals.Where(f => f.Kind == SumKind.Due), total], prepaid, paid, rounding with { Value = r }, Confidence.Medium);
+                        }
+
+                        var before = rows.Count > 0 ? n.Value : PutAdjustments(facts, n.Value, n.Row.Index, sumOfLines);
+                        return new Outcome(net, before, net + t.Value, t.Value != 0, Rates(taxes), facts.Min(f => (int?)f.Row.Index));
+                    }
+                }
             }
         }
 
@@ -582,7 +694,7 @@ internal sealed partial class TextSums
     }
 
     /// <summary>Net + VAT − the tax held back = the total, and net + VAT is not printed: the total is what is to pay, not the total with VAT.</summary>
-    private Outcome? ByWithholding(List<Fact> facts, List<Fact> nets, List<TaxOption> taxes, List<Fact> totals, Fact withheld)
+    private Outcome? ByWithholding(List<Fact> facts, List<Fact> nets, List<TaxOption> taxes, List<Fact> totals, Fact withheld, decimal? sumOfLines)
     {
         foreach (var n in nets.OrderByDescending(f => f.Strength))
         {
@@ -595,9 +707,10 @@ internal sealed partial class TextSums
 
                 Put("BT-109", n, Confidence.Medium);
                 PutTax(t, Confidence.Medium);
+                PutCalculated("BT-112", n.Value + t.Value, "Nettobetrag + Umsatzsteuer", [n, .. t.Facts]);
                 Put("BT-115", due, Confidence.Medium);
                 PutBreakdown(t, n);
-                return new Outcome(n.Value, null, null, true, Rates(taxes), facts.Min(f => (int?)f.Row.Index));
+                return new Outcome(n.Value, PutAdjustments(facts, n.Value, n.Row.Index, sumOfLines), n.Value + t.Value, true, Rates(taxes), facts.Min(f => (int?)f.Row.Index));
             }
         }
 
@@ -731,12 +844,42 @@ internal sealed partial class TextSums
         return options;
     }
 
-    private void Put(string id, Fact fact, Confidence confidence) => _doc.Set(id, SemanticDocument.Format(fact.Value), confidence, fact.Where);
+    /// <summary>The rows whose amount became a value of the invoice.</summary>
+    private readonly HashSet<int> _used = [];
+
+    private void Put(string id, Fact fact, Confidence confidence)
+    {
+        _used.Add(fact.Row.Index);
+        _doc.Set(id, SemanticDocument.Format(fact.Value), confidence, fact.Where);
+    }
+
+    /// <summary>A total that is not on the paper, but follows from amounts that are and that are proven by a sum. It says that it is calculated, and from what.</summary>
+    private void PutCalculated(string id, decimal value, string how, IEnumerable<Fact> from)
+        => _doc.Set(id, SemanticDocument.Format(value), Confidence.Medium, $"Berechnet: {how} ({string.Join(", ", from.Select(f => f.Row.Number).Distinct().Order().Select(n => "Zeile " + n))})");
 
     private void PutTax(TaxOption tax, Confidence confidence)
-        => _doc.Set("BT-110", SemanticDocument.Format(tax.Value), confidence, tax.Facts.Count == 1 || tax.Facts.Any(f => f.Value == tax.Value)
+    {
+        _used.UnionWith(tax.Facts.Select(f => f.Row.Index));
+        _doc.Set("BT-110", SemanticDocument.Format(tax.Value), confidence, tax.Facts.Count == 1 || tax.Facts.Any(f => f.Value == tax.Value)
             ? tax.Facts.First(f => tax.Facts.Count == 1 || f.Value == tax.Value).Where
             : $"Summe aus {tax.Facts.Count} Steuerzeilen ({string.Join(", ", tax.Facts.Select(f => "Zeile " + f.Row.Number))})");
+    }
+
+    /// <summary>When the totals do not add up: the amounts that stand between them and that nothing was made of. One of them is the likely reason.</summary>
+    private void PutUnassigned(List<Fact> facts)
+    {
+        var (net, gross, due) = (_doc.Decimal("BT-109"), _doc.Decimal("BT-112"), _doc.Decimal("BT-115"));
+        var isRight = (net is null || gross is null || Same(net.Value + (_doc.Decimal("BT-110") ?? 0), gross.Value))
+                      && (gross is null || due is null || Same(gross.Value - (_doc.Decimal("BT-113") ?? 0) + (_doc.Decimal("BT-114") ?? 0), due.Value));
+        if (isRight || _used.Count == 0)
+        {
+            return;
+        }
+
+        List<UnassignedAmount> open = [.. facts.Where(f => f.Row.Index > _used.Min() && f.Row.Index < _used.Max() && !_used.Contains(f.Row.Index) && f.Value != 0 && f.Value != net && f.Value != gross && f.Value != due)
+            .GroupBy(f => f.Row.Index).Select(g => g.First()).Take(3).Select(f => new UnassignedAmount(f.Row.Number, GapRegex().Replace(EdgesRegex().Replace(f.Words, string.Empty), " "), f.Value))];
+        _doc.Unassigned = open.Count > 0 ? open : null;
+    }
 
     /// <summary>One item per rate that a row of the invoice names. With one rate the taxable amount is the net total, when net × rate gives the tax.</summary>
     private void PutBreakdown(TaxOption tax, Fact? net)
@@ -781,6 +924,7 @@ internal sealed partial class TextSums
             if (due is not null)
             {
                 var source = prepaid.Count == 1 ? prepaid[0].Where : $"Summe aus {prepaid.Count} Zahlungen ({string.Join(", ", prepaid.Select(f => "Zeile " + f.Row.Number))})";
+                _used.UnionWith(prepaid.Select(f => f.Row.Index));
                 _doc.Set("BT-113", SemanticDocument.Format(paid), Confidence.Medium, source);
                 Put("BT-115", due with { Value = Same(left, due.Value) ? due.Value : -due.Value }, Confidence.Medium);
                 PutRounding();
@@ -789,6 +933,7 @@ internal sealed partial class TextSums
 
             if (prepaid.Count == 1)
             {
+                _used.Add(prepaid[0].Row.Index);
                 _doc.Set("BT-113", SemanticDocument.Format(paid), prepaid[0].Strength == 3 && dues.Count == 0 ? Confidence.Medium : Confidence.Low, prepaid[0].Where);
             }
 
@@ -830,11 +975,17 @@ internal sealed partial class TextSums
     /// <returns>The sum before them, as the invoice or its lines say it.</returns>
     private decimal? PutAdjustments(List<Fact> facts, decimal net, int netRow, decimal? sumOfLines)
     {
+        var (named, unnamed) = Adjustments(facts);
+        return (named.Count == 0 ? null : PutAdjustments(facts, named, net, netRow, sumOfLines)) ?? PutAdjustments(facts, [.. named.Concat(unnamed).OrderBy(f => f.Row.Index)], net, netRow, sumOfLines);
+    }
+
+    /// <summary>The rows that can be a discount or a charge: by their words, and those whose words are not known.</summary>
+    private static (List<Fact> Named, List<Fact> Unnamed) Adjustments(List<Fact> facts)
+    {
         var named = facts.Where(f => f.Kind is SumKind.Discount or SumKind.Charge && f.Strength >= 2).GroupBy(f => f.Row.Index).Select(g => g.OrderByDescending(f => f.Strength).First()).ToList();
 
         // "Nebenkosten pauschal 5 %": words that are not known, but the sums before and after them are only right when they are added or taken off.
-        var unnamed = facts.Where(f => f.Kind == SumKind.Unnamed && f.Value != 0).Select(f => f with { Kind = f.Value < 0 || OffRegex().IsMatch(f.Words) ? SumKind.Discount : SumKind.Charge });
-        return (named.Count == 0 ? null : PutAdjustments(facts, named, net, netRow, sumOfLines)) ?? PutAdjustments(facts, [.. named.Concat(unnamed).OrderBy(f => f.Row.Index)], net, netRow, sumOfLines);
+        return (named, [.. facts.Where(f => f.Kind == SumKind.Unnamed && f.Value != 0).Select(f => f with { Kind = f.Value < 0 || OffRegex().IsMatch(f.Words) ? SumKind.Discount : SumKind.Charge })]);
     }
 
     [GeneratedRegex(@"(?<!\p{L})(?:abzgl|abzüglich|less|minus|moins)(?!\p{L})|\./\.", RegexOptions.IgnoreCase)]
@@ -852,8 +1003,7 @@ internal sealed partial class TextSums
             var between = rows.Where(f => f.Row.Index > sum.Row.Index && (f.Row.Index < netRow || netRow < sum.Row.Index)).ToList();
             var discounts = between.Where(f => f.Kind == SumKind.Discount).ToList();
             var charges = between.Where(f => f.Kind == SumKind.Charge).ToList();
-            var off = discounts.Sum(f => Math.Abs(f.Value));
-            var on = charges.Sum(f => Math.Abs(f.Value));
+            var (off, on) = (Off(discounts, net), On(charges, net));
             if (between.Count == 0 || !Same(sum.Value - off + on, net))
             {
                 continue;
@@ -870,7 +1020,7 @@ internal sealed partial class TextSums
             var before = rows.Where(f => f.Row.Index < netRow).ToList();
             var discounts = before.Where(f => f.Kind == SumKind.Discount).ToList();
             var charges = before.Where(f => f.Kind == SumKind.Charge).ToList();
-            var (off, on) = (discounts.Sum(f => Math.Abs(f.Value)), charges.Sum(f => Math.Abs(f.Value)));
+            var (off, on) = (Off(discounts, net), On(charges, net));
             if (before.Count > 0 && Same(lines - off + on, net))
             {
                 WriteBoth(discounts, off, charges, on, lines);
@@ -880,6 +1030,11 @@ internal sealed partial class TextSums
 
         return null;
     }
+
+    // On an invoice the sign of a discount is a matter of taste ("Rabatt -10,00", "abzgl. Rabatt 10,00"). On a credit note with minus amounts it says what is given back: freight -19,90, discount 10,00.
+    private static decimal Off(IEnumerable<Fact> discounts, decimal net) => discounts.Sum(f => net < 0 ? -f.Value : Math.Abs(f.Value));
+
+    private static decimal On(IEnumerable<Fact> charges, decimal net) => charges.Sum(f => net < 0 ? f.Value : Math.Abs(f.Value));
 
     private void WriteBoth(List<Fact> discounts, decimal off, List<Fact> charges, decimal on, decimal basis)
     {
@@ -894,13 +1049,14 @@ internal sealed partial class TextSums
             return;
         }
 
+        _used.UnionWith(facts.Select(f => f.Row.Index));
         _doc.Set(total, SemanticDocument.Format(value), Confidence.Medium, facts.Count == 1 ? facts[0].Where : $"Summe aus {facts.Count} Zeilen ({string.Join(", ", facts.Select(f => "Zeile " + f.Row.Number))})");
         var items = _doc.EnsureGroup(group);
         foreach (var f in facts)
         {
             var item = new SemanticItem();
             var words = LeadRegex().Replace(EdgesRegex().Replace(f.Words, string.Empty), string.Empty);
-            item.Set(amount, SemanticDocument.Format(Math.Abs(f.Value)), Confidence.Medium, f.Where);
+            item.Set(amount, SemanticDocument.Format(basis < 0 ? f.Kind == SumKind.Discount ? -f.Value : f.Value : Math.Abs(f.Value)), Confidence.Medium, f.Where);
             if (f.Rate is { } rate && Math.Abs(basis * rate / 100 - Math.Abs(f.Value)) <= _tolerance)
             {
                 item.Set(percent, SemanticDocument.Format(rate), Confidence.Medium, f.Where);

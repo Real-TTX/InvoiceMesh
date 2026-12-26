@@ -85,6 +85,70 @@ public sealed class BackupIntegrationTests : IClassFixture<AppFixture>
     }
 
     [DatabaseFact]
+    public async Task Two_plans_with_the_same_name_leave_each_other_alone()
+    {
+        await _app.EnsureAdminAsync();
+        var folder = NewFolder();
+        var (target, full) = await NewPlanAsync(folder, keepLast: 1);
+        var small = await _app.WithScopeAsync(async sp =>
+        {
+            // The pages refuse this name now; an installation may have such plans from before, and another installation may write to the same folder.
+            var plan = new BackupPlan { Name = full.Name, TargetId = target.Id, Scope = BackupScope.SystemOnly, KeepLast = 1 };
+            sp.GetRequiredService<ImDbContext>().BackupPlan.Add(plan);
+            await sp.GetRequiredService<ImDbContext>().SaveChangesAsync();
+            return plan;
+        });
+        var foreign = Path.Combine(folder, BackupNames.Make(full.Name, new DateTime(2026, 9, 1, 2, 30, 0, DateTimeKind.Utc), encrypted: false));
+        await File.WriteAllTextAsync(foreign, "von einer anderen Installation");
+        var clock = new ManualClock(new DateTimeOffset(2026, 10, 12, 1, 0, 0, TimeSpan.Zero));
+        async Task<string> RunAsync(long id) => (await _app.WithScopeAsync(async sp
+            => await ServiceOf(sp, clock).RunPlanAsync(await sp.GetRequiredService<ImDbContext>().BackupPlan.Include(p => p.Target).FirstAsync(p => p.Id == id), manual: true))).FileName!;
+
+        var first = await RunAsync(full.Id);
+        var second = await RunAsync(small.Id); // in the same second: not the same file
+        Assert.NotEqual(first, second);
+        Assert.Equal(new[] { Path.GetFileName(foreign), first, second }.Order(), new DirectoryInfo(folder).GetFiles().Select(f => f.Name).Order());
+
+        clock.Advance(TimeSpan.FromMinutes(5));
+        var third = await RunAsync(full.Id);
+        Assert.Equal(new[] { Path.GetFileName(foreign), second, third }.Order(), new DirectoryInfo(folder).GetFiles().Select(f => f.Name).Order());
+
+        // A run whose file is gone does not name it any more, and one whose file is still there survives the maintenance, however old it is.
+        await _app.WithScopeAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<ImDbContext>();
+            await db.BackupRun.Where(r => r.PlanId == full.Id).ExecuteUpdateAsync(r => r.SetProperty(x => x.EndDate, DateTime.UtcNow.AddYears(-2)));
+            await MaintenanceService.RunAsync(db, TimeProvider.System);
+            Assert.Equal([third], await db.BackupRun.Where(r => r.PlanId == full.Id).Select(r => r.FileName!).ToListAsync());
+        });
+        Directory.Delete(folder, recursive: true);
+    }
+
+    [DatabaseFact]
+    public async Task What_a_killed_backup_left_behind_is_removed()
+    {
+        await _app.EnsureAdminAsync();
+        var temp = Path.Combine(_app.DataDir, "tmp");
+        Directory.CreateDirectory(temp);
+        string[] names = ["im-backup-1.zip", "im-backup-1.zip.enc", "im-raw-1.tmp", "im-restore-1.zip", "fremd.zip"];
+        foreach (var name in names)
+        {
+            await File.WriteAllTextAsync(Path.Combine(temp, name), "x");
+            File.SetLastWriteTimeUtc(Path.Combine(temp, name), DateTime.UtcNow.AddHours(-3));
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(temp, "im-backup-2.zip"), "wird gerade geschrieben");
+        await _app.WithScopeAsync(sp => { sp.GetRequiredService<BackupService>().CleanTemporary(); return Task.CompletedTask; });
+
+        Assert.Equal(["fremd.zip", "im-backup-2.zip"], Directory.GetFiles(temp).Select(Path.GetFileName).Order());
+
+        // At the start of the application everything from before it goes, however new it is.
+        await _app.WithScopeAsync(sp => { sp.GetRequiredService<BackupService>().CleanTemporary(DateTime.UtcNow.AddMinutes(1)); return Task.CompletedTask; });
+        Assert.Equal(["fremd.zip"], Directory.GetFiles(temp).Select(Path.GetFileName));
+        File.Delete(Path.Combine(temp, "fremd.zip"));
+    }
+
+    [DatabaseFact]
     public async Task A_plan_that_is_due_runs_by_itself_and_is_planned_again()
     {
         await _app.EnsureAdminAsync();
@@ -153,7 +217,7 @@ public sealed class BackupIntegrationTests : IClassFixture<AppFixture>
             await using var input = File.OpenRead(archive);
             staged = await backups.StageAsync(input, "Geheim-2026");
             var path = backups.StagedPath(staged)!;
-            var (manifest, damaged) = await backups.CheckAsync(path);
+            var (manifest, damaged, _) = await backups.CheckAsync(path);
             Assert.Empty(damaged);
             Assert.Equal(BackupScope.SystemAndFiles, manifest.Scope);
             Assert.True(manifest.Tables.Sum(t => t.Rows) > 0);

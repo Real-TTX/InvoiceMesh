@@ -1,0 +1,45 @@
+Blue Mesa Outfitters, Inc.
+2100 Canyon Road
+Boulder, CO 80302
+
+Bill To:
+Dana Example
+14 Sample Street
+Denver, CO 80202
+
+INVOICE 10447
+Invoice Date: 10/14/2026
+
+Description                 Qty     Unit Price        Amount
+Tent Alpine 2                 2        $400.00       $800.00
+Sleeping Bag                  4        $100.00       $400.00
+
+Subtotal                                           $1,200.00
+Shipping                                             $120.00
+Sales Tax (8%)                                       $105.60
+Total                                              $1,425.60
+%%
+BT-1 = 10447
+BT-2 = 2026-10-14
+BT-3 = 380
+BT-5 = USD
+BT-27 = Blue Mesa Outfitters, Inc.
+BT-35 = 2100 Canyon Road
+BT-37 = Boulder
+BT-38 = 80302
+BT-39 = CO
+BT-44 = Dana Example
+BT-50 = 14 Sample Street
+BT-52 = Denver
+BT-53 = 80202
+BT-54 = CO
+BT-106 = 1200
+BT-108 = 120
+BT-109 = 1320
+BT-110 = 105.6
+BT-112 = 1425.6
+BT-115 = 1425.6
+% 8 | 1320 | 105.6
++ Shipping | | 120
+> 1 | Tent Alpine 2 | 2 | | 400 | | 800
+> 2 | Sleeping Bag | 4 | | 100 | | 400

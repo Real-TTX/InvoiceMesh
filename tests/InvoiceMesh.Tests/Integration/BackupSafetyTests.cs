@@ -173,6 +173,23 @@ public sealed class BackupSafetyTests(AppFixture app) : IClassFixture<AppFixture
         File.Delete(archive);
     }
 
+    /// <summary>Any other file is refused beside the upload, where the right one can be chosen at once.</summary>
+    [DatabaseFact]
+    public async Task A_file_that_is_no_backup_is_refused_where_it_was_chosen()
+    {
+        await app.EnsureAdminAsync();
+        using var client = app.NewClient();
+        await AppFixture.LoginAsync(client, "admin@example.com", "Start12345");
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(await AppFixture.TokenAsync(client, "/Admin/Backup/Restore/Open")), "__RequestVerificationToken" },
+            { new ByteArrayContent("Einkaufsliste"u8.ToArray()), "Upload", "liste.txt" },
+        };
+        var answer = await client.PostAsync("/Admin/Backup/Restore/Open", form);
+        Assert.Equal(System.Net.HttpStatusCode.OK, answer.StatusCode);
+        Assert.Matches("id=\"Upload-error\"[^>]*>Diese Datei ist keine", await AppFixture.TextAsync(answer));
+    }
+
     [DatabaseFact]
     public async Task The_pages_lead_from_a_backup_to_the_restored_state()
     {

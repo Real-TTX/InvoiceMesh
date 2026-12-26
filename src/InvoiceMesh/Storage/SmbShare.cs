@@ -27,6 +27,9 @@ public sealed class SmbShare(SmbOptions options)
     private const int ResponseTimeoutMilliseconds = 60_000;
     private const int MaxChunkBytes = 1024 * 1024;
 
+    /// <summary>What the system says about it is English and stays the inner exception.</summary>
+    private static string UnknownServer(string host) => $"Der Server „{host}“ ist nicht bekannt. Prüfe den Namen.";
+
     public Task<ShareCheck> CheckAsync(CancellationToken ct = default) => Task.Run(
         () =>
         {
@@ -474,11 +477,11 @@ public sealed class SmbShare(SmbOptions options)
             address = IPAddress.TryParse(target.Host, out var parsed)
                 ? parsed
                 : Dns.GetHostAddresses(target.Host).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
-                  ?? throw new StorageException($"Der Server {target.Host} ist nicht bekannt.");
+                  ?? throw new StorageException(UnknownServer(target.Host));
         }
         catch (SocketException ex)
         {
-            throw new StorageException($"Der Server {target.Host} ist nicht bekannt: {ex.Message}", ex);
+            throw new StorageException(UnknownServer(target.Host), ex);
         }
 
         var client = new SMB2Client(ResponseTimeoutMilliseconds);
@@ -489,7 +492,7 @@ public sealed class SmbShare(SmbOptions options)
         }
         catch (Exception ex) when (ex is SocketException or IOException or InvalidOperationException)
         {
-            throw new StorageException($"Keine Verbindung zu {target.Host} (SMB, Port 445): {ex.Message}", ex);
+            throw new StorageException($"Keine Verbindung zu {target.Host} (SMB, Port 445): Ist der Server an und der Port offen?", ex);
         }
 
         if (!connected)

@@ -68,6 +68,83 @@ public class HostileFileTests
         Assert.Equal("RE-2026-0777", result.Semantic.Get("BT-1"));
     }
 
+    // ------------------------------------------------------------------------------------------------ text
+
+    private static string Many(string text, int times) => string.Concat(Enumerable.Repeat(text, times));
+
+    private static string Rows(int count, Func<int, string> row) => string.Concat(Enumerable.Range(1, count).Select(row));
+
+    private const string Table = "Pos   Bezeichnung   Menge   Einzelpreis   Betrag\n";
+
+    // Each of them took from three seconds to minutes, most of them on a single line.
+    public static readonly Dictionary<string, string> SlowTexts = new()
+    {
+        ["thousands"] = Many("1.000 ", 20_000),
+        ["letters and dashes"] = Many("Äa-", 60_000),
+        ["letters"] = Many("a", 60_000),
+        ["letters and dots"] = Many("a.", 60_000),
+        ["digits"] = Many("7", 60_000),
+        ["single digits"] = Many("1 ", 60_000),
+        ["groups of digits"] = Many("123 ", 20_000),
+        ["letters and digits"] = Many("A1", 30_000),
+        ["almost a mail address"] = Many("a.b-", 30_000),
+        ["almost a telephone number"] = Many("Tel 1/", 20_000),
+        ["almost a VAT id"] = "DE" + Many(".1", 30_000),
+        ["labels with amounts"] = Many("Netto 1,00 ", 10_000),
+        ["cells"] = Many("Aa   ", 20_000),
+        ["cells with amounts"] = Many("1,00   ", 20_000),
+        ["cells with percentages"] = Many("1,00 %   ", 10_000),
+        ["accounts"] = Many("DE39 9999 9999 0012 3456 78 ", 5_000),
+        ["rows with numbers"] = Many("1.000   2.000   3.000\n", 20_000),
+        ["rows with words"] = Many("Text\n", 50_000),
+        ["totals"] = Rows(3_000, i => $"Netto   {i},00\nMwSt.   {i},50\nBrutto   {i * 3},10\n"),
+        ["addresses"] = Rows(5_000, i => $"Firma {(char)('A' + i % 26)}{i} GmbH\nWeg {i}\n{10_000 + i} Ort\n\n"),
+        ["addresses in one row"] = Rows(10_000, i => $"Firma{i} GmbH, Weg {i}, {10_000 + i} Ort\n"),
+        ["heads of tables"] = Many(Table, 5_000),
+        ["lines"] = Table + Rows(10_000, i => $"{i}   Ding {i}   2   {i},00   {2 * i},00\n"),
+        ["lines between their text"] = Table + Rows(4_000, i => $"       Ding {i}\n{i}             2   {i},00   {2 * i},00\n       Farbe {i}\n"),
+        ["subtotals"] = Table + Rows(5_000, i => $"Zwischensumme   {i},07\n"),
+        ["many columns"] = Table + Rows(200, i => $"{i}   " + string.Join("   ", Enumerable.Range(3, 60).Select(j => $"{i * j + 1}.0{j % 10}1")) + "\n"),
+        ["many columns without a head"] = Rows(500, i => string.Join("   ", Enumerable.Range(3, 90).Select(j => $"{i * j + 1}.0{j % 10}1")) + "\n"),
+    };
+
+    public static TheoryData<string> SlowTextNames => [.. SlowTexts.Keys];
+
+    [Theory]
+    [MemberData(nameof(SlowTextNames))]
+    public void A_text_made_to_keep_the_reader_busy_is_read_at_once(string name)
+    {
+        var text = $"Rechnungsnummer: RE-7001\n\n{SlowTexts[name]}\n\nGesamtbetrag   1.190,00 €";
+        TextInvoiceExtractor.Extract("Rechnungsnummer: RE-7001\nGesamtbetrag   1.190,00 €"); // what is built once is not counted
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var result = TextInvoiceExtractor.Extract(text);
+
+        // One to two seconds is what the worst of them takes on a slow machine; the limit leaves room for the tests beside this one.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{name}: {watch.Elapsed.TotalSeconds:0.0} s");
+        Assert.Equal("RE-7001", result.Semantic.Get("BT-1"));
+    }
+
+    [Theory]
+    [InlineData("thousands", "das Ende von Zeile 1,")]
+    [InlineData("rows with words", "Zeilen")]
+    [InlineData("addresses", "Anschriften")]
+    public void What_is_left_out_of_a_text_is_said(string name, string words)
+    {
+        var message = Assert.Single(TextInvoiceExtractor.Extract(SlowTexts[name]).Messages, m => m.Code == "TEXT-LIMIT");
+
+        Assert.Equal(MessageSeverity.Warning, message.Severity);
+        Assert.Contains(words, message.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_invoice_of_a_hundred_pages_is_read_without_a_limit()
+    {
+        var result = TextInvoiceExtractor.Extract("Rechnungsnummer: RE-7001\n\n" + Table + Rows(5_000, i => $"{i}   Ding {i}   2   {i},00   {2 * i},00\n") + "\nNettobetrag   25.005.000,00\n");
+
+        Assert.Equal(5_000, result.Semantic.Items(InvoiceMesh.Core.Semantics.SemanticCatalog.Lines).Count);
+        Assert.DoesNotContain(result.Messages, m => m.Code == "TEXT-LIMIT");
+    }
+
     // ------------------------------------------------------------------------------------------------ XML
 
     [Fact]

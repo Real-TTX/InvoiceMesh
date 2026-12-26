@@ -88,6 +88,12 @@ public static class XRechnungMaker
             problems.RemoveAll(p => p.Scope == CheckScope.Structure);
         }
 
+        // The rules have nothing against a credit note with a minus, but it says the opposite of what the paper says.
+        if (source.Xml is null && SemanticValidator.CreditNoteWithMinus(source.Doc, Severity.Error, CheckScope.XRechnung) is { } minus)
+        {
+            problems.Insert(0, minus);
+        }
+
         return new XRechnungResult(chosen, problems.Count == 0 ? xml : null, problems, Warnings(findings), Lost(source, root, original, xml));
     }
 

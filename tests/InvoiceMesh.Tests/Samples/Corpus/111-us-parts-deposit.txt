@@ -1,0 +1,49 @@
+                                                          INVOICE
+Lakeshore Marine Supply                                   No. 55210
+77 Dockside Dr                                            November 18, 2026
+Duluth, MN 55802
+Phone: (218) 555-0123
+
+SOLD TO:                          SHIP TO:
+Birchwood Camp Inc.               Birchwood Camp Boathouse
+4501 Pine Lake Rd                 12 Shoreline Trail
+Ely, MN 55731                     Ely, MN 55731
+
+Item #      Description                      Qty      Price Ea.      Extended
+LM-118      Dock cleat, galvanized            24          $6.75       $162.00
+LM-402      Mooring line 3/4" x 50'            6         $38.90       $233.40
+
+                                          Merchandise subtotal        $395.40
+                                          Shipping & handling          $27.50
+                                          Tax (6.875%)                 $29.07
+                                          Invoice total               $451.97
+                                          Less deposit               -$100.00
+                                          Balance due                 $351.97
+%%
+BT-1 = 55210
+BT-2 = 2026-11-18
+BT-3 = 380
+BT-5 = USD
+BT-27 = Lakeshore Marine Supply
+BT-35 = 77 Dockside Dr
+BT-37 = Duluth
+BT-38 = 55802
+BT-39 = MN
+BT-42 = (218) 555-0123
+BT-44 = Birchwood Camp Inc.
+BT-50 = 4501 Pine Lake Rd
+BT-52 = Ely
+BT-53 = 55731
+BT-54 = MN
+BT-70 = Birchwood Camp Boathouse
+BT-106 = 395.4
+BT-108 = 27.5
+BT-109 = 422.9
+BT-110 = 29.07
+BT-112 = 451.97
+BT-113 = 100
+BT-115 = 351.97
+% 6.875 | 422.9 | 29.07
++ Shipping & handling | | 27.5
+> 1 | Dock cleat, galvanized | 24 | | 6.75 | | 162 | | LM-118
+> 2 | Mooring line 3/4" x 50' | 6 | | 38.9 | | 233.4 | | LM-402

@@ -168,8 +168,7 @@ public sealed class FieldModel(DefinitionEditor editor, DefinitionPreview previe
             return Page();
         }
 
-        Rule.Apply(null);
-        Rule.Check(ModelState);
+        TakeRule();
         if (!Work.IsVariant)
         {
             // The sources for one format have no name of their own: that is why the attribute does not ask for it.

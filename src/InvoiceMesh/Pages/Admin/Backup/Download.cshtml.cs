@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace InvoiceMesh.Pages.Admin.Backup;
 
 /// <summary>A backup right now, as a download: before an update, or while there is no target yet.</summary>
-public sealed class DownloadModel(BackupService backups, ActivityLogger log, TimeProvider clock) : BackupPage
+public sealed class DownloadModel(BackupService backups, ActivityLogger log, TimeProvider clock, ILogger<DownloadModel> logger) : BackupPage
 {
     [BindProperty]
     public BackupScope Scope { get; set; } = BackupScope.SystemAndFiles;
@@ -36,7 +36,8 @@ public sealed class DownloadModel(BackupService backups, ActivityLogger log, Tim
         }
         catch (Exception ex) when (ex is IOException or Npgsql.NpgsqlException or BackupException)
         {
-            ModelState.AddModelError(string.Empty, "Die Sicherung ist nicht gelungen: " + ex.Message);
+            logger.LogError(ex, "The backup for a download failed.");
+            ModelState.AddModelError(string.Empty, "Die Sicherung ist nicht gelungen: " + BackupService.Reason(ex));
             return Page();
         }
     }

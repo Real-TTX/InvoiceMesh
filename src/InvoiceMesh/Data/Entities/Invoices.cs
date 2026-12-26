@@ -276,6 +276,9 @@ public class InvoiceValidation : AuditedEntity
     public bool XRechnungReady { get; set; }
 
     public string XRechnungMissingJson { get; set; } = "[]";
+
+    /// <summary>The state of the rules it was made with (<c>InvoiceService.Rules</c>); null for those of versions that did not say it.</summary>
+    public string? Rules { get; set; }
 }
 
 public enum GeneratedKind

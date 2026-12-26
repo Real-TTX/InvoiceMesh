@@ -25,9 +25,6 @@ public sealed class IndexModel(IntakeService intake) : PageModelBase
         _ => "E-Mail",
     };
 
-    public static IHtmlContent Last(IntakeSource s) => s.LastRunDate is null ? Ui.None()
-        : !s.LastRunOk ? Ui.Pill("fehlgeschlagen", "error", "x-circle") : s.LastCount > 0 ? Ui.Pill(Ui.CountNoun(s.LastCount, "Belege"), "ok") : Ui.Pill("nichts Neues", "plain");
-
     public async Task OnGetAsync()
     {
         Head("Eingänge", null, ("Einstellungen", null), ("Eingänge", null));
@@ -48,7 +45,7 @@ public sealed class IndexModel(IntakeService intake) : PageModelBase
             Filters =
             [
                 new FilterSpec<IntakeSource>("art", "Art", ListBuilder.EnumOptions<IntakeKind>(Of), (q, v) => q.Where(s => s.Kind == Enum.Parse<IntakeKind>(v))),
-                new FilterSpec<IntakeSource>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Ausgeschaltet"), new("fehler", "Zuletzt fehlgeschlagen")],
+                new FilterSpec<IntakeSource>("status", "Status", [new("aktiv", "Aktiv"), new("aus", "Aus"), new("fehler", "Zuletzt fehlgeschlagen")],
                     (q, v) => v switch { "aus" => q.Where(s => !s.IsEnabled), "fehler" => q.Where(s => !s.LastRunOk), _ => q.Where(s => s.IsEnabled) }),
             ],
             Sorts = new Dictionary<string, (string, Func<IQueryable<IntakeSource>, bool, IOrderedQueryable<IntakeSource>>)>
@@ -64,14 +61,13 @@ public sealed class IndexModel(IntakeService intake) : PageModelBase
         Pager = result.Pager;
         Table = TableModel.Of("intake-table", "Eingänge", result.Items,
         [
-            (new TableColumn("Name"), s => Ui.NameWithSub(s.Name, $"/Admin/Intake/Edit?id={s.Id}", Of(s.Kind))),
+            (new TableColumn("Name", Primary: true), s => Ui.NameWithSub(s.Name, $"/Admin/Intake/Edit?id={s.Id}", Of(s.Kind))),
             (new TableColumn("Woher", HideOnPhone: true), s => Ui.Text(IntakeService.Where(s))),
             (new TableColumn("Abholen", HideOnPhone: true), s => Ui.Text(IntakeService.Describe(s.IntervalMinutes))),
-            (new TableColumn("Zuletzt", HideOnPhone: true), s => Ui.Text(s.LastRunDate is null ? "noch nie" : Fmt.Moment(s.LastRunDate))),
-            (new TableColumn("Ergebnis"), Last),
-            (new TableColumn("Status"), s => s.IsEnabled ? Ui.Pill("aktiv", "ok") : Ui.Pill("aus", "plain")),
-        ],
-        s => [new RowAction("edit", "Bearbeiten", $"/Admin/Intake/Edit?id={s.Id}")]);
+            (new TableColumn("Zuletzt", HideOnPhone: true), s => Ui.Text(Labels.Last(s.LastRunDate))),
+            (new TableColumn("Ergebnis"), s => Labels.LastRun(s.LastRunDate, s.LastRunOk, s.LastCount)),
+            (new TableColumn("Status"), s => Labels.Pill(s.IsEnabled ? EntryState.Active : EntryState.Off)),
+        ]);
         Table = Table with
         {
             EmptyTitle = Toolbar.Total == 0 ? "Noch kein Eingang" : "Nichts gefunden",

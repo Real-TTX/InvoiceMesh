@@ -1,0 +1,50 @@
+Musterwerk GmbH
+Hafenstr. 12
+20457 Hamburg
+
+Beispiel AG
+Ringweg 4
+50667 Köln
+
+Rechnung Nr. 2026-776
+Datum: 01.12.2026
+
+Pos.    Leistung                              Menge Einheit          Einzelpreis      Gesamtpreis
+1       Beratung                                   10 Std.                 95,00            950,00
+        Wartung Heizung
+2                                                   1 Stk.               200,00             200,00
+        Jahresinspektion
+3       Material                                    4 Stk.                 25,00            100,00
+                                                       Summe netto                      1.250,00 €
+                                                       USt. 19 %                          237,50 €
+                                                       Rechnungsbetrag                  1.487,50 €
+
+Musterwerk GmbH       Tel. 040 123456               IBAN DE39 9999 9999 0012 3456 78  USt-IdNr. DE123456789
+Hafenstr. 12          info@musterwerk.example.com   BIC TESTDEHHXXX                   HRB 4711 Hamburg
+20457 Hamburg
+%%
+BT-1 = 2026-776
+BT-2 = 2026-12-01
+BT-3 = 380
+BT-5 = EUR
+BT-27 = Musterwerk GmbH
+BT-31 = DE123456789
+BT-35 = Hafenstr. 12
+BT-37 = Hamburg
+BT-38 = 20457
+BT-42 = 040 123456
+BT-43 = info@musterwerk.example.com
+BT-44 = Beispiel AG
+BT-50 = Ringweg 4
+BT-52 = Köln
+BT-53 = 50667
+BT-84 = DE39999999990012345678
+BT-86 = TESTDEHHXXX
+BT-109 = 1250
+BT-110 = 237.5
+BT-112 = 1487.5
+BT-115 = 1487.5
+% 19 | 1250 | 237.5
+> 1 | Beratung | 10 | HUR | 95 | | 950
+> 2 | Wartung Heizung | 1 | H87 | 200 | | 200 | Jahresinspektion
+> 3 | Material | 4 | H87 | 25 | | 100

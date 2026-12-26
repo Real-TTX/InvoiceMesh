@@ -410,13 +410,13 @@ The **settings menu** (*Einstellungen*, bottom left) holds the administration:
 | **Sicherung** | Targets, plans, restoring |
 | **Sicherheit** | Session length, whether TOTP is mandatory for administrators, how long share links stay valid and which address they carry |
 | **Verbindungen** | MatIdentity and other Mat apps |
-| **Aktivität** and **System** | The activity log; what works and what does not, the version, sample data |
+| **Aktivität** and **Zustand** | The activity log; what works and what does not, the version, sample data |
 
 Every user can turn on **TOTP** under their account (*Zweiter Faktor*). For production, enforce it for administrators.
 
 **Meine Felder** comes with the usual values of an invoice, so invoices are normalised from the first upload. Change them
-as a draft and activate it when the preview looks right. Invoices already processed get the new fields by themselves; their
-earlier data stay readable.
+as a draft and activate it when the preview looks right; you decide then whether new invoices get these fields. Invoices
+already processed get the new version by themselves; their earlier data stay readable.
 
 ### The `/data` volume
 

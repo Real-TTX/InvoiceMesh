@@ -66,16 +66,20 @@ three widths, and publishes only then.
 ## Rules of the domain
 
 - **The original never changes.** It is stored as uploaded (SHA-256); the XML of a hybrid PDF is stored beside it. Deleting a document is a soft delete.
-- **Nothing is made up.** Readers write only what the document says (the counted line number BT-126 and the discount amount of a line, both marked as derived, are the exceptions). A term the
+- **Nothing is made up.** Readers write only what the document says (the counted line number BT-126, the discount amount of a line and the totals BT-109 and BT-112 when the others give them, all marked as derived, are the exceptions). A term the
   item of a list could have but does not have stays empty: it is never borrowed from the document or another line. An XRechnung that leaves something out says so before it is made.
 - **Text is read by evidence, not by special cases**: a label right before the value, the column, and the arithmetic (quantity × price = amount, lines = net, net + VAT = gross).
   `High` is only for structured data, `Medium` has a label or adds up, `Low` is guessed or contradicted; only `Low` values are doubts (`SemanticDocument.Unsure()`, `NeedsReview`). A wrong
-  value is worse than a missing one. Change the reader only with the corpus (`Samples/Corpus/*.txt`, `TextCorpusTests`): add the invoice that was read wrongly with everything a person reads
+  value is worse than a missing one. Totals of paper that do not add up are a warning that names the row nobody could assign (`SemanticDocument.Unassigned`); a credit note with minus amounts
+  (`PLAUS-CREDIT`) makes no XRechnung until a person changed it. A message about one value carries its `Key`, so it goes when that value is corrected. Every pass over a text is bounded,
+  and `TEXT-LIMIT` says what was left out. Change the reader only with the corpus (`Samples/Corpus/*.txt`, `TextCorpusTests`): add the invoice that was read wrongly with everything a person reads
   from it, and no other one may get worse.
-- **The official rules decide** whether an electronic invoice is valid. The Schematron files are never edited; a new release of CEN or KoSIT replaces them (see the README beside them).
+- **The official rules decide** whether an electronic invoice is valid. The Schematron files are never edited; a new release of CEN or KoSIT replaces them (see the README beside them). They have a time limit
+  (`OfficialRules.Limit`, `RULES-TOO-LARGE`). `InvoiceService.Rules` names their state: raise its last number when our own checks change, and `RulesUpdateWorker` validates what is there again.
 - **Processing ≠ validation**: `ProcessingStatus` and `ValidationStatus` are separate columns and separate pills.
-- **Corrections are laid over the extraction** (`InvoiceCorrection`, the newest per key counts, `Reverted` takes back). Keys of the model (`BT-n`, `BG-25[2]/BT-129`) feed everything; keys of the
+- **Corrections are laid over the extraction** (`InvoiceCorrection`, the newest per key counts, `Reverted` takes back, `Ended` when its field was removed). A value set by hand in the field list belongs to its source item (`Place`), never to a position. A confirmation ends when a change adds errors. Keys of the model (`BT-n`, `BG-25[2]/BT-129`) feed everything; keys of the
   field list (`group.field`, `group[2].field`) only that list's data. Every change of a document runs inside `DocumentTurns`.
+- **Generated files** depend on the reading and the corrections, never on the field list: `GeneratedFiles.Current` is the one rule for pages, API, links and filters.
 - **Versions**: only a draft changes; activating retires the old version. A revision stores field list version + sources version + extraction. Documents follow an activation by themselves
   (`DefinitionUpdateWorker`, also at the start); earlier revisions stay readable. An earlier state comes back as a new draft.
 - **Technical names** change through `SchemaEdit.RenameField` / `RenameGroup` / `MoveField` only: sources follow at once, corrections and exports with the activation.
@@ -89,7 +93,8 @@ three widths, and publishes only then.
 
 Tables PascalCase (the document entity is `InvoiceDocument`, table `Invoice`), `Id` bigint, audit columns filled by `ImDbContext`, `UpdateState` soft delete, enums as text, properties ending in
 `Json` are `jsonb`, `Token` uuid for secrets. Settings (processing, own formats, storage, security, backup) are JSON in `/data/config/app.json`; the environment wins over it. Pages hold no
-SQL and no `DbContext` in new code: that is the services' work.
+SQL and no `DbContext` in new code: that is the services' work. Migrations run inside a transaction and never name the schema `public`: a restore runs them in a schema of its own
+(`DatabaseRestore`; the backup `Samples/backup-nightly-23.imbackup` guards it). `DatabaseFault.IsAway` tells a database that is away from a wrong statement. A backup holds the keys only with a password.
 
 ## UI conventions
 
@@ -99,6 +104,10 @@ SQL and no `DbContext` in new code: that is the services' work.
 - Lists: toolbar (search, filter, sort) above, table, pager directly below, actions below on the left. A list never edits inside the table; every entry has its own page.
 - Buttons in one row: Speichern, Zurück, gap, Löschen (with a question that names the thing). One primary button per page. Dependent fields with `show-if`.
 - Every page works at 390, 820 and 1440 px, light and dark, without sideways scroll and without console errors. Look at the screenshots.
+- Forms: `data-in-place` is sent without leaving the page (check and save; the answer has `X-In-Place` / `X-Go-To`), so nothing typed is lost and no password goes back. `data-live-rule` and
+  `data-live-preview` show a result while typing and never store anything.
+- The words of a status come from `Labels` (`Pill(EntryState)`, `Last`, `LastRun`), codes from `SourceName.ValueOf`. Lists open with the whole row (`Primary: true`), without a pencil.
+  What is to do is `DocumentViews.ToDo` / `Review`, the same for list, start page and API. Health texts are fixed sentences without paths.
 - Edit forms that post back to themselves (a "Prüfen" handler) need `asp-page-handler=""` on the form, or "Speichern" posts to the check again.
 - A page that takes large files needs `[RequestSizeLimit(UploadLimits.Upload)]` and `[RequestFormLimits(MultipartBodyLengthLimit = UploadLimits.Upload)]`; every other form may have 8 MB.
 - Text a person reads goes through `Fmt` (de-DE), the request culture is invariant. Razor encodes umlauts as entities: tests compare decoded text.

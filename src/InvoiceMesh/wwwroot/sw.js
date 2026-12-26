@@ -3,6 +3,8 @@
    - Pages come from the network first; a page that loaded is kept, so the last state of a list or an invoice can be read offline. Such a copy is marked
      (data-offline-copy on <html>), and app.js says so and reloads it as soon as the connection is back: nothing stale stays on the screen.
    - Nothing that changes data is ever answered from the cache (POST, /api), nor sign-in, share links or PDFs. Without a copy the offline page explains it.
+   - The settings and the account are never kept: they show keys, codes and links that are meant to be seen once. (Cache-Control cannot say which page to keep: every page with a form
+     has "no-store", ASP.NET sets it because of the form's token.)
    - Signing out (or the sign-in page) clears the kept pages: they hold the data of the person who was signed in.
    The version comes from the address the layout registers (sw.js?v=...): a new build is a new worker, which removes the caches of the old one. */
 'use strict';
@@ -26,7 +28,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.filter(function (k) { return k.indexOf('im-static-') === 0 && k !== STATIC; }).map(function (k) { return caches.delete(k); }));
-    }).then(function () { return self.clients.claim(); })
+    }).then(removePrivate).then(function () { return self.clients.claim(); })
   );
 });
 
@@ -41,9 +43,21 @@ function isStatic(url) {
   return /^\/(_content|css|js|img)\//.test(url.pathname) || /\.(svg|png|woff2?)$/.test(url.pathname) || url.pathname === '/manifest.webmanifest';
 }
 
-function isPrivateOrLive(url) {
-  var p = url.pathname;
-  return /^\/(api|account|s|files|health)(\/|$)/i.test(p) || p === '/sw.js';
+function isLive(url) {
+  return /^\/(api|s|files|health)(\/|$)/i.test(url.pathname) || url.pathname === '/sw.js';
+}
+
+function isPrivate(url) {
+  return /^\/(admin|account)(\/|$)/i.test(url.pathname);
+}
+
+/* Pages an earlier version kept although they are private. */
+function removePrivate() {
+  return caches.open(PAGES).then(function (cache) {
+    return cache.keys().then(function (keys) {
+      return Promise.all(keys.filter(function (k) { return isPrivate(new URL(k.url)); }).map(function (k) { return cache.delete(k); }));
+    });
+  });
 }
 
 self.addEventListener('fetch', function (event) {
@@ -64,8 +78,8 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  if (request.mode !== 'navigate' || isPrivateOrLive(url)) { return; }
-  event.respondWith(networkFirst(request));
+  if (request.mode !== 'navigate' || isLive(url)) { return; }
+  event.respondWith(isPrivate(url) ? fetch(request).catch(function () { return caches.match(OFFLINE); }) : networkFirst(request));
 });
 
 function timeout(ms) {

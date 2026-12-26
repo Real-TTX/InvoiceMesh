@@ -86,6 +86,7 @@ public sealed class EditModel(BackupCatalog catalog, ActivityLogger log) : Backu
         }
         else if (Targets.Count > 0)
         {
+            Input.Name = await catalog.SuggestNameAsync(Input.Name, HttpContext.RequestAborted);
             Input.TargetId = long.Parse(Targets[0].Value, CultureInfo.InvariantCulture);
         }
 
@@ -102,6 +103,10 @@ public sealed class EditModel(BackupCatalog catalog, ActivityLogger log) : Backu
         if (Input.TargetId is { } chosen && Targets.All(t => t.Value != chosen.ToString(CultureInfo.InvariantCulture)))
         {
             ModelState.AddModelError("Input.TargetId", "Bitte wähle ein Ziel.");
+        }
+        else if (Input is { TargetId: { } target, Name.Length: > 0 } && await catalog.IsNameTakenAsync(Input.Name, target, Id, HttpContext.RequestAborted))
+        {
+            ModelState.AddModelError("Input.Name", "Diesen Namen hat schon ein anderer Plan mit diesem Ziel.");
         }
 
         if (!TimeOnly.TryParse(Input.TimeOfDay, CultureInfo.InvariantCulture, out var time))
@@ -122,7 +127,6 @@ public sealed class EditModel(BackupCatalog catalog, ActivityLogger log) : Backu
         var plan = Plan ?? new BackupPlan();
         plan.Name = Input.Name.Trim();
         plan.TargetId = Input.TargetId!.Value;
-        plan.Target = null;
         plan.Scope = Input.Scope;
         plan.Schedule = Input.Schedule;
         plan.IntervalHours = Input.IntervalHours;

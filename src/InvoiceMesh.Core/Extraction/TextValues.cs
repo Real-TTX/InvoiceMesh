@@ -327,18 +327,18 @@ public static partial class TextValues
         return false;
     }
 
-    private static readonly Regex[] VatPatterns =
-    [
-        new(@"^ATU\d{8}$"), new(@"^BE[01]\d{9}$"), new(@"^BG\d{9,10}$"), new(@"^CY\d{8}[A-Z]$"), new(@"^CZ\d{8,10}$"), new(@"^DE\d{9}$"),
-        new(@"^DK\d{8}$"), new(@"^EE\d{9}$"), new(@"^EL\d{9}$"), new(@"^ES[A-Z0-9]\d{7}[A-Z0-9]$"), new(@"^FI\d{8}$"), new(@"^FR[A-HJ-NP-Z0-9]{2}\d{9}$"),
-        new(@"^HR\d{11}$"), new(@"^HU\d{8}$"), new(@"^IE\d[A-Z0-9+*]\d{5}[A-Z]{1,2}$"), new(@"^IT\d{11}$"), new(@"^LT(\d{9}|\d{12})$"), new(@"^LU\d{8}$"),
-        new(@"^LV\d{11}$"), new(@"^MT\d{8}$"), new(@"^NL\d{9}B\d{2}$"), new(@"^PL\d{10}$"), new(@"^PT\d{9}$"), new(@"^RO\d{2,10}$"), new(@"^SE\d{12}$"),
-        new(@"^SI\d{8}$"), new(@"^SK\d{10}$"), new(@"^GB(\d{9}|\d{12})$"), new(@"^XI\d{9}$"), new(@"^CHE\d{9}(MWST|TVA|IVA)?$"), new(@"^NO\d{9}(MVA)?$"),
-    ];
+    /// <summary>What follows the two letters of the country.</summary>
+    private static readonly Dictionary<string, Regex> VatPatterns = new(StringComparer.Ordinal)
+    {
+        ["AT"] = new(@"^ATU\d{8}$"), ["BE"] = new(@"^BE[01]\d{9}$"), ["BG"] = new(@"^BG\d{9,10}$"), ["CY"] = new(@"^CY\d{8}[A-Z]$"), ["CZ"] = new(@"^CZ\d{8,10}$"), ["DE"] = new(@"^DE\d{9}$"),
+        ["DK"] = new(@"^DK\d{8}$"), ["EE"] = new(@"^EE\d{9}$"), ["EL"] = new(@"^EL\d{9}$"), ["ES"] = new(@"^ES[A-Z0-9]\d{7}[A-Z0-9]$"), ["FI"] = new(@"^FI\d{8}$"), ["FR"] = new(@"^FR[A-HJ-NP-Z0-9]{2}\d{9}$"),
+        ["HR"] = new(@"^HR\d{11}$"), ["HU"] = new(@"^HU\d{8}$"), ["IE"] = new(@"^IE\d[A-Z0-9+*]\d{5}[A-Z]{1,2}$"), ["IT"] = new(@"^IT\d{11}$"), ["LT"] = new(@"^LT(\d{9}|\d{12})$"), ["LU"] = new(@"^LU\d{8}$"),
+        ["LV"] = new(@"^LV\d{11}$"), ["MT"] = new(@"^MT\d{8}$"), ["NL"] = new(@"^NL\d{9}B\d{2}$"), ["PL"] = new(@"^PL\d{10}$"), ["PT"] = new(@"^PT\d{9}$"), ["RO"] = new(@"^RO\d{2,10}$"), ["SE"] = new(@"^SE\d{12}$"),
+        ["SI"] = new(@"^SI\d{8}$"), ["SK"] = new(@"^SK\d{10}$"), ["GB"] = new(@"^GB(\d{9}|\d{12})$"), ["XI"] = new(@"^XI\d{9}$"), ["CH"] = new(@"^CHE\d{9}(MWST|TVA|IVA)?$"), ["NO"] = new(@"^NO\d{9}(MVA)?$"),
+    };
 
     /// <summary>Whether a text is a VAT identification number in the form of its country (not the check digits, which differ per country).</summary>
-    public static bool LooksLikeVatId(string candidate) => VatPatterns.Any(p => p.IsMatch(candidate));
-
+    public static bool LooksLikeVatId(string candidate) => candidate.Length > 2 && VatPatterns.TryGetValue(candidate[..2], out var pattern) && pattern.IsMatch(candidate);
 
     [GeneratedRegex(@"(?<![\p{L}\d])(?:ATU|CHE|[A-Z]{2})(?:[ \u00A0.\-]?[0-9A-Z]){7,16}(?![\p{L}\d])")]
     private static partial Regex VatCandidateRegex();
@@ -350,7 +350,7 @@ public static partial class TextValues
         for (var m = VatCandidateRegex().Match(text); m.Success;)
         {
             var found = 0;
-            for (var length = m.Length; length >= 8 && found == 0; length--)
+            for (var length = VatPatterns.ContainsKey(m.Value[..2]) ? m.Length : 0; length >= 8 && found == 0; length--)
             {
                 // The characters behind it may be the next word ("DE 811 907 980 BIC"): the longest part that has the form of an id counts.
                 var part = m.Value[..length];
@@ -372,7 +372,7 @@ public static partial class TextValues
     }
 
     // A telephone number behind its label. The label is a word of its own: "Projekt 2026-0815" has none, although it ends in a "t".
-    [GeneratedRegex(@"(?<!\p{L})(?:tel(?:efon|ephone|éfono|efono|efone|efoon|efonnummer)?|t[ée]l[ée]?phone|phone|fon|tfn|tlf|tél|mobil(?:e|funk|telefon)?|handy|telefonnr|t(?=\s?[.:]|\s\+\d))(?:\s*(?:nr|no)\b)?\s?[.:]*\s*[:.]?\s*(\+?\(?\d(?:(?:[ \u00A0]|[ \u00A0]?[/().\-–]{1,2}[ \u00A0]?)?\d){5,})", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<!\p{L})(?:tel(?:efon|ephone|éfono|efono|efone|efoon|efonnummer)?|t[ée]l[ée]?phone|phone|fon|tfn|tlf|tél|mobil(?:e|funk|telefon)?|handy|telefonnr|(?<=^\s*)t(?=\s0\d)|t(?=\s?[.:]|\s\+\d))(?:\s{0,3}(?:nr|no)\b)?[\s.:]{0,60}(\+?\(?\d(?:(?:[ \u00A0]|[ \u00A0]?[/().\-–]{1,2}[ \u00A0]?)?\d){5,})", RegexOptions.IgnoreCase)]
     private static partial Regex LabelledPhoneRegex();
 
     /// <summary>Telephone numbers behind their label; the number is the first group.</summary>

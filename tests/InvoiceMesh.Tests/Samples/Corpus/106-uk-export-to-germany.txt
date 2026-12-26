@@ -1,0 +1,56 @@
+PENNINE INSTRUMENTS LIMITED
+Beacon House, 40 Weavers Way, Halifax HX1 5QW
+Telephone 01422 555 0166   Email sales@pennine.example.com
+
+SALES INVOICE
+
+Customer                                    Invoice number     SI-004418
+Optik Reinhardt GmbH                        Date               24 November 2026
+Jenaer Straße 9                             Order number       4500019922
+99425 Weimar                                Due date           24 December 2026
+Germany
+VAT ID DE987654321
+
+Code      Description                        Quantity     Price       Net
+PI-200    Collimator, 200 mm                        2    640.00  1,280.00
+PI-031    Lens mount, black                        10     17.25    172.50
+
+                                             Goods              1,452.50
+                                             Freight               64.00
+                                             VAT 0%                 0.00
+                                             Grand total GBP    1,516.50
+
+Zero-rated export of goods.
+VAT No. GB 123 4567 89    Company No. 07654321
+Please pay to IBAN GB98 TEST 9999 9912 3456 78
+%%
+BT-1 = SI-004418
+BT-2 = 2026-11-24
+BT-3 = 380
+BT-5 = GBP
+BT-9 = 2026-12-24
+BT-13 = 4500019922
+BT-27 = PENNINE INSTRUMENTS LIMITED
+BT-31 = GB123456789
+BT-35 = Beacon House, 40 Weavers Way
+BT-37 = Halifax
+BT-38 = HX1 5QW
+BT-42 = 01422 555 0166
+BT-43 = sales@pennine.example.com
+BT-44 = Optik Reinhardt GmbH
+BT-48 = DE987654321
+BT-50 = Jenaer Straße 9
+BT-52 = Weimar
+BT-53 = 99425
+BT-55 = DE
+BT-84 = GB98TEST99999912345678
+BT-106 = 1452.5
+BT-108 = 64
+BT-109 = 1516.5
+BT-110 = 0
+BT-112 = 1516.5
+BT-115 = 1516.5
+% 0 | 1516.5 | 0
++ Freight | | 64
+> 1 | Collimator, 200 mm | 2 | | 640 | | 1280 | | PI-200
+> 2 | Lens mount, black | 10 | | 17.25 | | 172.5 | | PI-031

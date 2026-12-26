@@ -122,6 +122,7 @@ builder.Services.AddScoped<DocumentHistoryService>();
 builder.Services.AddScoped<ExportService>();
 builder.Services.AddScoped<BackupStoreFactory>();
 builder.Services.AddScoped<DatabaseArchive>();
+builder.Services.AddSingleton<KeyRing>();
 builder.Services.AddScoped<BackupService>();
 builder.Services.AddHostedService<BackupScheduler>();
 builder.Services.AddScoped<FolderFactory>();
@@ -135,6 +136,7 @@ builder.Services.AddHttpClient(ExportPlanService.HttpClientName, c => c.Timeout 
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddHostedService<ProcessingWorker>();
 builder.Services.AddHostedService<DefinitionUpdateWorker>();
+builder.Services.AddHostedService<RulesUpdateWorker>();
 builder.Services.AddHostedService<MaintenanceService>();
 builder.Services.AddScoped<SystemService>();
 builder.Services.AddScoped<StorageSettings>();
@@ -200,7 +202,11 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AllowAnonymousToFolder("/Share");
 })
 // A non-nullable string is not "required" by itself: the pages say what is required (the star, the message, the check).
-.AddMvcOptions(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true);
+.AddMvcOptions(options =>
+{
+    options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
+    BindingMessages.UseGerman(options.ModelBindingMessageProvider);
+});
 
 // Numbers in forms and in the query string are always written the invariant way ("12.5"); the pages show them German with Fmt.
 builder.Services.Configure<RequestLocalizationOptions>(options =>
@@ -245,6 +251,12 @@ app.Use(async (context, next) =>
     headers["Content-Security-Policy"] =
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; " +
         "frame-src 'self' blob:; object-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+    if (context.Request.Path.StartsWithSegments("/Admin") || context.Request.Path.StartsWithSegments("/Account"))
+    {
+        // They show keys, codes and links that are meant to be seen once. (The same words the forms' token sets, so that it does not complain.)
+        headers.CacheControl = "no-cache, no-store";
+    }
+
     await next();
 });
 

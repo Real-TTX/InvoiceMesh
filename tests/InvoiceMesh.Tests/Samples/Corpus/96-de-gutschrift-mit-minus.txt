@@ -1,0 +1,46 @@
+Bürobedarf Falkner e.K.
+Lindenallee 70
+39104 Magdeburg
+
+Kanzlei Dr. Probst
+Domplatz 5
+39104 Magdeburg
+
+Gutschrift Nr. GS-2026-041
+Datum 03.12.2026
+zu Rechnung RE-2026-1877 vom 19.11.2026
+
+Artikel                          Menge     Einzelpreis      Gesamtpreis
+Drehstuhl Comfort, Retoure          -1          279,00          -279,00
+Fracht                                                           -19,90
+
+Nettobetrag                                                     -298,90
+MwSt. 19 %                                                       -56,79
+Gutschriftsbetrag                                               -355,69
+
+Der Betrag wird auf Ihr Konto überwiesen.
+USt-IdNr. DE123456789 · Steuernummer 102/123/45678
+%%
+BT-1 = GS-2026-041
+BT-2 = 2026-12-03
+BT-3 = 381
+BT-25 = RE-2026-1877
+BT-26 = 2026-11-19
+BT-27 = Bürobedarf Falkner e.K.
+BT-31 = DE123456789
+BT-32 = 102/123/45678
+BT-35 = Lindenallee 70
+BT-37 = Magdeburg
+BT-38 = 39104
+BT-44 = Kanzlei Dr. Probst
+BT-50 = Domplatz 5
+BT-52 = Magdeburg
+BT-53 = 39104
+BT-108 = -19.9
+BT-109 = -298.9
+BT-110 = -56.79
+BT-112 = -355.69
+BT-115 = -355.69
+% 19 | -298.9 | -56.79
++ Fracht | | -19.9
+> 1 | Drehstuhl Comfort, Retoure | -1 | | 279 | | -279

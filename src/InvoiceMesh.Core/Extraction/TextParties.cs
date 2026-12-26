@@ -56,7 +56,7 @@ internal sealed partial class TextParties
     private static readonly (Role Role, Regex Label)[] Labels =
     [
         (Role.Delivery, Label(@"liefer(?:adresse|anschrift)|lieferung\s+an|leistungsort|ship(?:ped)?\s*to|deliver(?:ed)?\s*to|delivery\s+address|adresse\s+de\s+livraison|livr[ée]\s+[àa]|direcci[óo]n\s+de\s+(?:entrega|env[íi]o)|indirizzo\s+di\s+(?:consegna|spedizione)|afleveradres|leveringsadresse?|leveransadress|adres\s+dostawy|dodac[íi]\s+adresa")),
-        (Role.Buyer, Label(@"rechnungs-?\s?(?:empf[äa]nger(?:in)?|adresse|anschrift)|rechnung\s+(?:an|f[üu]r)|empf[äa]nger(?:in)?|kunde|kundin|auftraggeber(?:in)?|k[äa]ufer|leistungsempf[äa]nger|an|f[üu]r|for|pour|voor|bill(?:ed)?\s*to|invoice(?:d)?\s+to|sold\s*to|credit\s+to|customer|client|buyer|to|factur[ée]e?\s+[àa]|facturer\s+[àa]|adresse\s+de\s+facturation|destinataire|facturar\s+a|cliente|datos\s+del\s+cliente|destinatario|spett\.?(?:le|\.?mo)?(?:\s+ditta)?|fatturare\s+a|klant|factuuradres|factuur\s+aan|faktureringsadress|kund|faktureres\s+(?:til)|kunde|fakturaadresse?|nabywca|odb[ěe]ratel|z[áa]kazn[íi]k|faturar\s+a|adquirente")),
+        (Role.Buyer, Label(@"rechnungs-?\s?(?:empf[äa]nger(?:in)?|adresse|anschrift)|rechnung\s+(?:an|f[üu]r)|empf[äa]nger(?:in)?|kunde|kundin|auftraggeber(?:in)?|k[äa]ufer|leistungsempf[äa]nger|an|aan|f[üu]r|for|pour|voor|bill(?:ed)?\s*to|invoice(?:d)?\s+to|sold\s*to|credit\s+to|customer|client|buyer|to|factur[ée]e?\s+[àa]|facturer\s+[àa]|adresse\s+de\s+facturation|destinataire|facturar\s+a|cliente|datos\s+del\s+cliente|destinatario|spett\.?(?:le|\.?mo)?(?:\s+ditta)?|fatturare\s+a|klant|factuuradres|factuur\s+aan|faktureringsadress|kund|faktureres\s+(?:til)|kunde|fakturaadresse?|nabywca|odb[ěe]ratel|z[áa]kazn[íi]k|faturar\s+a|adquirente")),
         (Role.Seller, Label(@"lieferant|verk[äa]ufer|verkauft\s+(?:von|durch)|sold\s+by|vendu\s+par|vendido\s+por|venduto\s+da|verkocht\s+door|rechnungssteller|absender|auftragnehmer|leistungserbringer|seller|supplier|vendor|from|issued\s+by|vendeur|fournisseur|[ée]metteur|proveedor|vendedor|emisor|fornitore|cedente|mittente|leverancier|verkoper|leverant[öo]r|s[äa]ljare|leverand[øo]r|s[æe]lger|sprzedawca|dodavatel|fornecedor")),
     ];
 
@@ -125,13 +125,13 @@ internal sealed partial class TextParties
     private static partial Regex ProvinceRegex();
 
     // Words that say nothing about who it is; the name stands below them.
-    [GeneratedRegex(@"^(?:herrn?|frau|familie|firma|fa\.?|an(?:\s+(?:die|das|den|herrn|frau|firma))?|z\.\s?h(?:d|\.)\.?|messrs\.?|m\.|mme|mr\.?|mrs\.?|ms\.?|sr\.?|sra\.?|spett\.?\s?le|gentile)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:herrn?|frau|familie|firma|fa\.?|an(?:\s+(?:die|das|den|herrn|frau|firma))?|z\.\s?h(?:d|\.)\.?|messrs\.?|m\.|mme|mr\.?|mrs\.?|ms\.?|sr\.?|sra\.?|señora?|spett\.?\s?le|gentile|egr\.?|egregio|sig(?:nora?|\.(?:ra)?)?|monsieur|madame|mademoiselle|mlle|de\s+heer|mevrouw|dhr\.?|mevr\.?)$", RegexOptions.IgnoreCase)]
     private static partial Regex HonorificRegex();
 
     [GeneratedRegex(@"^(?:herrn?|frau|z\.\s?hd?\.?|c/o|attn\.?|attention|abt(?:eilung|\.)?|department|dept\.?|zu\s+händen)\s", RegexOptions.IgnoreCase)]
     private static partial Regex PersonRegex();
 
-    [GeneratedRegex(@"@|\bwww\.|https?:|(?<!\p{L})(?:tel|telefon|fax|mobil|fon|phone|iban|bic|steuer-?n|st\.-nr|ust|vat|uid|siret|siren|p\.?\s?iva|nif|cif|nip|dič|ič|org\.?\s?nr|btw|tva|kvk|hrb|amtsgericht|projekt|project|objekt|bauvorhaben|kostenstelle|kunden-?\s?n(?:r|ummer)|customer\s+(?:no|number|id))(?![\p{L}])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"@|\bwww\.|https?:|(?<!\p{L})(?:tel|telefon|fax|mobil|fon|phone|iban|bic|steuer-?n|st\.-nr|ust|mwst|vat|uid|siret|siren|p\.?\s?iva|nif|cif|nip|dič|ič|org\.?\s?nr|btw|tva|kvk|hrb|amtsgericht|projekt|project|objekt|bauvorhaben|kostenstelle|kunden-?\s?n(?:r|ummer)|customer\s+(?:no|number|id))(?![\p{L}])", RegexOptions.IgnoreCase)]
     private static partial Regex NoAddressRegex();
 
     // The person in charge, or the person a letter is for: a line inside an address that is neither a name of the party nor a street.
@@ -148,7 +148,7 @@ internal sealed partial class TextParties
 
     private static readonly string[] LegalForms =
     [
-        "GmbH", "AG", "UG", "KG", "OHG", "oHG", "e.K.", "e. K.", "e.V.", "eG", "GbR", "mbH", "PartG", "SE", "Ltd", "Ltd.", "Limited", "LLC", "LLP", "Inc", "Inc.", "Corp", "Corp.", "PLC", "DAC", "S.A.", "SA", "S.L.", "SL", "SARL", "Sàrl", "S.A.R.L.", "SAS", "EURL",
+        "GmbH", "AG", "UG", "KG", "OHG", "oHG", "e.K.", "e. K.", "e.V.", "eG", "GbR", "mbH", "PartG", "SE", "Ltd", "Ltd.", "Limited", "LLC", "LLP", "Inc", "Inc.", "Corp", "Corp.", "PLC", "DAC", "GMBH", "LIMITED", "LTD", "LTD.", "INC", "INC.", "CORP", "CORP.", "S.R.L.", "S.P.A.", "S.A.S.", "S.A.", "SA", "S.L.", "SL", "SARL", "Sàrl", "S.A.R.L.", "SAS", "EURL",
         "S.p.A.", "SpA", "S.r.l.", "Srl", "snc", "B.V.", "BV", "N.V.", "NV", "AB", "A/S", "ApS", "Oy", "AS", "sp. z o.o.", "Sp. z o.o.", "s.c.", "s.r.o.", "a.s.", "Kft", "Lda.", "Lda",
     ];
 
@@ -209,6 +209,9 @@ internal sealed partial class TextParties
         return pieces;
     }
 
+    /// <summary>Every address is compared with every other. A collective invoice names many places of delivery; who sends it and who gets it stands at the front or at the end.</summary>
+    private const int MaxParties = 120;
+
     private void FindAddresses()
     {
         foreach (var row in _page.Rows.Where(r => !_skip(r.Index)))
@@ -220,6 +223,20 @@ internal sealed partial class TextParties
                     _parties.Add(party);
                 }
             }
+        }
+
+        if (_parties.Count > MaxParties)
+        {
+            _page.LeftOut.Add($"{_parties.Count - MaxParties} der {_parties.Count} Anschriften, aus der Mitte des Textes");
+            _parties.RemoveRange(MaxParties / 2, _parties.Count - MaxParties);
+        }
+
+        // Without empty lines the block of an address goes on into the next one: it ends where that begins.
+        foreach (var party in _parties)
+        {
+            var (anchor, top, bottom) = party.Places[0];
+            var next = _parties.Where(p => p != party && p.Places[0].Top > anchor.Row && p.Places[0].Top <= bottom && InColumn(anchor, _page.Rows[p.Places[0].Anchor.Row], p.Places[0].Anchor.Start)).Select(p => p.Places[0].Top).DefaultIfEmpty(bottom + 1).Min();
+            party.Places[0] = (anchor, top, Math.Min(bottom, next - 1));
         }
     }
 
@@ -286,7 +303,7 @@ internal sealed partial class TextParties
 
     /// <summary>"1200 Market Street": where the number stands before the street it looks like a postcode with a city.</summary>
     private bool IsNumberedStreet(string number, string rest)
-        => number.Length <= 5 && (_page.IsAmerican || Regex.IsMatch(rest, @"\b(?:Street|St|Road|Rd|Avenue|Ave|Lane|Drive|Boulevard|Blvd|Way|Court|Square|Terrace|Highway)\.?$", RegexOptions.IgnoreCase));
+        => (number.Length <= 5 || Regex.IsMatch(number, @"^\d{4}\s?(?:N[EW]|S[EW])$")) && (_page.IsAmerican || Regex.IsMatch(rest, @"\b(?:Street|St|Road|Rd|Avenue|Ave|Lane|Drive|Boulevard|Blvd|Way|Court|Square|Terrace|Highway)\.?$", RegexOptions.IgnoreCase));
 
     private static bool IsCity(string city)
         => city.Length is >= 2 and <= 45 && city.Count(char.IsLetter) >= 2 && TextInvoiceExtractor.UnitCode(city) is null && !Regex.IsMatch(city, @"^(?:Stück|Stk|Euro|EUR|Wörter|Seiten?|Blatt|Tage|Jahre?|Uhr)\b|\b(?:Rechnung|Invoice|Seite|Page)\b");
@@ -299,11 +316,20 @@ internal sealed partial class TextParties
         var current = cell;
         var belowSender = false;
 
+        // "Beacon House, 40 Weavers Way, Halifax HX1 5QW" below "PENNINE INSTRUMENTS LIMITED": the first piece is the name of a house, that of the company stands in the row above.
+        if (before.Count >= 2 && role == Role.None && !HasLegalForm(before[0]) && !_page.Rows[cell.Row].AfterGap && _page.Next(cell, -1, _skip) is { } over && HasLegalForm(over.Text) && Pieces(over.Text).Count == 1 && IsAddressLine(over.Text))
+        {
+            (party.Name, party.NameWhere) = (over.Text.Trim(), _page.Where(over));
+            (party.Street, party.StreetWhere) = (string.Join(", ", before), _page.Where(cell));
+            party.IsOneLine = true;
+            return over.Row;
+        }
+
         // A line that is complete (name, street, city) needs nothing from above; neither does one that a label starts.
         var nameFirst = before.Count >= 2 && !(before[0].Any(char.IsDigit) && !HasLegalForm(before[0])) || before.Count == 1 && !before[0].Any(char.IsDigit) && HasLegalForm(before[0]);
         if (!nameFirst && role == Role.None)
         {
-            while (lines.Count < 6 && (_page.Next(current, -1, _skip) ?? (current == cell ? null : _page.Next(cell with { Row = current.Row }, -1, _skip))) is { } cellAbove)
+            while (lines.Count < 6 && (_page.Next(current, -1, _skip) ?? (current == cell ? OnlyAbove(cell) : _page.Next(cell with { Row = current.Row }, -1, _skip))) is { } cellAbove)
             {
                 var (found, rest) = RoleOf(cellAbove.Text);
                 if (found != Role.None)
@@ -314,6 +340,10 @@ internal sealed partial class TextParties
                     {
                         lines.Add(cellAbove with { Text = rest });
                     }
+                    else if (!_page.HasColumns && cellAbove.Text.TrimEnd().EndsWith(':') && _page.Rows[cellAbove.Row].Cells is [_, var named] && IsAddressLine(named.Text))
+                    {
+                        lines.Add(named); // "Cliente:   Libreria snc", and the street begins at the edge again
+                    }
 
                     break;
                 }
@@ -322,6 +352,12 @@ internal sealed partial class TextParties
                 {
                     current = cellAbove;
                     continue;
+                }
+
+                // The country is the last line of the address before.
+                if (CountryOf(cellAbove.Text) is not null)
+                {
+                    break;
                 }
 
                 if (!IsAddressLine(cellAbove.Text))
@@ -387,6 +423,14 @@ internal sealed partial class TextParties
         return top;
     }
 
+    /// <summary>
+    /// Without columns nothing says to which of two blocks a row with a single cell belongs. But when a label stands beside the city ("2678 LX De Lier   Factuurnummer: 20261107"), the street above
+    /// it can only be that of the address.
+    /// </summary>
+    private TextCell? OnlyAbove(TextCell cell)
+        => !_page.HasColumns && cell is { Index: 0, Row: > 0 } && !_skip(cell.Row - 1) && _page.Rows[cell.Row].Cells is { Count: > 1 } cells && cells.Skip(1).All(c => c.Text.Contains(':', StringComparison.Ordinal))
+           && _page.Rows[cell.Row - 1].Cells is [var only] && IsAddressLine(only.Text) ? only : null;
+
     /// <summary>The name of a line that also says what somebody does ("Ute Beispiel · Rednerin").</summary>
     private static string NameOf(string line) => Regex.Split(line.Trim(), @"\s+[·•∙|]\s+")[0].Trim();
 
@@ -428,7 +472,7 @@ internal sealed partial class TextParties
             foreach (var cell in row.Cells)
             {
                 var (role, rest) = RoleOf(cell.Text);
-                if (role == Role.None || _parties.Any(p => p.Label == role && p.Places.Any(l => row.Index >= l.Top && row.Index <= l.Bottom)))
+                if (role == Role.None || _parties.Count >= 2 * MaxParties || _parties.Any(p => p.Label == role && p.Places.Any(l => row.Index >= l.Top && row.Index <= l.Bottom)))
                 {
                     continue;
                 }
@@ -481,7 +525,10 @@ internal sealed partial class TextParties
                 var (a, b) = (_parties[i], _parties[j]);
                 var sameAddress = a.Postcode is not null && a.Postcode == b.Postcode && (Key(a.Street) == Key(b.Street) || a.Street is null || b.Street is null);
                 var conflict = a.Label != b.Label && a.Label != Role.None && b.Label != Role.None;
-                if (conflict || !(sameAddress && (a.Name is null || b.Name is null || SameName(a, b) || ShortName(a, b)) || SameName(a, b) && (a.Postcode is null || b.Postcode is null)))
+
+                // The line of the sender over the address window can have another name than the letterhead ("FMO GmbH"); its street says that it is the same.
+                var senderLine = sameAddress && a.Street is not null && b.Street is not null && a.IsOneLine != b.IsOneLine && _parties.Any(p => p.IsBelowSender && p != a && p != b);
+                if (conflict || !(senderLine || sameAddress && (a.Name is null || b.Name is null || SameName(a, b) || ShortName(a, b)) || SameName(a, b) && (a.Postcode is null || b.Postcode is null)))
                 {
                     continue;
                 }
@@ -529,6 +576,13 @@ internal sealed partial class TextParties
             open.Remove(window);
         }
 
+        // The only address holds the id of somebody else than the sender, whose own id stands elsewhere: the paper has a picture for a letterhead, and the address is that of the customer.
+        if (Seller is null && Buyer is null && open.Count == 1 && TaxEvidence(open[0]) < 0)
+        {
+            Buyer = open[0];
+            return;
+        }
+
         if (Seller is null && open.Count > 0)
         {
             var ranked = open.Select(p => (Party: p, Score: SellerScore(p, open))).OrderByDescending(p => p.Score).ToList();
@@ -557,33 +611,112 @@ internal sealed partial class TextParties
     [GeneratedRegex(@"@|\bwww\.|(?<!\p{L})(?:tel|t[ée]l|telefon\p{L}*|phone|fon|mobil|fax)(?!\p{L})|\(\d{3}\)\s\d{3}-\d{4}", RegexOptions.IgnoreCase)]
     private static partial Regex ContactRegex();
 
+    [GeneratedRegex(@"(?<![\w.+\-])[\w.+\-]+@(?<d>[\w.\-]+)")]
+    private static partial Regex MailRegex();
+
+    [GeneratedRegex(@"kontoinhaber|account\s+(?:holder|name)|titulaire|titular|intestatario|payable\s+to", RegexOptions.IgnoreCase)]
+    private static partial Regex HolderRegex();
+
+    private List<string>? _mailDomains;
+    private List<string>? _holders;
+
+    /// <summary>The domains of the mail addresses of the text.</summary>
+    private List<string> MailDomains => _mailDomains ??= [.. _page.Rows.Select(r => MailRegex().Match(r.Text)).Where(m => m.Success).Select(m => m.Groups["d"].Value).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>The rows that name the holder of an account.</summary>
+    private List<string> Holders => _holders ??= [.. _page.Rows.Where(r => HolderRegex().IsMatch(r.Text)).Select(r => Key(r.Text)).Distinct(StringComparer.Ordinal)];
+
+    // ------------------------------------------------------------------------------------------------------------ whose tax id
+
+    /// <summary>A tax id of the text and where it stands.</summary>
+    /// <param name="Kind">V: a VAT id, with or without its country (P.IVA, NIF); C: a number of the company (SIRET, KvK); T: a German tax number, which only the sender prints.</param>
+    /// <param name="Block">The address it stands in or below; null when it stands somewhere else.</param>
+    /// <param name="OfBuyer">Its label says that it is that of the customer ("Ihre USt-IdNr.").</param>
+    private sealed record TaxId(char Kind, string Digits, TextRow Row, Party? Block, bool OfBuyer);
+
+    [GeneratedRegex(@"(?<!\p{L})(?:(?<t>steuer\s*-?\s*(?:nummer|nr)|st\.?\s*-?\s*nr)|(?<c>siret|siren|kvk|cvr|org\.?\s?-?\s?n(?:umme)?r)|(?<v>p\.?\s?iva|partita\s+iva|nif|cif|nip))(?!\p{L})\.?[\s:.\-]{0,4}(?:nr\.?|n[°º]|nummer)?[\s:.]{0,4}(?<id>[A-Z]{0,2}\d[\d /.\-]{4,20}\d)", RegexOptions.IgnoreCase)]
+    private static partial Regex TaxNumberRegex();
+
+    /// <summary>What is his own, said by the words before it.</summary>
+    [GeneratedRegex(@"(?<!\p{L})(?:ihre|your|votre|su|uw|vostra|kunden?|customer|client|cliente|klant|empfänger)(?!\p{L})", RegexOptions.IgnoreCase)]
+    public static partial Regex OfBuyerRegex();
+
+    [GeneratedRegex(@"(?<!\p{L})(?:iban|bic|swift|\p{L}*bank|sparkasse|\p{L}*kasse|geschäftsführer(?:in)?|gf|amtsgericht|registergericht|hr[ab]|handelsregister|steuernummer|steuer-nr|st\.-nr|sitz|rcs|capital|registered\s+(?:in|office)|company\s+(?:no|number)|kvk|cap\.?\s?soc|rea)(?!\p{L})", RegexOptions.IgnoreCase)]
+    private static partial Regex ImprintRegex();
+
+    /// <summary>Whether a row belongs to what a company prints about itself: its bank, its register, its managers.</summary>
+    public bool IsImprint(TextRow row) => ImprintRegex().IsMatch(row.Text) || Beside(row, -1) || Beside(row, 1);
+
+    private bool Beside(TextRow row, int step)
+        => _page.Rows.ElementAtOrDefault(row.Index + step) is { } other && !(step < 0 ? row : other).AfterGap && ImprintRegex().IsMatch(other.Text);
+
+    private List<TaxId>? _taxIds;
+
+    private List<TaxId> TaxIds => _taxIds ??= [.. _page.Rows.Where(r => !_skip(r.Index)).SelectMany(TaxIdsOf).Take(MaxTaxIds)];
+
+    private const int MaxTaxIds = 200;
+
+    private IEnumerable<TaxId> TaxIdsOf(TextRow row)
+    {
+        TaxId At(char kind, string id, int index)
+        {
+            var cell = row.Cells.Last(c => c.Start <= index || c.Index == 0);
+            return new TaxId(kind, string.Concat(id.Where(char.IsDigit)), row, _parties.FirstOrDefault(p => Belongs(p, row, index)), OfBuyerRegex().IsMatch(row.Text[cell.Start..Math.Max(cell.Start, index)]));
+        }
+
+        var found = TextValues.FindVatIds(row.Text).Where(v => !TextValues.IsValidIban(v.Id)).Select(v => At('V', v.Id, v.Index)).ToList();
+        found.AddRange(TaxNumberRegex().Matches(row.Text).Select(m => At(m.Groups["t"].Success ? 'T' : m.Groups["c"].Success ? 'C' : 'V', m.Groups["id"].Value, m.Groups["id"].Index)).Where(t => found.All(f => f.Digits != t.Digits)));
+        return found;
+    }
+
+    /// <summary>
+    /// What the tax ids say about an address: 3 for the sender, -3 for the customer. The sender has to print his own id, but it can stand in the foot of the page, far from his address. So an id in
+    /// an address is that of the sender only when no other one stands outside of all addresses; else that one is his, and the one in the address is the customer's (reverse charge names both).
+    /// A German tax number outside says less: many print it beside their VAT id, so it only keeps an address further down from being taken for the sender.
+    /// </summary>
+    private int TaxEvidence(Party party)
+    {
+        var own = TaxIds.Where(t => t.Block == party).ToList();
+        if (own.Count == 0 || own.Any(t => t.Kind == 'T'))
+        {
+            return own.Count > 0 || Near(party).Any(t => TaxRegex().IsMatch(t)) ? 3 : 0;
+        }
+
+        // The first nine digits of a SIRET are the SIREN; a P.IVA is the VAT id without its country.
+        static bool Same(TaxId a, TaxId b) => a.Digits == b.Digits || a.Kind == 'C' && b.Kind == 'C' && (a.Digits.StartsWith(b.Digits, StringComparison.Ordinal) || b.Digits.StartsWith(a.Digits, StringComparison.Ordinal));
+        var others = TaxIds.Where(t => t.Block is null).ToList();
+        if (own.Any(t => t.OfBuyer || others.Any(o => o.OfBuyer && Same(o, t))))
+        {
+            return -3;
+        }
+
+        others.RemoveAll(o => o.OfBuyer);
+        return others.Any(o => own.Any(t => Same(o, t))) ? 3
+            : others.Any(o => own.Any(t => t.Kind == o.Kind)) ? -3
+            : others.Any(o => o.Kind == 'T') && _parties.Any(p => p.Places[0].Anchor.Row < party.Places[0].Anchor.Row) ? 0
+            : 3;
+    }
+
+    /// <summary>The texts of the block of an address, from the row of its city down.</summary>
+    private List<string> Near(Party party)
+        => [.. party.Places.SelectMany(p => Enumerable.Range(p.Anchor.Row, p.Bottom - p.Anchor.Row + 1).Select(r => (Row: _page.Rows[r], p.Anchor)))
+            .Select(p => p.Row.Index == p.Anchor.Row ? p.Anchor.Text : _page.InColumn(p.Anchor, p.Row)?.Text ?? string.Empty)];
+
     private int SellerScore(Party party, List<Party> all)
     {
         var score = party.IsOneLine ? 2 : 0;
         score += party.Places.Count > 1 ? 1 : 0;
         score += party.Places[0].Anchor.Row == all.Min(p => p.Places[0].Anchor.Row) && party.Places[0].Anchor.Index == 0 ? 1 : 0;
-        var near = party.Places.SelectMany(p => Enumerable.Range(p.Anchor.Row, p.Bottom - p.Anchor.Row + 1).Select(r => (Row: _page.Rows[r], p.Anchor)))
-            .Select(p => p.Row.Index == p.Anchor.Row ? p.Anchor.Text : _page.InColumn(p.Anchor, p.Row)?.Text ?? string.Empty).ToList();
-        score += near.Any(t => TaxRegex().IsMatch(t)) ? 3 : 0;
+        var near = Near(party);
+        score += TaxEvidence(party);
         score += near.Any(t => ContactRegex().IsMatch(t)) ? 3 : 0;
         score += near.Any(t => t.Contains("IBAN", StringComparison.OrdinalIgnoreCase)) ? 2 : 0;
 
         // The name is also the holder of the account, or part of the mail address.
         var name = Key(party.Name);
         var inAddress = party.Name is null ? [] : Regex.Matches(party.Name, @"\p{L}{5,}").Select(m => m.Value.ToLowerInvariant()).ToList();
-        foreach (var row in _page.Rows)
-        {
-            if (Regex.Match(row.Text, @"[\w.+\-]+@(?<d>[\w.\-]+)") is { Success: true } mail && inAddress.Any(w => mail.Groups["d"].Value.Contains(w, StringComparison.OrdinalIgnoreCase)))
-            {
-                score += 2;
-                break;
-            }
-        }
-
-        if (name.Length > 5 && _page.Rows.Any(r => Regex.IsMatch(r.Text, @"kontoinhaber|account\s+(?:holder|name)|titulaire|titular|intestatario|payable\s+to", RegexOptions.IgnoreCase) && Key(r.Text).Contains(name, StringComparison.Ordinal)))
-        {
-            score += 3;
-        }
+        score += inAddress.Any(w => MailDomains.Any(d => d.Contains(w, StringComparison.OrdinalIgnoreCase))) ? 2 : 0;
+        score += name.Length > 5 && Holders.Any(h => h.Contains(name, StringComparison.Ordinal)) ? 3 : 0;
 
         // Side by side at the top: the sender stands on the right of the address window.
         if (party.Places[0].Anchor.Index > 0 && all.Any(o => o != party && o.Places[0].Anchor.Row == party.Places[0].Anchor.Row && o.Places[0].Anchor.Index == 0))

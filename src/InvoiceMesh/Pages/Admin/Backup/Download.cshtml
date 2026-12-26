@@ -6,7 +6,7 @@
     <im-card>
         <im-summary title="Das hat nicht geklappt." />
         <mat-field name="Scope" label="Inhalt" kind="radios" value="@Model.Scope.ToString()" options="ScopeChoices.All" full="true" />
-        <im-input name="Passphrase" label="Passwort (optional)" type="password" autocomplete="new-password" hint="Ohne Passwort kann jeder die Datei lesen, und gespeicherte Zugangsdaten fehlen darin." />
+        <im-input name="Passphrase" label="Passwort (optional)" type="password" autocomplete="new-password" hint="Ohne Passwort kann jeder die Datei lesen, und zweite Faktoren und gespeicherte Passwörter fehlen darin." />
     </im-card>
     <im-buttons save-text="Herunterladen" save-icon="download" back-href="/Admin/Backup" />
 </form>

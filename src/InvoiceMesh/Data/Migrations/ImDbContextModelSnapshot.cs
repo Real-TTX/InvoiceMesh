@@ -1268,6 +1268,10 @@ namespace InvoiceMesh.Data.Migrations
                     b.Property<long?>("RevisionId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("Rules")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");

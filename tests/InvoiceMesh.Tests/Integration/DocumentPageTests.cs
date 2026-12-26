@@ -199,13 +199,21 @@ public sealed class DocumentPageTests(AppFixture app) : IClassFixture<AppFixture
         await CorrectAsync("BT-22", "Danke");
         Assert.False(await IsOpenAsync());
 
-        // a slip of the pen: nobody has confirmed the error it makes
+        // a slip of the pen: the totals contradict each other now (a warning on paper), and nobody has confirmed that
         await CorrectAsync("BT-112", "999.99");
         Assert.True(await IsOpenAsync());
 
-        // confirmed as it is, with the error: a change that adds none leaves it done
+        // confirmed as it is: a change that adds nothing wrong leaves it done
         await ChangeAsync((s, c) => s.MarkReviewedAsync(c.Doc));
         await CorrectAsync("BT-22", "Vielen Dank");
+        Assert.Contains((await LoadAsync(id)).ValidationReport!.Findings, InvoiceMesh.Core.Validation.SemanticValidator.NeedsAPerson);
+        Assert.False(await IsOpenAsync());
+
+        // the same with an error
+        await CorrectAsync("BT-1", "");
+        Assert.True(await IsOpenAsync());
+        await ChangeAsync((s, c) => s.MarkReviewedAsync(c.Doc));
+        await CorrectAsync("BT-22", "Danke");
         Assert.True((await LoadAsync(id)).Doc.ErrorCount > 0);
         Assert.False(await IsOpenAsync());
 

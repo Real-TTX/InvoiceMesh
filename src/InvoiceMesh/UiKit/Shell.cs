@@ -148,7 +148,7 @@ public sealed class ShellFactory(ICurrentUser user, NavCounts counts, IHttpConte
         new("Protokolle",
         [
             new("Aktivität", "/Admin/Activity", "activity"),
-            new("System", "/Admin/System", "server"),
+            new("Zustand", "/Admin/System", "server"),
         ]),
     ]);
 

@@ -93,6 +93,12 @@ public sealed class SpecificationRegistry
         new(En16931 + "#", true, "EN 16931", "Unbekannte Spezialisierung", "2017", RuleSets.En16931, Both, "Eine CIUS oder Erweiterung, die InvoiceMesh nicht kennt: geprüft wird nach EN 16931"),
     ];
 
+    /// <summary>
+    /// What the plain identifier of EN 16931 stands for inside a PDF (the reader decides it): the profile most senders of ZUGFeRD and Factur-X use. It shares its identifier with EN 16931,
+    /// so it is no entry of the registry; a list of what can be read names it.
+    /// </summary>
+    public static readonly Specification HybridEn16931 = new(En16931, false, "ZUGFeRD / Factur-X", "EN 16931 (Comfort)", "2.x / 1.0", RuleSets.En16931, Cii, "In einer PDF-Datei");
+
     private readonly IReadOnlyList<Specification> _all;
 
     public SpecificationRegistry(IEnumerable<Specification>? custom = null)

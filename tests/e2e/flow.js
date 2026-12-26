@@ -123,6 +123,53 @@ function fail(message) {
     if (before === 0 || after !== before) fail(`typing on ${form} saved something: ${before} entries before, ${after} after`);
   }
 
+  // a field gets two sources and a change by clicking, nothing is typed into the pickers and no page is loaded in between; saved, it still has them
+  const pick = async (picker, choice, list, count) => {
+    await page.click(`#${picker}-trigger`);
+    await page.click(`.mat-picker__panel:visible [role=option]:has-text("${choice}")`);
+    await page.waitForFunction(([s, n]) => document.querySelectorAll(s).length === n, [list, count], { timeout: 5000 }).catch(() => fail(`choosing "${choice}" does not add it`));
+  };
+  const chosen = selector => page.$$eval(selector, inputs => inputs.map(i => i.value).join(' '));
+  await open('/Schemas/Field?id=1&group=invoice');
+  await pick('Rule_NewSource', 'Verwendungszweck', '[name="Rule.Sources"]', 1);
+  await pick('Rule_NewSource', 'Bestellnummer', '[name="Rule.Sources"]', 2);
+  await page.click('#more-value > summary');
+  await pick('Rule_NewStep', 'Text ersetzen', '[name="Rule.Steps.Index"]', 1);
+  await page.fill('[name="Rule.Steps[0].Arg"]', 'RE-');
+  await page.fill('#Input_Label', 'Geklickt');
+  await submit('form[data-live-rule] button.mat-btn--primary');
+  await submit('a[href*="group=invoice"]:has-text("Geklickt")');
+  const kept = [await chosen('[name="Rule.Sources"]'), await chosen('[name="Rule.Steps[0].Op"]'), await chosen('[name="Rule.Steps[0].Arg"]')].join(' ');
+  if (kept !== 'bt:BT-83 bt:BT-13 text RE-') fail(`the field that was clicked together has "${kept}" after saving`);
+  await page.click('form[data-live-rule] button.mat-btn--danger');
+  await submit('.mat-dialog:visible .mat-btn--danger');
+
+  // a check leaves the form as it is: the password that was typed is still there when the target is saved afterwards
+  await open('/Admin/Backup/Targets/Edit');
+  for (const [field, value] of [['Name', 'Nicht da'], ['Host', '127.0.0.9'], ['Share', 'sicherung'], ['Password', 'Start12345']]) await page.fill('#Input_' + field, value);
+  for (const button of ['button[formaction*="handler=Test"]', 'form[data-in-place] button.mat-btn--primary']) {
+    await page.click(button);
+    await page.waitForSelector('[data-check-result] .mat-alert--danger', { timeout: 20000 });
+    if (await page.inputValue('#Input_Password') !== 'Start12345') fail('the check of a target empties its password');
+    if (button.includes('Test')) await page.dispatchEvent('#Input_Name', 'input'); // the answer goes as soon as something is typed
+  }
+
+  const noSideways = async path => {
+    const wide = await page.evaluate(() => { const m = document.querySelector('.mat-main') || document.scrollingElement; return m.scrollWidth - m.clientWidth; });
+    if (wide > 1) fail(`${path} scrolls sideways by ${wide} px at ${width} px`);
+  };
+
+  // a key of the API: the page that shows it once, and the same page later
+  await open('/Admin/ApiKeys/Edit');
+  await page.fill('[name="Input.Name"]', 'Nur zum Test');
+  await submit('form.mat-form button.mat-btn--primary');
+  if (!/^im_/.test(await page.inputValue('#new-key').catch(() => ''))) fail('a new key is not shown');
+  await noSideways('/Admin/ApiKeys/Edit with the new key');
+  await page.reload({ waitUntil: 'load' });
+  await noSideways('/Admin/ApiKeys/Edit of a key');
+  await page.click('form.mat-form button.mat-btn--danger');
+  await submit('.mat-dialog:visible .mat-btn--danger');
+
   // every page that can be reached by a link, one of each kind; the documents one by one
   const seen = new Map();
   const queue = ['/', '/Invoices', '/Invoices/Upload', '/Schemas', '/Mappings', '/Exports', '/Formats', '/About', '/Account/Profile', '/Admin/System'];
@@ -140,8 +187,7 @@ function fail(message) {
     if (seen.has(kind(url)) || /^\/(files|api|s|lib|css|js|img)\//i.test(url.pathname) || /Logout|handler=|external/i.test(path)) continue;
     seen.set(kind(url), path);
     await open(path);
-    const wide = await page.evaluate(() => { const m = document.querySelector('.mat-main') || document.scrollingElement; return m.scrollWidth - m.clientWidth; });
-    if (wide > 1) fail(`${path} scrolls sideways by ${wide} px at ${width} px`);
+    await noSideways(path);
     if (shots) {
       // the shell scrolls inside .mat-main: the viewport is made as tall as the content for a picture of the whole page
       const size = page.viewportSize();

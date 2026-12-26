@@ -397,10 +397,13 @@ public static class MappingEngine
         };
     }
 
-    /// <summary>An amount is the same however it is written ("100" and "100,00"), a date too; the number of an invoice is a text, and "0815" is not "815".</summary>
+    /// <summary>
+    /// An amount is the same however it is written ("100" and "100,00"), a date too; the number of an invoice is a text, and "0815" is not "815". What InvoiceMesh writes about a file may
+    /// be compared with the word the pages show for it.
+    /// </summary>
     private static bool Same(string source, string value, Notation notation, string expected)
     {
-        if (string.Equals(value, expected, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(value, expected, StringComparison.OrdinalIgnoreCase) || (value.Length > 0 && string.Equals(SourceName.ValueOf(source, value), expected, StringComparison.OrdinalIgnoreCase)))
         {
             return true;
         }
