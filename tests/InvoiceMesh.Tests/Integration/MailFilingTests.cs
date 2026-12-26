@@ -351,6 +351,25 @@ public sealed class MailFilingTests(AppFixture app) : IClassFixture<AppFixture>
     }
 
     [ImapFact]
+    public async Task Switched_off_forgets_those_that_would_have_gone_there_with_another_one_too()
+    {
+        var box = await BoxAsync();
+        var xml = Incomplete("FA-ABL-30");
+        await PostAsync(box, "Zweimal", ("a.xml", xml), ("b.xml", [.. xml, (byte)'\n']));
+        var documents = await FetchAsync(box);
+        await FileAsync(box);
+        Assert.Equal(documents[0].Id, (await RowAsync(documents[1].Id)).CoveredById);
+        await app.WithScopeAsync(async sp =>
+        {
+            var intake = sp.GetRequiredService<IntakeService>();
+            var source = (await intake.FindAsync(box.Id))!;
+            source.FileFolder = null;
+            await intake.SaveAsync(source);
+        });
+        Assert.Equal(0, await app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().MailFiling.IgnoreQueryFilters().CountAsync(f => f.IntakeSourceId == box.Id)));
+    }
+
+    [ImapFact]
     public async Task What_nothing_could_be_read_of_is_still_said_after_a_person_confirmed_it()
     {
         var box = await BoxAsync();
@@ -394,6 +413,8 @@ public sealed class MailFilingTests(AppFixture app) : IClassFixture<AppFixture>
         await ConfirmAsync(paper.Id);
         await FileAsync(box);
         Assert.Equal(2, (await MailsAsync(box)).Count);
+        using var admin = await AdminAsync();
+        Assert.Contains("Im Postfach liegt die XRechnung des gelöschten Belegs.", await AppFixture.TextAsync(admin, $"/Invoices/Details?id={paper.Id}"), StringComparison.Ordinal);
     }
 
     [ImapFact]
@@ -447,6 +468,101 @@ public sealed class MailFilingTests(AppFixture app) : IClassFixture<AppFixture>
         await FileAsync(box);
         Assert.Equal(3, (await MailsAsync(box)).Count);
         Assert.Equal(0, (await OverviewAsync(box)).Waiting);
+    }
+
+    [ImapFact]
+    public async Task One_that_was_corrected_before_takes_the_place_of_a_deleted_one_with_all_the_others()
+    {
+        var box = await BoxAsync();
+        var (made, _) = await app.CreateDocumentAsync("ABL-27");
+        var xml = Sample("RE-ABL-27");
+        await PostAsync(box, "Dreimal", ("a.xml", xml), ("b.xml", [.. xml, (byte)'\n']), ("c.pdf", await PdfOfAsync(made.Id)));
+        var documents = await FetchAsync(box);
+        long Id(string name) => documents.Single(d => d.FileName == name).Id;
+        await CorrectAsync(Id("b.xml"), ("BT-10", "991-NEU-06"));
+        await FileAsync(box);
+        Assert.Single(await MailsAsync(box));
+        Assert.Equal((Id("a.xml"), Id("a.xml")), ((await RowAsync(Id("b.xml"))).CoveredById!.Value, (await RowAsync(Id("c.pdf"))).CoveredById!.Value));
+
+        await DeleteAsync(Id("a.xml"));
+        await FileAsync(box);
+        var mails = await MailsAsync(box);
+        Assert.Equal(2, mails.Count);
+        Assert.StartsWith("Geändert: ", mails[1].Message.Subject, StringComparison.Ordinal);
+        Assert.Contains("991-NEU-06", Encoding.UTF8.GetString(BytesOf(mails[1].Message, 0)), StringComparison.Ordinal);
+        Assert.Equal(Id("b.xml"), (await RowAsync(Id("c.pdf"))).CoveredById);
+        Assert.Equal(0, (await OverviewAsync(box)).Waiting);
+    }
+
+    [ImapFact]
+    public async Task Another_number_makes_the_second_of_two_equal_ones_an_invoice_of_its_own()
+    {
+        var box = await BoxAsync();
+        var xml = Sample("RE-ABL-28");
+        await PostAsync(box, "Zweimal", ("a.xml", xml), ("b.xml", [.. xml, (byte)'\n']));
+        var documents = await FetchAsync(box);
+        await FileAsync(box);
+        Assert.Single(await MailsAsync(box));
+        await CorrectAsync(documents[1].Id, ("BT-1", "RE-ABL-28-B"));
+        await FileAsync(box);
+        var mails = await MailsAsync(box);
+        Assert.Equal(2, mails.Count);
+        Assert.StartsWith("Rechnung RE-ABL-28-B", mails[1].Message.Subject, StringComparison.Ordinal);
+
+        // It was a mistake. The mail with that number lies there, so the right one follows it.
+        await CorrectAsync(documents[1].Id, ("BT-1", "RE-ABL-28"));
+        await FileAsync(box);
+        mails = await MailsAsync(box);
+        Assert.Equal(3, mails.Count);
+        Assert.StartsWith("Geändert: Rechnung RE-ABL-28 ·", mails[2].Message.Subject, StringComparison.Ordinal);
+        Assert.Contains("Diese XRechnung ersetzt die E-Mail vom", mails[2].Message.TextBody, StringComparison.Ordinal);
+    }
+
+    [ImapFact]
+    public async Task Another_number_of_the_one_that_goes_there_does_not_make_two_of_them()
+    {
+        var box = await BoxAsync();
+        var xml = Sample("RE-ABL-31");
+        await PostAsync(box, "Zweimal", ("a.xml", xml), ("b.xml", [.. xml, (byte)'\n']));
+        var documents = await FetchAsync(box);
+        await CorrectAsync(documents[0].Id, ("BT-1", "RE-ABL-31-NEU"));
+        await FileAsync(box);
+        Assert.StartsWith("Rechnung RE-ABL-31-NEU", Assert.Single(await MailsAsync(box)).Message.Subject, StringComparison.Ordinal);
+        Assert.Equal(documents[0].Id, (await RowAsync(documents[1].Id)).CoveredById);
+    }
+
+    [ImapFact]
+    public async Task A_number_that_was_read_wrongly_counts_no_more_when_the_printed_one_is_entered()
+    {
+        var box = await BoxAsync();
+        var (made, _) = await app.CreateDocumentAsync("ABL-29");
+        await PostAsync(box, "Beides", ("schluss.pdf", await PdfOfAsync(made.Id)), ("rechnung.xml", Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Sample("RE-ABL-29")) + "\n")));
+        var documents = await FetchAsync(box);
+        var (paper, data) = (documents.Single(d => d.FileName == "schluss.pdf").Id, documents.Single(d => d.FileName == "rechnung.xml").Id);
+
+        // a final invoice that names the other one: the reader took that number for its own
+        await app.WithScopeAsync(async sp =>
+        {
+            var db = sp.GetRequiredService<ImDbContext>();
+            var doc = await db.Invoice.SingleAsync(i => i.Id == paper);
+            var extraction = await db.InvoiceExtraction.SingleAsync(e => e.Id == doc.CurrentExtractionId);
+            var read = CoreJson.Deserialize<SemanticDocument>(extraction.SemanticJson);
+            read.Fields["BT-1"] = new SemanticValue("RE-ABL-29", Confidence.Medium);
+            (extraction.SemanticJson, doc.InvoiceNumber) = (CoreJson.Serialize(read), "RE-ABL-29");
+            extraction.Text += "\nSchlussrechnung SR-29";
+            await db.SaveChangesAsync();
+        });
+        await FileAsync(box);
+        Assert.Equal(data, (await RowAsync(paper)).CoveredById);
+
+        // One that is not printed there is a wish of the person, and the paper stays the one of the XML.
+        await CorrectAsync(paper, ("BT-1", "INTERN-4711"));
+        await FileAsync(box);
+        Assert.Equal(data, (await RowAsync(paper)).CoveredById);
+        await CorrectAsync(paper, ("BT-1", "SR-29"));
+        await FileAsync(box);
+        Assert.Null((await RowAsync(paper)).CoveredById);
+        Assert.Equal(1, (await OverviewAsync(box)).Waiting);
     }
 
     [ImapFact]
@@ -535,10 +651,10 @@ public sealed class MailFilingTests(AppFixture app) : IClassFixture<AppFixture>
         Assert.Single(await MailsAsync(box));
         Assert.Equal("Datei gibt es schon: bestätigen oder löschen.", Assert.Single((await OverviewAsync(box)).Next).Text);
 
+        // it is said to lie there since the mail that does
         await ConfirmAsync(second.Id);
         await FileAsync(box);
-        Assert.Single(await MailsAsync(box));
-        Assert.NotNull((await RowAsync(second.Id)).FiledDate);
+        Assert.Equal(Assert.Single(await MailsAsync(box)).Message.Date.UtcDateTime, (await RowAsync(second.Id)).FiledDate);
         Assert.Equal(0, (await OverviewAsync(box)).Waiting);
     }
 
@@ -687,12 +803,18 @@ public sealed class MailFilingTests(AppFixture app) : IClassFixture<AppFixture>
         var documents = new List<InvoiceDocument>();
         foreach (var number in numbers)
         {
-            var filing = new MailFiling { IntakeSourceId = id, MailId = -Random.Shared.Next(1, int.MaxValue), Subject = "Rechnung", Sender = "lieferant@example.test" };
-            var added = await app.WithScopeAsync(async sp => (await sp.GetRequiredService<InvoiceService>().AddAsync(Sample(number), number + ".xml", InvoiceSource.Mail, null, default, filing)).Document.Id);
-            documents.Add((await app.ProcessedAsync(added)).Document);
+            documents.Add(await CameAsync(id, number));
         }
 
         return (new Box("127.0.0.1", server.Port, "stur@example.test", id), documents);
+    }
+
+    /// <summary>A document as it comes out of a mail of its own.</summary>
+    private async Task<InvoiceDocument> CameAsync(long source, string number)
+    {
+        var filing = new MailFiling { IntakeSourceId = source, MailId = -Random.Shared.Next(1, int.MaxValue), Subject = "Rechnung", Sender = "lieferant@example.test" };
+        var added = await app.WithScopeAsync(async sp => (await sp.GetRequiredService<InvoiceService>().AddAsync(Sample(number), number + ".xml", InvoiceSource.Mail, null, default, filing)).Document.Id);
+        return (await app.ProcessedAsync(added)).Document;
     }
 
     [DatabaseFact]
@@ -730,8 +852,9 @@ public sealed class MailFilingTests(AppFixture app) : IClassFixture<AppFixture>
         await using var server = new StubbornMailServer();
         var (box, documents) = await StubbornAsync(server, "RE-STUR-10", "RE-STUR-11");
         await app.WaitForQueueAsync();
-        var key = await app.WithScopeAsync(async sp => (await GeneratedFiles.CurrentXRechnung(sp.GetRequiredService<ImDbContext>()).Include(f => f.StoredFile).FirstAsync(f => f.InvoiceId == documents[0].Id)).StoredFile!.StorageKey);
-        await using (new FileStream(Path.Combine(app.DataDir, "files", key.Split(':')[1]), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        var (file, key) = await XRechnungOfAsync(documents[0].Id);
+        var path = Path.Combine(app.DataDir, "files", key.Split(':')[1]);
+        await using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
             await FileAsync(box);
         }
@@ -740,7 +863,39 @@ public sealed class MailFilingTests(AppFixture app) : IClassFixture<AppFixture>
         var row = await RowAsync(documents[0].Id);
         Assert.Equal((1, "Eine Datei des Belegs fehlt im Speicher oder ist nicht lesbar."), (row.Attempts, row.Message));
         Assert.True((await SourceAsync(box)).FilingOk);
+
+        // half a file is none
+        var whole = await File.ReadAllBytesAsync(path);
+        await File.WriteAllBytesAsync(path, whole[..(whole.Length / 2)]);
+        await TryAgainAsync(row);
+        await FileAsync(box);
+        row = await RowAsync(documents[0].Id);
+        Assert.Equal((1, "Eine Datei des Belegs fehlt im Speicher oder ist nicht lesbar."), (row.Attempts, row.Message));
+        await File.WriteAllBytesAsync(path, whole);
+
+        // Nor does one that lies on a NAS nobody uses any more hold up another one, and it is said.
+        await MoveToAsync("smb:" + key.Split(':')[1]);
+        await CameAsync(box.Id, "RE-STUR-16");
+        await TryAgainAsync(row);
+        await FileAsync(box);
+        Assert.Equal(2, server.Taken.Count);
+        row = await RowAsync(documents[0].Id);
+        Assert.Equal((1, "Eine Datei des Belegs liegt noch in einem Speicher, der nicht mehr erreichbar ist."), (row.Attempts, row.Message));
+
+        await MoveToAsync(key);
+        await TryAgainAsync(row);
+        await FileAsync(box);
+        Assert.Equal(3, server.Taken.Count);
+
+        Task MoveToAsync(string to) => app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().StoredFile.Where(f => f.Id == file).ExecuteUpdateAsync(s => s.SetProperty(f => f.StorageKey, to)));
+        Task TryAgainAsync(MailFiling of) => app.WithScopeAsync(sp => sp.GetRequiredService<ImDbContext>().MailFiling.Where(f => f.Id == of.Id).ExecuteUpdateAsync(s => s.SetProperty(f => f.Attempts, 0).SetProperty(f => f.NextTryDate, (DateTime?)null)));
     }
+
+    private Task<(long Id, string Key)> XRechnungOfAsync(long invoice) => app.WithScopeAsync(async sp =>
+    {
+        var file = (await GeneratedFiles.CurrentXRechnung(sp.GetRequiredService<ImDbContext>()).Include(f => f.StoredFile).FirstAsync(f => f.InvoiceId == invoice)).StoredFile!;
+        return (file.Id, file.StorageKey);
+    });
 
     [DatabaseFact]
     public async Task An_invoice_no_PDF_view_can_be_made_of_comes_without_one()
@@ -803,7 +958,7 @@ public sealed class MailFilingTests(AppFixture app) : IClassFixture<AppFixture>
         await app.WithScopeAsync(sp => sp.GetRequiredService<MailFilingService>().RunDueAsync());
         Assert.Equal(2, server.Offered);
 
-        // its next try is the next one of an invoice, and when nobody wants one there any more nothing is wrong
+        // the page names the next try of an invoice, and when nobody wants one there any more nothing is wrong
         foreach (var doc in documents.Skip(2))
         {
             await DeleteAsync(doc.Id);
@@ -812,8 +967,21 @@ public sealed class MailFilingTests(AppFixture app) : IClassFixture<AppFixture>
         await RunDueAsync(box);
         source = await SourceAsync(box);
         Assert.False(source.FilingOk);
-        Assert.InRange(source.FilingNextDate!.Value, DateTime.UtcNow.AddMinutes(4), DateTime.UtcNow.AddMinutes(6));
+        Assert.InRange((await OverviewAsync(box)).NextTry!.Value, DateTime.UtcNow.AddMinutes(4), DateTime.UtcNow.AddMinutes(6));
         Assert.Equal(2, server.Offered);
+
+        // One more that is refused alone does not make it a mailbox that works.
+        await CameAsync(box.Id, "RE-STUR-18");
+        await app.WithScopeAsync(sp => sp.GetRequiredService<MailFilingService>().RunDueAsync());
+        Assert.Equal(3, server.Offered);
+        Assert.False((await SourceAsync(box)).FilingOk);
+
+        // Another one does not wait for them: they may be what the mailbox does not like.
+        server.Answer = mail => mail.Contains("RE-STUR-17", StringComparison.Ordinal) ? "OK" : "NO not today";
+        await CameAsync(box.Id, "RE-STUR-17");
+        await app.WithScopeAsync(sp => sp.GetRequiredService<MailFilingService>().RunDueAsync());
+        Assert.Contains("RE-STUR-17", Assert.Single(server.Taken), StringComparison.Ordinal);
+        Assert.True((await SourceAsync(box)).FilingOk);
         await DeleteAsync(documents[0].Id);
         await DeleteAsync(documents[1].Id);
         await RunDueAsync(box);

@@ -95,8 +95,8 @@ three widths, and publishes only then.
   `SecretProtector.Require`, never `Unprotect`. Uploads and the API take several files with `IntakeService.AddAllAsync`; `AutomationStatus` says what failed for start page and health. A document is claimed for processing by one `UPDATE … WHERE Status = Queued`; one whose
   processing was cut off twice is not tried a third time.
 - **Filing into a mailbox**: an invoice that does not get there must stand somewhere a person looks, and none may lie there twice. The mail is only written down after the server took it; its Message-Id
-  (`FilingMail.IdOf`) is how the next run finds it. Two documents of a mail are the same invoice only when it is certain (`HybridCheck.IsTextOf`), and stay the same when one of them is corrected.
-  One document never holds up the others: what goes wrong with its own files counts at its row (`MailFiling.Attempts`), only the mailbox itself ends a run. Mails that lie there are never touched, and
+  (`FilingMail.IdOf`) is how the next run finds it. Two documents of a mail are the same invoice only when it is certain (`HybridCheck.IsTextOf`), and stay the same when one of them is corrected, unless a person gives one another number.
+  One document never holds up the others: what goes wrong with its own files counts at its row (`MailFiling.Attempts`) and never moves the next run of the mailbox; only the mailbox itself ends a run. Mails that lie there are never touched, and
   `MailboxReader` never takes one of ours in.
 - Files that people send in are hostile until proven otherwise: limits in `UploadLimits` and `InvoiceReader`, no DTD, the reader process, `FileResults.SendAsync` for everything that is sent back.
 

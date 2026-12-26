@@ -14,6 +14,9 @@ public sealed record BulkResult(int Done, int Skipped)
     public IReadOnlyList<long> Ids { get; init; } = [];
 }
 
+/// <summary>The document whose XRechnung is in the mailbox, or gets there, instead of the one of another document of the same mail.</summary>
+public sealed record FiledInstead(long Id, bool IsDeleted);
+
 /// <summary>The list of the documents: its views, what a search looks at, the filters, and the actions for several documents at once.</summary>
 public sealed class DocumentListService(ImDbContext db, InvoiceService invoices)
 {
@@ -72,9 +75,14 @@ public sealed class DocumentListService(ImDbContext db, InvoiceService invoices)
     /// <summary>Whether one document is among them.</summary>
     public Task<bool> IsIncompleteForMailboxAsync(long id, CancellationToken ct = default) => Automation.MailFilings.Incomplete(db).AnyAsync(d => d.Id == id, ct);
 
-    /// <summary>The document of the same mail that is the same invoice and whose XRechnung goes into the mailbox instead of the one of this document; null when there is none.</summary>
-    public Task<long?> FiledInsteadAsync(long id, CancellationToken ct = default)
-        => db.MailFiling.Where(f => f.InvoiceId == id && db.IntakeSource.Any(s => s.Id == f.IntakeSourceId && s.FileFolder != null) && db.Invoice.Any(i => i.Id == f.CoveredById)).Select(f => f.CoveredById).FirstOrDefaultAsync(ct);
+    /// <summary>
+    /// The document of the same mail that is the same invoice and whose XRechnung goes into the mailbox instead of the one of this document; null when there is none. One that was deleted counts when
+    /// its XRechnung lies there.
+    /// </summary>
+    public Task<FiledInstead?> FiledInsteadAsync(long id, CancellationToken ct = default)
+        => db.MailFiling.IgnoreQueryFilters().Where(f => f.InvoiceId == id && db.IntakeSource.Any(s => s.Id == f.IntakeSourceId && s.FileFolder != null))
+            .SelectMany(f => db.Invoice.Where(i => i.Id == f.CoveredById && (i.UpdateState != UpdateState.Deleted || db.MailFiling.Any(o => o.InvoiceId == i.Id && o.FiledDate != null))))
+            .Select(i => new FiledInstead(i.Id, i.UpdateState == UpdateState.Deleted)).FirstOrDefaultAsync(ct);
 
     /// <summary>When the XRechnung of a document was put into the mailbox it came from; null when it was not.</summary>
     public Task<DateTime?> FiledDateAsync(long id, CancellationToken ct = default) => db.MailFiling.Where(f => f.InvoiceId == id).MaxAsync(f => f.FiledDate, ct);

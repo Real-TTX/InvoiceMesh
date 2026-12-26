@@ -13,7 +13,8 @@ public sealed record FilingLine(string Name, string Text, string Url);
 /// <param name="Waiting">How many documents do not lie in the folder yet.</param>
 /// <param name="Next">The first of them, each with the reason: those the mailbox did not take, then the oldest.</param>
 /// <param name="Filed">What was put there last.</param>
-public sealed record FilingOverview(int Waiting, IReadOnlyList<FilingLine> Next, IReadOnlyList<FilingLine> Filed);
+/// <param name="NextTry">When the first of those the mailbox did not take is tried again; null when there is one that goes with the next run.</param>
+public sealed record FilingOverview(int Waiting, IReadOnlyList<FilingLine> Next, IReadOnlyList<FilingLine> Filed, DateTime? NextTry);
 
 /// <summary>Says for a mailbox which finished XRechnungen lie in its folder and what the others wait for.</summary>
 public sealed class MailFilingOverview(ImDbContext db)
@@ -31,10 +32,13 @@ public sealed class MailFilingOverview(ImDbContext db)
         }).ToListAsync(ct);
         var filed = await db.MailFiling.AsNoTracking().Where(f => f.IntakeSourceId == sourceId && f.FiledDate != null).OrderByDescending(f => f.FiledDate).ThenByDescending(f => f.Id).Take(Shown)
             .Select(f => new { f.FiledDate, f.Number, Doc = f.Invoice! }).ToListAsync(ct);
+        var finished = db.Invoice.Where(DocumentViews.Done).Where(i => i.XRechnungReady);
+        var tried = waiting.Where(f => finished.Any(i => i.Id == f.InvoiceId));
         return new FilingOverview(
             await waiting.CountAsync(ct),
             [.. next.Select(n => Line(n.Filing, n.Doc, n.OthersBusy, n.HasFile))],
-            [.. filed.Select(f => new FilingLine(NameOf(f.Doc), Fmt.Moment(f.FiledDate) + (f.Number > 1 ? ", geändert" : ""), $"/Invoices/Details?id={f.Doc.Id}"))]);
+            [.. filed.Select(f => new FilingLine(NameOf(f.Doc), Fmt.Moment(f.FiledDate) + (f.Number > 1 ? ", geändert" : ""), $"/Invoices/Details?id={f.Doc.Id}"))],
+            await tried.AnyAsync(f => f.NextTryDate == null, ct) ? null : await tried.MinAsync(f => f.NextTryDate, ct));
     }
 
     /// <summary>How many documents of a mailbox do not lie in the folder yet: they never get there when it is taken away.</summary>

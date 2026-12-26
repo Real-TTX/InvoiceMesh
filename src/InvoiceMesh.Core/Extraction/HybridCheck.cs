@@ -42,6 +42,9 @@ public static partial class HybridCheck
         => text is not null && total is { } amount && Compact(number ?? "") is { Length: > 0 } digits && text.Count(char.IsLetterOrDigit) >= 100
            && Compact(text).Contains(digits, StringComparison.OrdinalIgnoreCase) && HasAmount(text, amount);
 
+    /// <summary>Whether this number is printed somewhere in the text.</summary>
+    public static bool HasNumber(string? text, string? number) => text is not null && Compact(number ?? "") is { Length: > 0 } digits && Compact(text).Contains(digits, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Whether two invoice numbers are the same one, however they are written ("RE-2026-08", "RE 2026/08").</summary>
     public static bool IsSameNumber(string? a, string? b) => Compact(a ?? "") is { Length: > 0 } first && first.Equals(Compact(b ?? ""), StringComparison.OrdinalIgnoreCase);
 

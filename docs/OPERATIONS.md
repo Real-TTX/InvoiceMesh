@@ -120,8 +120,9 @@ Windows leftovers skipped), and every document keeps where it came from (`Source
     confirmed by nobody yet, read from a PDF, number or total of PDF and XML differ, an invoice with the same number came before.
   - Finished means: nothing to do any more, no open double, and an XRechnung that lacks nothing. A PDF usually does not say everything an XRechnung needs: the start page and the page of the mailbox
     name the documents that wait, and *XRechnung vorbereiten* asks for the rest. Three minutes after the last change of a person the mail goes out by itself.
-  - The XML and the PDF of one mail are one invoice when number and total say so: one mail comes back, and the page of the other document names the one that goes there. The same file from another
-    mail is not put there twice, also after a backup was restored. When document and mail were both deleted (a trial), it comes again.
+  - The XML and the PDF of one mail are one invoice when number and total say so: one mail comes back, and the page of the other document names the one that goes there. When a
+    person enters another invoice number at one of them, it is an invoice of its own; when the one that lies there is deleted and the other one was corrected, that one follows as a changed one. The
+    same file from another mail is not put there twice, also after a backup was restored. When document and mail were both deleted (a trial), it comes again.
   - A correction afterwards puts another mail there (`Geändert: …`). InvoiceMesh never changes, moves or removes a mail in that folder, and never takes its own mails in. One that somebody redirects
     from there into another mailbox is an invoice like any other.
   - It counts for all mails that are fetched from then on, also older unread ones. The folder must be another one than the two the intake works with. Switching off the fetching does not end it;

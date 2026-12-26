@@ -90,7 +90,7 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
             }
 
             var filed = 0;
-            using var there = new Folder(mailbox, source, ready.Min(r => SinceOf(r.SentDate, r.ReceivedDate)));
+            using var there = new Folder(mailbox, source, ready.Min(r => SinceOf(r.SentDate, r.ReceivedDate)), Now);
             try
             {
                 foreach (var row in ready)
@@ -116,9 +116,14 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
                 return filed;
             }
 
-            if (there.IsOpen)
+            if (there.IsOpen && (filed > 0 || there.Refusals.Count == 0))
             {
                 await SayAsync(source, null, ct);
+            }
+            else if (!source.FilingOk && there.Refusals is [var refused])
+            {
+                // It answers, and has still taken none. Its next run stays where it is: another invoice may be the first one it takes.
+                await db.IntakeSource.Where(s => s.Id == source.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.FilingStatus, IntakeService.Short(refused, 1000)), ct);
             }
 
             return filed;
@@ -137,16 +142,12 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
         => sent is not { } date || date >= received ? received : date > received.AddYears(-1) ? date : received.AddYears(-1);
 
     /// <summary>
-    /// Nothing can go into a mailbox now that did not take the last ones. Either their next try comes later than its own, or nobody wants them there any more: then nothing is wrong with it, as
-    /// far as anybody knows.
+    /// Nothing can go into a mailbox now that did not take the last ones. Either their next try comes later than its own (it stays due meanwhile: another invoice does not wait for them), or nobody
+    /// wants them there any more: then nothing is wrong with it, as far as anybody knows.
     /// </summary>
     private async Task LookAgainAsync(IntakeSource source, CancellationToken ct)
     {
-        if (await Finished(source.Id).MinAsync(f => f.NextTryDate, ct) is { } next)
-        {
-            await db.IntakeSource.Where(s => s.Id == source.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.FilingNextDate, next), ct);
-        }
-        else
+        if (!await Finished(source.Id).AnyAsync(f => f.NextTryDate != null, ct))
         {
             await SayAsync(source, null, ct);
         }
@@ -212,22 +213,27 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
         {
             var rows = await all.Where(f => f.MailId == mail).Include(f => f.Invoice).ToListAsync(ct);
             var (stamp, ids) = (rows.Max(r => r.Invoice!.UpdateDate), rows.Select(r => r.InvoiceId).ToList());
-            var corrected = await db.InvoiceCorrection.Where(c => c.Scope == CorrectionScope.Source && ids.Contains(c.InvoiceId)).GroupBy(c => c.InvoiceId)
-                .Select(g => new { g.Key, Last = g.Max(c => c.CreateDate) }).ToDictionaryAsync(g => g.Key, g => g.Last, ct);
+            var corrections = (await db.InvoiceCorrection.AsNoTracking().Where(c => c.Scope == CorrectionScope.Source && ids.Contains(c.InvoiceId)).ToListAsync(ct)).ToLookup(c => c.InvoiceId);
             var kept = new List<Candidate>();
-            foreach (var one in rows.Where(r => r.FiledDate is not null || r.Invoice!.UpdateState != UpdateState.Deleted).Select(r => new Candidate(r, r.Invoice!)).OrderBy(c => c.Rank).ThenBy(c => c.Doc.Id))
+            foreach (var one in rows.Where(r => r.FiledDate is not null || r.Invoice!.UpdateState != UpdateState.Deleted).Select(r => new Candidate(r, r.Invoice!, [.. corrections[r.InvoiceId]])).OrderBy(c => c.Rank).ThenBy(c => c.Doc.Id))
             {
-                bool IsCorrectedSince(DateTime? filed) => corrected.TryGetValue(one.Doc.Id, out var last) && last > filed;
-                var same = one.Row.FiledDate is null ? kept.Find(k => k.Doc.Id == one.Row.CoveredById && k.Row.FiledDate is { } filed && !IsCorrectedSince(filed) && !(one.Doc.ReviewedDate > filed)) : null;
-                for (var i = 0; same is null && i < kept.Count; i++)
+                // One that has a mail of its own there stays an invoice of its own: whatever changes at it has to follow that mail.
+                var isOpen = one.Row.FiledDate is null;
+                var same = isOpen ? kept.Find(k => k.Doc.Id == one.Row.CoveredById && k.Row.FiledDate is { } filed && !one.IsNamedSince(filed)) : null;
+                for (var i = 0; isOpen && same is null && i < kept.Count; i++)
                 {
                     same = await IsSameAsync(kept[i], one, ct) ? kept[i] : null;
                 }
 
-                if (same is { Doc.UpdateState: UpdateState.Deleted } && one.Row.FiledDate is null && IsCorrectedSince(same.Row.FiledDate))
+                if (same is { Doc.UpdateState: UpdateState.Deleted } && one.IsCorrected)
                 {
                     await TakeOverAsync(one.Row, same.Row, ct);
                     kept.Remove(same);
+                    foreach (var other in rows.Where(r => r.CoveredById == same.Doc.Id))
+                    {
+                        other.CoveredById = one.Doc.Id;
+                    }
+
                     same = null;
                 }
 
@@ -248,7 +254,7 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
     }
 
     /// <summary>
-    /// The one that lies in the folder was deleted, and somebody went on with the other one of the same invoice: from now on that one goes there, as a changed one.
+    /// The one that lies in the folder was deleted, and the other one of the same invoice is one that somebody worked on: from now on that one goes there, as a changed one.
     /// </summary>
     private async Task TakeOverAsync(MailFiling next, MailFiling deleted, CancellationToken ct)
     {
@@ -267,8 +273,13 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
     }
 
     /// <summary>A document of a mail while its mail is sorted out.</summary>
-    private sealed class Candidate(MailFiling row, InvoiceDocument doc)
+    /// <param name="corrections">What was ever corrected at it.</param>
+    private sealed class Candidate(MailFiling row, InvoiceDocument doc, List<InvoiceCorrection> corrections)
     {
+        private const string NumberKey = "BT-1";
+
+        private readonly List<InvoiceCorrection> _active = [.. new InvoiceContext { Doc = doc, Corrections = corrections }.ActiveCorrections(CorrectionScope.Source)];
+
         public MailFiling Row => row;
 
         public InvoiceDocument Doc => doc;
@@ -281,14 +292,23 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
         /// <summary>The smaller, the rather this one goes into the folder: what lies there already, what can go there now, then the better data.</summary>
         public int Rank => (row.FiledDate is not null ? 0 : 8) + (DocumentViews.IsDone(doc) && doc.XRechnungReady ? 0 : 4) + (IsData ? 0 : 2) + (doc.Method == nameof(ExtractionMethod.Xml) ? 0 : 1);
 
+        public bool IsCorrected => _active.Count > 0;
+
+        /// <summary>Whether a person entered the invoice number, be it another one or the one that was read.</summary>
+        public bool HasEnteredNumber => _active.Any(c => c.Key == NumberKey);
+
+        /// <summary>Whether a person said since then which invoice it is: with another number, or with a confirmation of what was read from pages.</summary>
+        public bool IsNamedSince(DateTime filed) => corrections.Any(c => c.Key == NumberKey && c.CreateDate > filed) || (!IsData && doc.ReviewedDate > filed);
+
         /// <summary>What was read from the original; looked up when it is needed.</summary>
         public Reading? Read { get; set; }
     }
 
     /// <param name="Facts">What the original says.</param>
+    /// <param name="IsRenumbered">A person gave it another number than the original has.</param>
     /// <param name="Numbers">The numbers that are certain: the one that was read without doubt, and the one a person entered or confirmed.</param>
     /// <param name="Text">The text of its pages.</param>
-    private sealed record Reading(Facts Facts, IReadOnlyList<string> Numbers, string? Text);
+    private sealed record Reading(Facts Facts, bool IsRenumbered, IReadOnlyList<string> Numbers, string? Text);
 
     private async Task<Reading> ReadingOfAsync(Candidate one, CancellationToken ct)
     {
@@ -302,33 +322,40 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
         var said = read is null ? new SemanticDocument() : CoreJson.Deserialize<SemanticDocument>(read.SemanticJson);
         var number = said.Lookup("BT-1");
         var isCertain = number is { Confidence: not Confidence.Low };
-        var isConfirmed = doc.ReviewedDate is not null || await db.InvoiceCorrection.AnyAsync(c => c.InvoiceId == doc.Id && c.Scope == CorrectionScope.Source && c.Key == "BT-1" && !c.Reverted && !c.Ended, ct);
-        var numbers = new[] { isCertain ? number!.Value : null, isCertain || isConfirmed || number?.Value != doc.InvoiceNumber ? doc.InvoiceNumber : null };
-        return one.Read = new Reading(new Facts(number?.Value, said.Decimal("BT-112") ?? said.Decimal("BT-115"), Facts.IsCreditType(said.Get("BT-3"))), [.. numbers.OfType<string>()], read?.Text);
+        var isRenumbered = one.HasEnteredNumber && !HybridCheck.IsSameNumber(number?.Value, doc.InvoiceNumber);
+
+        // A person entered the number that is printed there: then the other one was read wrongly, and says nothing.
+        var isMisread = isRenumbered && HybridCheck.HasNumber(read?.Text, doc.InvoiceNumber);
+        var numbers = new[] { isCertain && !isMisread ? number!.Value : null, isCertain || one.HasEnteredNumber || doc.ReviewedDate is not null ? doc.InvoiceNumber : null };
+        return one.Read = new Reading(new Facts(number?.Value, said.Decimal("BT-112") ?? said.Decimal("BT-115"), Facts.IsCreditType(said.Get("BT-3"))), isRenumbered, [.. numbers.OfType<string>()], read?.Text);
     }
 
     /// <summary>
     /// Whether two documents of one mail are the same invoice. Only what is certain counts: a missing number or total never makes two the same, else an invoice would be left out that nobody
-    /// misses. What the originals say counts beside what they were corrected to: a person corrects one of the two and not the other.
+    /// misses. What the originals say counts beside what they were corrected to: a person corrects one of the two and not the other. Only when that was the number of the one in question, and both
+    /// are data, it is another invoice.
     /// </summary>
-    private async Task<bool> IsSameAsync(Candidate a, Candidate b, CancellationToken ct)
+    /// <param name="first">The one that goes into the folder.</param>
+    /// <param name="one">The one in question.</param>
+    private async Task<bool> IsSameAsync(Candidate first, Candidate one, CancellationToken ct)
     {
-        if (a.Doc.Sha256 == b.Doc.Sha256)
+        if (first.Doc.Sha256 == one.Doc.Sha256)
         {
             return true;
         }
 
-        if (!a.IsData && !b.IsData)
+        if (!first.IsData && !one.IsData)
         {
             return false; // two papers: nothing says it for sure
         }
 
-        var (data, other) = a.IsData ? (a, b) : (b, a);
+        var (data, other) = first.IsData ? (first, one) : (one, first);
         Facts[] facts = [data.Now, (await ReadingOfAsync(data, ct)).Facts];
         var reading = await ReadingOfAsync(other, ct);
         if (other.IsData)
         {
-            return facts.Any(f => new[] { other.Now, reading.Facts }.Any(o => HybridCheck.IsSameNumber(f.Number, o.Number) && f.Total is not null && f.Total == o.Total && f.IsCredit == o.IsCredit));
+            Facts[] theirs = reading.IsRenumbered ? [other.Now] : [other.Now, reading.Facts];
+            return facts.Any(f => theirs.Any(o => HybridCheck.IsSameNumber(f.Number, o.Number) && f.Total is not null && f.Total == o.Total && f.IsCredit == o.IsCredit));
         }
 
         return facts.Any(f => (other.Now.IsCredit is not { } credit || credit == (f.IsCredit ?? false))
@@ -406,10 +433,10 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
     {
         var folder = await there.OpenAsync(ct);
         var covered = await db.MailFiling.Where(f => f.MailId == row.MailId && f.CoveredById == row.InvoiceId).Select(f => f.InvoiceId).ToListAsync(ct);
-        if (row.PendingHash is { } pending && pending != finished.Hash && there.Holds(FilingMail.IdOf(row.Number + 1, pending)))
+        if (row.PendingHash is { } pending && pending != finished.Hash && there.DateOf(FilingMail.IdOf(row.Number + 1, pending)) is { } put)
         {
             // A run was cut off after that one was handed over, and the invoice was changed since: this one takes its place.
-            await WriteDownAsync(row, source, null, pending, covered);
+            await WriteDownAsync(row, source, null, pending, put, covered);
         }
 
         if (row.FileHash == finished.Hash)
@@ -422,9 +449,9 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
 
         // The same file lies there already: from a run that was cut off, from a mail that was sent twice, or from the time before a backup was restored.
         var messageId = FilingMail.IdOf(row.Number + 1, finished.Hash);
-        if (there.Holds(messageId) || (row.FiledDate is null && await IsThereAsync(row, finished, there, ct)))
+        if ((there.DateOf(messageId) ?? (row.FiledDate is null ? await LiesThereSinceAsync(row, finished, there, ct) : null)) is { } since)
         {
-            await WriteDownAsync(row, source, finished.FileId, finished.Hash, covered, row.PendingHash == finished.Hash ? null : AlreadyThere);
+            await WriteDownAsync(row, source, finished.FileId, finished.Hash, since, covered, row.PendingHash == finished.Hash ? null : AlreadyThere);
             return false;
         }
 
@@ -434,7 +461,7 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
         {
             message = FilingMail.Of(invoice, messageId, Now);
             var size = SizeOf(message);
-            if (size > there.Limit || (size > Large && row.Attempts > 0))
+            if (size > there.Limit || (size > Large && row.Attempts > 0 && row.PendingHash == finished.Hash))
             {
                 message = FilingMail.Of(invoice, messageId, Now, withReadable: false);
                 size = SizeOf(message);
@@ -474,7 +501,7 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
 
         // From here on it lies there, and that has to be written down whatever happens.
         there.Add(messageId);
-        await WriteDownAsync(row, source, finished.FileId, finished.Hash, covered);
+        await WriteDownAsync(row, source, finished.FileId, finished.Hash, Now, covered);
         return true;
     }
 
@@ -484,21 +511,21 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
             .SelectMany(o => db.Invoice.Where(i => i.Id == o.InvoiceId && (i.FileKind == nameof(FileKind.Pdf) || i.FileKind == nameof(FileKind.Image)))).OrderBy(i => i.Id).Select(i => i.OriginalFile).FirstOrDefaultAsync(ct);
 
     /// <summary>
-    /// Whether this very XRechnung lies in the folder already with another document. Of one that still exists that is taken as said: whoever books them may have moved the mail. When it was deleted,
-    /// or nothing is known of it, the folder is asked: perhaps somebody only tried it out and removed both.
+    /// Since when this very XRechnung lies in the folder with another document; null when it does not. Of one that still exists that is taken as said: whoever books them may have moved the mail.
+    /// When it was deleted, or nothing is known of it, the folder is asked: perhaps somebody only tried it out and removed both.
     /// </summary>
-    private async Task<bool> IsThereAsync(MailFiling row, FinishedInvoice finished, Folder there, CancellationToken ct)
+    private async Task<DateTime?> LiesThereSinceAsync(MailFiling row, FinishedInvoice finished, Folder there, CancellationToken ct)
     {
         var (hash, sha) = (finished.Hash, finished.Document.Sha256);
-        if (await db.MailFiling.AnyAsync(f => f.IntakeSourceId == row.IntakeSourceId && f.Id != row.Id && f.FileHash == hash && db.Invoice.Any(i => i.Id == f.InvoiceId), ct))
+        if (await db.MailFiling.Where(f => f.IntakeSourceId == row.IntakeSourceId && f.Id != row.Id && f.FileHash == hash && db.Invoice.Any(i => i.Id == f.InvoiceId)).MinAsync(f => f.FiledDate, ct) is { } filed)
         {
-            return true;
+            return filed;
         }
 
         var first = await db.MailFiling.IgnoreQueryFilters().Where(f => f.IntakeSourceId == row.IntakeSourceId && f.Id != row.Id && (f.FileHash == hash || db.Invoice.Any(i => i.Id == f.InvoiceId && i.Sha256 == sha)))
             .MinAsync(f => (DateTime?)f.Invoice!.ReceivedDate, ct);
         await there.LookBackAsync(first, ct);
-        return there.HoldsFile(hash);
+        return there.DateOfFile(hash);
     }
 
     /// <summary>When a mail about another document with the same number from the same seller was put into the folder. It is not said to be the same: perhaps somebody sent a reminder.</summary>
@@ -527,16 +554,17 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
     /// <summary>
     /// Writes down that this XRechnung lies in the folder. When the database is away right then, it is tried again for a while; when that does not help, the next run finds the mail there.
     /// </summary>
+    /// <param name="since">When the mail was put there: a later one names it, and whoever books looks for it.</param>
     /// <param name="covered">The documents of the same mail that are the same invoice: their history says where it went.</param>
     /// <param name="how">What the history says when no mail was made for it.</param>
-    private async Task WriteDownAsync(MailFiling row, IntakeSource source, long? fileId, string hash, IReadOnlyList<long> covered, string? how = null)
+    private async Task WriteDownAsync(MailFiling row, IntakeSource source, long? fileId, string hash, DateTime since, IReadOnlyList<long> covered, string? how = null)
     {
-        var again = row.FiledDate is not null;
-        (row.Number, row.FiledDate, row.GeneratedFileId, row.FileHash) = (row.Number + 1, Now, fileId, hash);
+        var (again, now) = (row.FiledDate is not null, Now);
+        (row.Number, row.FiledDate, row.GeneratedFileId, row.FileHash) = (row.Number + 1, since, fileId, hash);
         (row.PendingHash, row.SeenDate, row.Attempts, row.NextTryDate, row.Message) = (null, null, 0, null, null);
         var where = $"Ordner „{source.FileFolder}“, {source.UserName}.";
         void Event(long invoiceId, string message)
-            => db.InvoiceEvent.Add(new InvoiceEvent { InvoiceId = invoiceId, OccurredDate = row.FiledDate!.Value, Kind = Filed, Message = message, UserName = "System" });
+            => db.InvoiceEvent.Add(new InvoiceEvent { InvoiceId = invoiceId, OccurredDate = now, Kind = Filed, Message = message, UserName = "System" });
 
         Event(row.InvoiceId, how ?? (again ? $"Geändert, {where}" : where));
         if (!again)
@@ -570,9 +598,10 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
     }
 
     /// <summary>The folder of a run. The mailbox is asked when the first XRechnung is really there to be put into it.</summary>
-    private sealed class Folder(Mailbox mailbox, IntakeSource source, DateTime since) : IDisposable
+    private sealed class Folder(Mailbox mailbox, IntakeSource source, DateTime since, DateTime now) : IDisposable
     {
-        private readonly HashSet<string> _own = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Our mails that lie there, by their Message-Id, with their date.</summary>
+        private readonly Dictionary<string, DateTime> _own = new(StringComparer.OrdinalIgnoreCase);
 
         private DateTime _since = since;
 
@@ -588,13 +617,13 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
         /// <summary>How large a mail may be; null when the server does not say it.</summary>
         public long? Limit => _folder?.AppendLimit ?? _client?.AppendLimit;
 
-        /// <summary>Whether the mail with this Message-Id lies there.</summary>
-        public bool Holds(string messageId) => _own.Contains(messageId);
+        /// <summary>The date of the mail with this Message-Id; null when it does not lie there.</summary>
+        public DateTime? DateOf(string messageId) => _own.TryGetValue(messageId, out var date) ? date : null;
 
-        /// <summary>Whether a mail with this XRechnung lies there, whichever document it was made for.</summary>
-        public bool HoldsFile(string hash) => _own.Any(id => FilingMail.IsOf(id, hash));
+        /// <summary>The date of the first mail with this XRechnung, whichever document it was made for; null when none lies there.</summary>
+        public DateTime? DateOfFile(string hash) => _own.Where(m => FilingMail.IsOf(m.Key, hash)).Min(m => (DateTime?)m.Value);
 
-        public void Add(string messageId) => _own.Add(messageId);
+        public void Add(string messageId) => _own[messageId] = now;
 
         /// <summary>Looks at older mails as well, those since this date.</summary>
         public async Task LookBackAsync(DateTime? since, CancellationToken ct)
@@ -614,7 +643,7 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
                 Dispose();
                 (_client, _folder) = (null, null);
                 await OpenAsync(ct);
-                return Holds(messageId);
+                return DateOf(messageId) is not null;
             }
             catch (Exception) when (!ct.IsCancellationRequested)
             {
@@ -654,7 +683,7 @@ public sealed class MailFilingService(ImDbContext db, Mailbox mailbox, IServiceS
                 {
                     if (mail.Envelope?.MessageId is { } id && FilingMail.IsOwn(id))
                     {
-                        _own.Add(id.Trim().Trim('<', '>'));
+                        _own[id.Trim().Trim('<', '>')] = mail.Envelope.Date?.UtcDateTime ?? now;
                     }
                 }
             }

@@ -184,7 +184,7 @@
                     <div class="mat-card__body">
                     @if (source is { FileFolder: not null, FilingOk: false })
                     {
-                        <div class="mat-alert mat-alert--danger im-aside" role="status">@Ui.Icon("alert")<div class="mat-alert__body">@source.FilingStatus@(source.FilingNextDate is { } again ? $" Nächster Versuch um {Fmt.Time(again)} Uhr." : "")</div></div>
+                        <div class="mat-alert mat-alert--danger im-aside" role="status">@Ui.Icon("alert")<div class="mat-alert__body">@source.FilingStatus@(new[] { source.FilingNextDate, filing.NextTry }.Max() is { } again && again > DateTime.UtcNow ? $" Nächster Versuch um {Fmt.Time(again)} Uhr." : "")</div></div>
                     }
                     @if (filing.Waiting > 0)
                     {

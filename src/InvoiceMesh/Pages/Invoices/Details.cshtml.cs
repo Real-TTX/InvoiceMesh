@@ -44,7 +44,7 @@ public sealed class DetailsModel(InvoiceService invoices, PreviewService preview
     public bool MissesForMailbox { get; private set; }
 
     /// <summary>The document of the same mail whose XRechnung goes into the mailbox instead of this one's: what is changed here does not get there.</summary>
-    public long? FiledInstead { get; private set; }
+    public FiledInstead? FiledInstead { get; private set; }
 
     /// <summary>What to ask before the document is deleted: also that a mail with its XRechnung stays where it is.</summary>
     public string DeleteQuestion { get; private set; } = "";

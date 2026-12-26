@@ -261,8 +261,10 @@ public sealed class IntakeService(
         await db.SaveChangesAsync(ct);
         if (filesNoMore)
         {
-            // What still waits is dealt with in another way from now on. When filing is switched on again some day, only new mails count: nobody shall book an old invoice twice.
-            await db.MailFiling.IgnoreQueryFilters().Where(f => f.IntakeSourceId == source.Id && f.FiledDate == null && f.CoveredById == null).ExecuteDeleteAsync(ct);
+            // What still waits is dealt with in another way from now on, and so is what would have gone there with it. When filing is switched on again some day, only new mails count: nobody shall
+            // book an old invoice twice.
+            await db.MailFiling.IgnoreQueryFilters().Where(f => f.IntakeSourceId == source.Id && f.FiledDate == null
+                && !db.MailFiling.Any(o => o.IntakeSourceId == f.IntakeSourceId && o.InvoiceId == f.CoveredById && o.FiledDate != null)).ExecuteDeleteAsync(ct);
         }
 
         // What the mailbox did not take is tried again at once as well. A run may have written these since the page read them, so they are set whatever they were.

@@ -91,8 +91,11 @@
             {
                 <div class="mat-alert mat-alert--info">
                     @Ui.Icon("mail")
-                    <div class="mat-alert__body">Ins Postfach kommt der andere Beleg aus derselben E-Mail.</div>
-                    <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/Invoices/Details?id=@other">@Ui.Icon("eye")<span>Öffnen</span></a></div>
+                    <div class="mat-alert__body">@(other.IsDeleted ? "Im Postfach liegt die XRechnung des gelöschten Belegs." : "Ins Postfach kommt der andere Beleg aus derselben E-Mail.")</div>
+                    @if (!other.IsDeleted)
+                    {
+                        <div class="mat-alert__actions"><a class="mat-btn mat-btn--secondary mat-btn--sm" href="/Invoices/Details?id=@other.Id">@Ui.Icon("eye")<span>Öffnen</span></a></div>
+                    }
                 </div>
             }
             @if (Model.MissesForMailbox && Model.Open is null && !Model.IsAdding)
