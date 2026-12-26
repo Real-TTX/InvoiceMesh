@@ -1,105 +1,117 @@
 # InvoiceMesh: notes for working in this repository
 
-Reads international invoices (UBL, CII, XRechnung, ZUGFeRD/Factur-X, Peppol, PDFs, scans), normalizes them into a schema the user defines through versioned
-mappings, validates them (EN 16931, XRechnung, Peppol) and writes XRechnung, PDF views and JSON/CSV/XML exports. ASP.NET Core 10 Razor Pages, EF Core 10 on
-PostgreSQL 17, one container (port **2308**) plus a database. User-facing text is **German**; code, comments and docs (except the README) are English.
-The infrastructure (setup, sign-in, TOTP, sessions, backup to a NAS, list controls) came from `../MatBill` (which has it from `../NextProject`); the look is
-MatDesign (`../MatDesign`, MatUi copied into `src/InvoiceMesh/wwwroot/ui`). Before changing UI read MatDesign's `CLAUDE.md` and `docs/ADOPTING.md`.
+Reads international invoices (UBL, CII, XRechnung, ZUGFeRD/Factur-X, Peppol, PDFs, scans), turns them into fields the user defines (versioned field lists with their
+sources), validates them with the official rules (EN 16931, XRechnung, Peppol) and writes XRechnung, PDF views and JSON/CSV/XML exports. ASP.NET Core 10 Razor Pages,
+EF Core 10 on PostgreSQL 17, one container (port **2308**) plus a database. What a person reads on the pages is **German** (with "du"); code, comments, commit messages and
+docs are English. The interface is **MatUi 0.20.0**, a copy of the release in `lib/MatUi` that is never changed here; the platform contract is `src/InvoiceMesh/MatPlatform` (copied
+from MatPlatform, never changed either). Before changing UI read MatDesign's `CLAUDE.md` and `docs/ADOPTING.md`.
 
 ## Commands
 
 ```powershell
-./scripts/redeploy.ps1            # always: rebuild the image and redeploy the dev stack (web 2308, pgAdmin 2318, Postgres 12308)
-./scripts/redeploy.ps1 -Fresh     # the same with empty volumes (setup page again; Einstellungen > System makes the sample documents)
-dotnet build InvoiceMesh.slnx     # build locally BEFORE a redeploy: a compile error otherwise shows up as "docker compose failed"
+dotnet build InvoiceMesh.slnx     # 0 warnings; before a redeploy, a compile error otherwise shows up as "docker compose failed"
+./scripts/redeploy.ps1            # rebuild the image and redeploy the dev stack (web 2308, pgAdmin 2318, Postgres 12308)
+./scripts/redeploy.ps1 -Fresh     # the same with empty volumes: the setup page again; the start page offers the sample documents
 $env:INVOICEMESH_TEST_DB="Host=localhost;Port=12308;Username=postgres;Password=invoicemesh"; dotnet test InvoiceMesh.slnx
-cd tests/e2e; npm install; node flow.js http://localhost:2308    # the way through the app in Edge; SHOTS=<dir> keeps screenshots, MOBILE=1 for 390 px
+cd tests/e2e; npm install; node flow.js http://localhost:2308    # the way through the app in a browser; SHOTS=<dir>, MOBILE=1 (390 px), TABLET=1 (820 px)
+NODE_PATH=tests/e2e/node_modules node tools/screenshots.js http://localhost:2308    # the pictures of the README, against an EMPTY test stack
 NODE_PATH=tests/e2e/node_modules node tools/icons.js              # PNG icons of the manifest from the SVGs
 dotnet ef migrations add <Name> -p src/InvoiceMesh -s src/InvoiceMesh -o Data/Migrations
-./scripts/sync-matui.ps1          # take the toolkit from the running MatDesign (http://localhost:8060/ui/matui.zip)
+./scripts/update-matui.sh ../MatDesign matui-v0.20.0              # another release of MatUi into lib/MatUi
 ```
 
-Test changes by **rebuilding the container and redeploying the stack**. Wait for `http://localhost:2308/health`. The app shell scrolls inside `.mat-main`: a
-full-page screenshot needs a viewport as tall as the content (flow.js does it).
+Browser scripts use Playwright's headless shell, never Edge or Chrome on Windows (`__launchTarget()` in the scripts). The app shell scrolls inside `.mat-main`: a full-page screenshot
+needs a viewport as tall as the content.
 
-The mailbox test needs GreenMail (`INVOICEMESH_TEST_IMAP=localhost;imap=3143;smtp=3025`, any sign-in; the CI starts one, locally see docs/OPERATIONS.md).
-The NAS tests need Samba on 445 (`INVOICEMESH_TEST_SMB`, the CI starts one). On Windows 445 is taken: run `servercontainers/samba` with a volume on
-`/shares/backups` in the network `invoicemesh-dev_default` and `dotnet test` in `mcr.microsoft.com/dotnet/sdk:10.0` in the same network (copy the source in without
-`bin`/`obj`; `INVOICEMESH_TEST_DB=Host=db;...`, `INVOICEMESH_TEST_SMB=<samba container>;share=backups;user=backup;password=backup-secret`). `MSYS_NO_PATHCONV=1` in Git Bash.
+Tests that need more than PostgreSQL are skipped without it: `INVOICEMESH_TEST_IMAP` (GreenMail), `INVOICEMESH_TEST_SMB` (Samba on 445, see docs/OPERATIONS.md), Tesseract and Poppler on the
+path. The CI has all of them, runs the **KoSIT validator** over the XRechnungen the tests write (`INVOICEMESH_XRECHNUNG_OUT`), builds the image, sends the browser flow through it in
+three widths, and publishes only then.
 
 ## Layout
 
-- `src/InvoiceMesh.Core` (no web types, all unit tested):
-  - `Semantics/` the semantic model of EN 16931 (`SemanticDocument`: business terms `BT-n` and items of `BG-25/23/20/21`, every value with confidence and source)
-    and **`SemanticCatalog`, the one table of the bindings to UBL and CII** (paths of `Xml/XPathLite`).
-    `Xml/XmlSchemas` checks UBL 2.1 / CII D16B against the official XSDs in `Xsd/` (embedded, unchanged from the KoSIT configuration): the reader writes
-    the result as messages `XSD` / `XSD-VALID`, the validation shows them as scope `Structure`; errors only where the specification requires that schema.
-  - `Formats/` `DetectedFormat` (kind, syntax, standard, profile, version, evidence), `SpecificationRegistry` (BT-24 identifiers; custom ones come from config).
-  - `Extraction/` `InvoiceReader` (order: XML, XML inside a PDF, PDF text, OCR through `IOcrEngine`), `XmlInvoiceReader` (raw fields with indexes + semantic),
-    `PdfContent` (attachments, text lines by position; `TextLines` keeps the columns: what stands below each other begins at the same character),
-    `TextInvoiceExtractor` (reads that text in this order: `TextPage` rows and cells, `TextItems` the lines, `TextSums` the totals, `TextParties` the addresses,
-    `TextHead` number, dates, bank, currency; `TextNumbers`/`TextValues` amounts, dates, IBAN, VAT ids).
-  - `Schemas/` the user's schema (`SchemaDefinition`, `FieldValues` typing); `Mapping/` rules, `Transforms`, `MappingEngine` (outcome per field: source, status,
-    candidates; lists inside lists through `SchemaGroup.Parent`), `KnownFields` (what can be added with a tick), `RuleText` / `DefinitionDiff` / `DataComparison` (rules and
-    changes in words), `Defaults` (standard schema + mapping); `Validation/` `SemanticValidator` (rule ids as in the standards), `CodeLists`; `Output/` `XRechnungWriter`
-    (UBL Invoice/CreditNote, CII, element order of the schemas), `Exporter` (JSON/CSV/XML).
-- `src/InvoiceMesh`: `Services/InvoiceService` (the pipeline: add → process → normalize → validate → outputs, corrections, renormalize), `DefinitionService`
-  (reads versioned schemas and mappings, mapping selection by specificity and priority), `DefinitionEditor` (the only one that writes them: one draft, one activation and one history for a
-  schema with all its mappings), `DefinitionPreview` (tries a draft on real documents), `DefinitionUpdates` (documents follow an activation in the background), `Processing/` (queue + worker, Tesseract),
-  `InvoicePdf`, `ExportService`, `DemoData` (`Demo/*` embedded samples), `Backup/`, `Auth/`; `Pages/` (Invoices with tabs, Schemas, Mappings, Exports, Formats, Admin,
-  Account, Share); `Data/` (ImDbContext, entities, migrations); `Controls/` + `UiKit/` (shell, lists, `im-*` tag helpers).
-  `Services/Automation/`: `IntakeService` (every way in goes through `AddAsync`: ZIPs unpacked by `Core/Extraction/Archives`, source + detail kept; intake sources
-  folder/SMB via `Folders.cs` (`IFileFolder`), mailboxes via `MailboxReader` (MailKit)), `ExportPlanService` (planned exports → folder, SMB, webhook),
-  `ApiKeyService` (keys `im_…`, SHA-256 stored), `AutomationScheduler` (ticks both every 30 s). `Api/InvoiceApi.cs`: `/api/v1` with a key, no cookie.
-- `tests/InvoiceMesh.Tests`: `Core/` (with `Samples/`), `Web/`, `Integration/` (real app + PostgreSQL / Samba / GreenMail for IMAP); `tests/e2e/flow.js`.
+`src/InvoiceMesh.Core` (no web types, everything unit tested):
+
+- `Semantics/`: the model of EN 16931. `SemanticDocument` has the business terms (`BT-n`) and lists of `SemanticItem`, which have lists of their own (`BG-25[2]/BG-27[1]/BT-136`); every value has a
+  confidence and a source. **`SemanticCatalog` is the one table** of terms, groups, German names and the paths in UBL and CII. `CodeNames`: codes in words.
+- `Formats/`: `DetectedFormat` (kind, syntax, standard, profile, version, evidence), `Specifications` (identifiers of BT-24; own ones come from the settings).
+- `Extraction/`: `InvoiceReader` (XML, XML inside a PDF, PDF text, OCR through `IOcrEngine`), `XmlInvoiceReader` (raw fields + model), `HybridCheck` (number and total of the XML against the pages),
+  `PdfContent`, `Archives` (ZIP), `TextLines` (what stands below each other begins at the same character) and `TextInvoiceExtractor`: `TextPage` rows and cells → `TextItems` lines →
+  `TextSums` totals → `TextParties` addresses → `TextHead` number, dates, bank, currency.
+- `Xml/`: `XPathLite` (the paths of the catalog), `XmlSchemas` (the official XSDs in `Xsd/`), `XPath/` an XPath 2.0 subset and `Schematron` that run the official rules.
+- `Validation/`: `StructuredValidator` (XML: XSD, then `Official/OfficialRules` = the unchanged Schematron files of CEN and KoSIT; they alone decide), `SemanticValidator` (paper: what can be asked of
+  it; XML: the same rules in better words, plausibility), `RuleTexts` (every rule in a German sentence), `CodeLists`, `Findings`.
+- `Output/`: `ElectronicInvoice` (the XML with the corrections laid over it), `XRechnungMaker` (what goes in, what would be lost), `XRechnungWriter` (UBL, CII), `Exporter`, `ExportColumns`.
+- `Schemas/`, `Mapping/`: the field list (`SchemaDefinition`, `FieldValues`), its sources (`MappingDefinition`, `Transforms`, `MappingEngine`), `SourceCatalog` / `SourceName` (what can be chosen, in
+  words), `KnownFields` (added with a tick), `MappingCheck`, `RuleText` / `DefinitionDiff` / `DataComparison`, `Defaults`.
+
+`src/InvoiceMesh`:
+
+- `Services/`: `InvoiceService` (add → process → normalize → validate → outputs; corrections), `InvoiceContext` (everything of one document), `DefinitionService` (reads field lists and sources),
+  `DefinitionEditor` (**the only one that writes them**: one draft, one activation, one history), `DefinitionPreview`, `DefinitionUpdates` (documents follow an activation), `ExportService`,
+  `InvoicePdf`, `ShareService`, `OverviewService`, `SystemStatusService` (health), `DemoData` (`Demo/*`).
+- `Services/Documents/`: `DocumentReview` (the page of a document: sections, tasks, doubts), `DocumentTurns` (one change of a document at a time), `FindingText`, `InvoiceWords`, `PreviewService`
+  (pages as pictures), `DocumentListService`, `DocumentHistoryService`.
+- `Services/Processing/`: queue, worker (two lanes) and `ReaderHost`: PDFs and pictures are taken apart by a **process of its own** (`dotnet InvoiceMesh.dll --reader`) without settings and secrets.
+- `Services/Automation/`: `IntakeService` (every way in ends in `AddAsync`; folder, NAS, mailbox; `IntakeItem` per file or mail, three tries), `MailProviders`, `ExportPlanService` (folder, NAS, webhook;
+  `ExportDelivery` per document, `ExportPlanRun`), `ApiKeyService`, `AutomationScheduler` (every 30 s), `UploadLimits`, `Failure` (an exception in words).
+- `Services/Auth/`, `Services/Backup/`, `Storage/` (local folder or SMB), `Platform/InvoiceMeshPlatform.cs` (what InvoiceMesh tells the Mat platform), `Api/InvoiceApi.cs` (`/api/v1`; a new address belongs
+  into `ApiDescription`, a new failure into `ApiError`).
+- `Pages/`: a document has the tabs Beleg, Prüfung, Daten, Ausgaben, Verlauf (`InvoicePage`); "Meine Felder" is `Pages/Schemas` (`SchemaPage`), sources of a single format `Pages/Mappings`;
+  the settings are `Pages/Admin`; `Pages/Share` is what a recipient sees. `UiKit/` shell, lists, labels; `Controls/` tag helpers `im-*`.
+- `wwwroot`: `css/app.css` (shell, shared) + `invoice.css`, `mapping.css`, `exchange.css`, `admin.css`; `js/app.js` + one file per area; own icons in `img/im-icons.svg`.
+- Commands of the program: `--healthcheck`, `--reader`, `--reset-password <mail> [--remove-second-factor]`.
+
+`tests/InvoiceMesh.Tests`: `Core/` (with `Samples/`), `Web/`, `Integration/` (the real app + PostgreSQL); `tests/e2e/flow.js`.
 
 ## Rules of the domain
 
-- **The original never changes.** It is stored as uploaded (SHA-256 kept); the XML of a hybrid PDF is stored beside it. Deleting a document is a soft delete.
-- **Nothing is made up.** Readers write only what the document says (the counted line number BT-126 of a text invoice is the one exception, marked).
-  Defaults are marked as defaults. An XRechnung is only written when `SemanticValidator.XRechnungReadiness` finds nothing; it is read back and validated after writing.
+- **The original never changes.** It is stored as uploaded (SHA-256); the XML of a hybrid PDF is stored beside it. Deleting a document is a soft delete.
+- **Nothing is made up.** Readers write only what the document says (the counted line number BT-126 and the discount amount of a line, both marked as derived, are the exceptions). A term the
+  item of a list could have but does not have stays empty: it is never borrowed from the document or another line. An XRechnung that leaves something out says so before it is made.
 - **Text is read by evidence, not by special cases**: a label right before the value, the column, and the arithmetic (quantity × price = amount, lines = net, net + VAT = gross).
-  `Confidence.High` is only for structured data, `Medium` has a label or adds up, `Low` is guessed or contradicted; only `Low` values are doubts (`SemanticDocument.Unsure()`,
-  `PLAUS-UNSURE`, `NeedsReview`). A wrong value is worse than a missing one. Change the reader only with the corpus (`Samples/Corpus/*.txt`, `TextCorpusTests`): add the
-  invoice that was read wrongly, with everything a person reads from it, and no other one may get worse.
+  `High` is only for structured data, `Medium` has a label or adds up, `Low` is guessed or contradicted; only `Low` values are doubts (`SemanticDocument.Unsure()`, `NeedsReview`). A wrong
+  value is worse than a missing one. Change the reader only with the corpus (`Samples/Corpus/*.txt`, `TextCorpusTests`): add the invoice that was read wrongly with everything a person reads
+  from it, and no other one may get worse.
+- **The official rules decide** whether an electronic invoice is valid. The Schematron files are never edited; a new release of CEN or KoSIT replaces them (see the README beside them).
 - **Processing ≠ validation**: `ProcessingStatus` and `ValidationStatus` are separate columns and separate pills.
-- **Corrections are laid over the extraction** (`InvoiceCorrection`, newest per key counts, `Reverted` takes back). Source corrections (`BT-n`, `BG-25[2]/BT-129`)
-  feed everything; target corrections (`group.field`, `group[2].field`) only that schema's data.
-- **Versions**: only a draft changes; activating retires the old version. A revision stores schema version + mapping version + extraction. After an activation the
-  documents are brought up to date by themselves (`DefinitionUpdateWorker`, also at the start); earlier revisions stay and can be opened. An earlier state of the
-  definitions comes back as a new draft.
-- **Technical names** are changed through `SchemaEdit.RenameField` / `RenameGroup` / `MoveField` only: sources follow at once, corrections and exports with the activation.
-- **A schema and its mapping are one thing on the pages** ("Meine Felder"): a field page asks where the value comes from. Mappings for some formats ("Eigene Quellen je
-  Format") are the exception; the one for every format always exists. Source references never stand on a page as they are: `SourceName` says them in words.
-- A document is claimed for processing by one `UPDATE ... WHERE Status = Queued`; the worker resets `Processing` to `Queued` at start.
-- Intake and exports never throw at the scheduler: a run writes `LastRunOk` / `LastStatus` on its source or plan. Folder files are taken after 5 s unchanged and
-  moved (`verarbeitet`, `fehler`) or deleted; mails are marked read (+ moved). "New since the last run" exports use `ProcessedDate` with a 30 s settle margin.
-- Edit forms that post back to themselves (a "Prüfen" handler) need `asp-page-handler=""` on the form, or "Speichern" posts to the check again.
-- The XRechnung rules implemented are a subset; the CI runs the **KoSIT validator** on the XRechnungen the tests write (`INVOICEMESH_XRECHNUNG_OUT`).
-- Database: tables PascalCase (the document entity is `InvoiceDocument`, table `Invoice`), `Id` bigint, audit columns filled by `ImDbContext`, `UpdateState` soft
-  delete (User, InvoiceDocument, TargetSchema, MappingSet, ExportProfile), enums as text, properties ending in `Json` are `jsonb`, `Token` uuid for secrets.
-  Configuration (processing, custom formats, storage, security, backup) is JSON in `/data/config/app.json`; logic and versioned definitions in the database.
+- **Corrections are laid over the extraction** (`InvoiceCorrection`, the newest per key counts, `Reverted` takes back). Keys of the model (`BT-n`, `BG-25[2]/BT-129`) feed everything; keys of the
+  field list (`group.field`, `group[2].field`) only that list's data. Every change of a document runs inside `DocumentTurns`.
+- **Versions**: only a draft changes; activating retires the old version. A revision stores field list version + sources version + extraction. Documents follow an activation by themselves
+  (`DefinitionUpdateWorker`, also at the start); earlier revisions stay readable. An earlier state comes back as a new draft.
+- **Technical names** change through `SchemaEdit.RenameField` / `RenameGroup` / `MoveField` only: sources follow at once, corrections and exports with the activation.
+- **A field list and its sources are one thing on the pages** ("Meine Felder"). Sources for single formats are the exception; the ones for every format always exist. A source reference never
+  stands on a page as it is: `SourceName` says it in words. The words *Schema*, *Mapping*, *Revision* and rule ids are for the code and "Technische Angaben".
+- Intake and exports never throw at the scheduler: a run writes its result to its source or plan. A document is claimed for processing by one `UPDATE … WHERE Status = Queued`; one whose
+  processing was cut off twice is not tried a third time.
+- Files that people send in are hostile until proven otherwise: limits in `UploadLimits` and `InvoiceReader`, no DTD, the reader process, `FileResults.SendAsync` for everything that is sent back.
+
+## Database
+
+Tables PascalCase (the document entity is `InvoiceDocument`, table `Invoice`), `Id` bigint, audit columns filled by `ImDbContext`, `UpdateState` soft delete, enums as text, properties ending in
+`Json` are `jsonb`, `Token` uuid for secrets. Settings (processing, own formats, storage, security, backup) are JSON in `/data/config/app.json`; the environment wins over it. Pages hold no
+SQL and no `DbContext` in new code: that is the services' work.
 
 ## UI conventions
 
-- MatUi only, flat look; app classes `im-*` in `app.css`; no inline styles or scripts (CSP `default-src 'self'`): data becomes a custom property in `app.js`
-- The look is `airy` (`data-look="airy"` on `<html>` in every layout, MatDesign rule COLOR-12).
-  (`data-bar`). Icons from the sprite (`Ui.Icon`; own icons and the logo glyph in `ui/im-icons.svg`).
-- Lists: toolbar above (search, filter, sort), table, pager directly below, actions below on the left. CRUD = list + separate edit page. Buttons in one row from
-  positive to negative, delete spaced apart (`im-buttons`). Dependent fields with `show-if` (also on `im-card`). Several controls of one kind per page: ids derive from the control id.
-- A document has link tabs (`InvoicePage`): Übersicht, Original, Daten, Validierung, Dateien, Verlauf. Pages that show waiting documents poll `/api/invoices/status`.
-- The accent is `#1a73c8` (white on it 4.85 : 1); the logo is `wwwroot/logo.svg` (tile) and `im-logo` (glyph).
-- Formatting: request culture invariant; text a person reads goes through `Fmt` (de-DE). Razor encodes umlauts as entities: tests compare decoded text.
+- MatUi components only (`<mat-field>`, `<mat-buttons>`, `mat-itemlist`, `mat-alert`, …), app classes `im-*`; no inline styles or scripts (CSP `default-src 'self'`): data becomes a custom property in
+  `app.js`. `data-look="airy"`, accent `#1a73c8`. Icons: `Ui.Icon`. With MatUi 0.20.0 an **empty** attribute counts as given (`delete-confirm=""` deletes without asking): leave it out.
+- **Short texts**: one sentence that says what to do, plus the button. What the program can find out or do itself needs no button.
+- Lists: toolbar (search, filter, sort) above, table, pager directly below, actions below on the left. A list never edits inside the table; every entry has its own page.
+- Buttons in one row: Speichern, Zurück, gap, Löschen (with a question that names the thing). One primary button per page. Dependent fields with `show-if`.
+- Every page works at 390, 820 and 1440 px, light and dark, without sideways scroll and without console errors. Look at the screenshots.
+- Edit forms that post back to themselves (a "Prüfen" handler) need `asp-page-handler=""` on the form, or "Speichern" posts to the check again.
+- A page that takes large files needs `[RequestSizeLimit(UploadLimits.Upload)]` and `[RequestFormLimits(MultipartBodyLengthLimit = UploadLimits.Upload)]`; every other form may have 8 MB.
+- Text a person reads goes through `Fmt` (de-DE), the request culture is invariant. Razor encodes umlauts as entities: tests compare decoded text.
 
 ## Gotchas
 
-- Shell strings with backticks, `$`, apostrophes get mangled by the Bash tool: write files with the editor tools.
-- In Razor, `@foreach`/`@{` directly inside a code block is an error; a variable named `section` clashes with the directive.
-- `RedirectToPage` to a page that does not exist is a 500, not a 404.
-- Tesseract reads a column of amounts as a block of its own: `TesseractOcr.ReadTsv` rebuilds lines by position.
+- Shell strings with backticks, `$` and apostrophes get mangled by the Bash tool: write files with the editor tools.
+- In Razor, `@foreach`/`@{` directly inside a code block is an error; a variable named `section` clashes with the directive. `RedirectToPage` to a page that does not exist is a 500.
+- `XmlText` is ours (`Core/Xml`) and also a type of `System.Xml`.
+- `DefinitionUpdateWorker` runs in the integration tests as well: wait until the documents are up to date before comparing revisions.
 - The dev compose has an explicit subnet (`10.253.38.0/24`).
 
 ## Git
 
-Branches: `main` (release), `dev` (development). Commit and push **under the user's name** only: no `Co-Authored-By` trailer, no "Generated with" line.
+Branches: `main` (release, image `:latest`), `dev` (development, `:nightly`). Commit and push **under the user's name** only: no `Co-Authored-By` trailer, no "Generated with" line.
 Versions: release `<major>.<minor>.<build>-<date>`, dev `nightly-<build>-<date>`, local `local-<date>` (`Directory.Build.props`, set by the GitHub action).
