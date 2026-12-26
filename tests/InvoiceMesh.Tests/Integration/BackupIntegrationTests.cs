@@ -217,7 +217,7 @@ public sealed class BackupIntegrationTests : IClassFixture<AppFixture>
             await using var input = File.OpenRead(archive);
             staged = await backups.StageAsync(input, "Geheim-2026");
             var path = backups.StagedPath(staged)!;
-            var (manifest, damaged) = await backups.CheckAsync(path);
+            var (manifest, damaged, _) = await backups.CheckAsync(path);
             Assert.Empty(damaged);
             Assert.Equal(BackupScope.SystemAndFiles, manifest.Scope);
             Assert.True(manifest.Tables.Sum(t => t.Rows) > 0);

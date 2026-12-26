@@ -191,7 +191,7 @@ public sealed class BackupCatalog(ImDbContext db, ConfigStore config, SecretProt
         }
         catch (Exception ex) when (ex is StorageException or IOException)
         {
-            return (false, ex.Message);
+            return (false, BackupService.Reason(ex));
         }
     }
 
@@ -221,7 +221,7 @@ public sealed class BackupCatalog(ImDbContext db, ConfigStore config, SecretProt
         }
         catch (Exception ex) when (ex is StorageException or IOException or UnauthorizedAccessException or TimeoutException)
         {
-            return (target.Name, [], ex is TimeoutException ? "Das Ziel antwortet nicht." : ex.Message);
+            return (target.Name, [], ex is TimeoutException ? "Das Ziel antwortet nicht." : BackupService.Reason(ex));
         }
     }
 

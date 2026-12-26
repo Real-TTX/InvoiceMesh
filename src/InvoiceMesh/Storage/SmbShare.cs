@@ -478,7 +478,7 @@ public sealed class SmbShare(SmbOptions options)
         }
         catch (SocketException ex)
         {
-            throw new StorageException($"Der Server {target.Host} ist nicht bekannt: {ex.Message}", ex);
+            throw new StorageException($"Der Server {target.Host} ist nicht bekannt.", ex);
         }
 
         var client = new SMB2Client(ResponseTimeoutMilliseconds);
@@ -489,7 +489,7 @@ public sealed class SmbShare(SmbOptions options)
         }
         catch (Exception ex) when (ex is SocketException or IOException or InvalidOperationException)
         {
-            throw new StorageException($"Keine Verbindung zu {target.Host} (SMB, Port 445): {ex.Message}", ex);
+            throw new StorageException($"Keine Verbindung zu {target.Host} (SMB, Port 445): Ist der Server an und der Port offen?", ex);
         }
 
         if (!connected)

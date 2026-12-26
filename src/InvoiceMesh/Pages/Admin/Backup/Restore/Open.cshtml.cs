@@ -10,7 +10,7 @@ namespace InvoiceMesh.Pages.Admin.Backup.Restore;
 /// </summary>
 [DisableRequestSizeLimit]
 [RequestFormLimits(MultipartBodyLengthLimit = long.MaxValue)]
-public sealed class OpenModel(BackupCatalog catalog, BackupService backups) : BackupPage
+public sealed class OpenModel(BackupCatalog catalog, BackupService backups, ILogger<OpenModel> logger) : BackupPage
 {
     [BindProperty(SupportsGet = true)]
     public long? TargetId { get; set; }
@@ -49,11 +49,12 @@ public sealed class OpenModel(BackupCatalog catalog, BackupService backups) : Ba
         }
         catch (BackupException ex)
         {
-            ModelState.AddModelError(nameof(Passphrase), ex.Message);
+            ModelState.AddModelError(ex.IsAboutPassword ? nameof(Passphrase) : string.Empty, ex.Message);
         }
         catch (Exception ex) when (ex is StorageException or IOException)
         {
-            ModelState.AddModelError(string.Empty, "Die Sicherung ist nicht lesbar: " + ex.Message);
+            logger.LogWarning(ex, "The backup could not be brought into the temporary folder.");
+            ModelState.AddModelError(string.Empty, "Die Sicherung ließ sich nicht holen: " + BackupService.Reason(ex));
         }
 
         return Page();

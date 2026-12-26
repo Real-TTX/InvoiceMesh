@@ -71,7 +71,7 @@ public sealed class LocalBackupStore(string folder) : IBackupStore
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException)
         {
-            return (false, $"Der Ordner „{folder}“ ist nicht benutzbar: {ex.Message}");
+            return (false, $"Der Ordner „{folder}“ ist nicht benutzbar: {(ex is IOException ? BackupService.Reason(ex) : "Den Pfad gibt es so nicht.")}");
         }
     }
 
