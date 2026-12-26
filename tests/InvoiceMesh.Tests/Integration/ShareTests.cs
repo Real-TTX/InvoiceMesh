@@ -103,6 +103,25 @@ public sealed class ShareTests : IClassFixture<AppFixture>
     }
 
     [DatabaseFact]
+    public async Task Whoever_hands_a_document_on_can_stop_it_again_without_an_administrator()
+    {
+        var (doc, link) = await DocumentWithLinkAsync("Zurueck");
+        var (_, other) = await DocumentWithLinkAsync("Fremd");
+        await _app.CreateUserAsync("office@example.test", "Richtig-Richtig-1", UserRole.User);
+        using var client = _app.NewClient();
+        await AppFixture.LoginAsync(client, "office@example.test", "Richtig-Richtig-1");
+        var page = $"/Invoices/Share?id={doc.Id}";
+        Assert.DoesNotContain("/Admin/Shares", (await AppFixture.TextAsync(client, page)).Split("<main")[1]);
+
+        // Only a link of this document.
+        Assert.Equal(HttpStatusCode.NotFound, (await AppFixture.PostFormAsync(client, page, new Dictionary<string, string>(), $"{page}&handler=Revoke&link={other.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await AppFixture.PostFormAsync(client, page, new Dictionary<string, string>(), $"{page}&handler=Revoke&link={link.Id}")).StatusCode);
+        using var visitor = _app.NewClient();
+        Assert.DoesNotContain("Hallo Zurueck", await AppFixture.TextAsync(await visitor.GetAsync($"/s/{link.Token}")));
+        Assert.Contains("Hallo Fremd", await AppFixture.TextAsync(await visitor.GetAsync($"/s/{other.Token}")));
+    }
+
+    [DatabaseFact]
     public async Task Only_the_files_of_the_present_data_are_offered_and_given()
     {
         var (doc, link) = await DocumentWithLinkAsync("Stand");

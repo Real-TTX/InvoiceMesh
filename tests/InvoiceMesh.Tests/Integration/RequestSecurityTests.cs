@@ -108,6 +108,16 @@ public sealed class RequestSecurityTests : IClassFixture<AppFixture>
     }
 
     [DatabaseFact]
+    public async Task A_character_no_text_can_hold_is_a_wrong_request_and_no_error_of_the_application()
+    {
+        await _app.EnsureAdminAsync();
+        using var client = _app.NewClient();
+        await AppFixture.LoginAsync(client, "admin@example.com", "Start12345");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/Invoices?q=%00")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/Invoices?q=%27%25_")).StatusCode);
+    }
+
+    [DatabaseFact]
     public async Task A_missing_original_is_a_sentence_and_not_an_error_page_of_the_server()
     {
         await _app.EnsureAdminAsync();

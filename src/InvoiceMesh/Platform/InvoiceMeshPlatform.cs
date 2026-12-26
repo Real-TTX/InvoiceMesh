@@ -122,23 +122,24 @@ public sealed class InvoiceMeshPlatform(
             return [new MatHealthCheck("database", "down", call.T("Die Datenbank ist nicht erreichbar.", "The database cannot be reached."))];
         }
 
+        // Everybody can ask this: it says what does not work, and never where the files are (that stands under Einstellungen › System and in /api/state).
         // What only somebody should know about (no backup is set up yet) is no fault of the app; what does not work makes it "degraded".
         return
         [
             new MatHealthCheck("database", "ok"),
             .. (await status.GetAsync(ct)).Checks.Select(c => c.Level == CheckLevel.Error
-                ? new MatHealthCheck(c.Id, "degraded", call.T($"{c.Title}: {c.Text}", English(c.Id)))
+                ? new MatHealthCheck(c.Id, "degraded", Fault(call, c.Id))
                 : new MatHealthCheck(c.Id, "ok")),
         ];
     }
 
-    private static string English(string check) => check switch
+    private static string Fault(MatPlatformCall call, string check) => check switch
     {
-        "storage" => "No file can be written to the storage.",
-        "ocr" => "Text recognition is missing: scans stay unread.",
-        "backup" => "The last backup failed.",
-        "administrator" => "There is no active administrator.",
-        _ => "This check failed.",
+        "storage" => call.T("Im Speicher lässt sich keine Datei ablegen.", "No file can be written to the storage."),
+        "ocr" => call.T("Die Texterkennung fehlt: Scans bleiben ungelesen.", "Text recognition is missing: scans stay unread."),
+        "backup" => call.T("Die letzte Sicherung ist fehlgeschlagen.", "The last backup failed."),
+        "administrator" => call.T("Es gibt keinen aktiven Administrator.", "There is no active administrator."),
+        _ => call.T("Diese Prüfung ist fehlgeschlagen.", "This check failed."),
     };
 
     public async Task<IReadOnlyDictionary<string, MatStateValue>> GetStateAsync(MatPlatformCall call, CancellationToken ct)

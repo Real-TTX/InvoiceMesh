@@ -226,6 +226,7 @@ app.UseErrorAnswers(app.Environment.IsDevelopment());
 
 // The API answers its failures itself, as JSON with a code and a message.
 app.UseInvoiceApiErrors();
+app.UseTextCheck();
 
 app.Use(async (context, next) =>
 {

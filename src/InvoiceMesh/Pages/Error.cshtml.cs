@@ -28,7 +28,7 @@ public sealed class ErrorModel : PageModelBase
         {
             StatusCodes.Status404NotFound => ("Das gibt es nicht", "Der Eintrag ist gelöscht, oder die Adresse stimmt nicht."),
             StatusCodes.Status403Forbidden => ("Kein Zugriff", "Diese Seite ist nur für Administratoren."),
-            StatusCodes.Status400BadRequest => ("Die Seite war zu lange offen", "Öffne sie neu und versuche es noch einmal."),
+            StatusCodes.Status400BadRequest => HttpMethods.IsGet(Request.Method) ? ("Die Adresse stimmt nicht", "Öffne die Seite über das Menü.") : ("Die Seite war zu lange offen", "Öffne sie neu und versuche es noch einmal."),
             StatusCodes.Status413PayloadTooLarge => ("Die Datei ist zu groß", "Verkleinere sie und versuche es noch einmal."),
             StatusCodes.Status429TooManyRequests => ("Zu viele Versuche", "Warte eine Minute und versuche es noch einmal."),
             StatusCodes.Status503ServiceUnavailable => ("Gerade nicht erreichbar", HttpContext.Items[ErrorAnswers.MessageItem] as string ?? "Versuche es in ein paar Minuten noch einmal."),
