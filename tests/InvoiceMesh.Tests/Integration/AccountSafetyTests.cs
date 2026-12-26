@@ -93,6 +93,36 @@ public sealed class AccountSafetyTests : IClassFixture<AppFixture>
         Assert.Equal(CodeOutcome.Accepted, await CodeAsync(Totp.Code(secret, Totp.StepOf(DateTimeOffset.UtcNow) + 1)));
     }
 
+    /// <summary>Who has no second factor would be locked out of the settings by the own click: the switch says what comes first and is not stored.</summary>
+    [DatabaseFact]
+    public async Task The_second_factor_becomes_no_duty_before_the_own_account_has_one()
+    {
+        await _app.EnsureAdminAsync();
+        await _app.CreateUserAsync("chef@example.test", "Richtig-Richtig-1", UserRole.Admin);
+        using var admin = _app.NewClient();
+        await AppFixture.LoginAsync(admin, "chef@example.test", "Richtig-Richtig-1");
+        var config = _app.Services.GetRequiredService<ConfigStore>();
+        var fields = new Dictionary<string, string> { ["Input.SessionDays"] = "14", ["Input.ShareLinkDays"] = "14", ["Input.RequireTotpForAdmins"] = "true" };
+        try
+        {
+            Assert.Matches("(Administratoren haben noch keinen und müssen|Ein Administrator hat noch keinen und muss)", await AppFixture.TextAsync(admin, "/Admin/Security"));
+            var refused = await AppFixture.TextAsync(await AppFixture.PostFormAsync(admin, "/Admin/Security", fields));
+            Assert.Contains("Richte zuerst deinen eigenen zweiten Faktor ein.", refused);
+            Assert.Contains("Eigenen zweiten Faktor einrichten", refused);
+            Assert.False(config.Current.Security.RequireTotpForAdmins);
+
+            var begin = await AppFixture.TextAsync(await AppFixture.PostFormAsync(admin, "/Account/Security", new Dictionary<string, string>(), "/Account/Security?handler=Begin"));
+            var secret = Regex.Match(begin, "id=\"totp-secret\">([^<]+)<").Groups[1].Value.Replace(" ", "");
+            await AppFixture.PostFormAsync(admin, "/Account/Security", new Dictionary<string, string> { ["Code"] = Totp.Code(secret, Totp.StepOf(DateTimeOffset.UtcNow)) }, "/Account/Security?handler=Confirm");
+            Assert.Equal(HttpStatusCode.Redirect, (await AppFixture.PostFormAsync(admin, "/Admin/Security", fields)).StatusCode);
+            Assert.True(config.Current.Security.RequireTotpForAdmins);
+        }
+        finally
+        {
+            config.Update(c => c.Security.RequireTotpForAdmins = false);
+        }
+    }
+
     [DatabaseFact]
     public async Task An_administrator_without_the_demanded_second_factor_gets_only_the_page_that_sets_it_up()
     {

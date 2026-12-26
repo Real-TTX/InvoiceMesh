@@ -82,6 +82,7 @@ a.im-note__title:hover { color: var(--mat-accent-text); }
 .im-evidence { margin: 0; padding-left: var(--mat-space-5); display: grid; gap: var(--mat-space-1); font-size: var(--mat-fs-sm); }
 
 /* ---- Processing steps ---- */
+.im-steps { margin: 0; padding: 0; list-style-position: inside; }
 .im-steps-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
 .im-step { display: grid; grid-template-columns: 1.5rem minmax(7.5rem, auto) minmax(0, 1fr); gap: var(--mat-space-3); align-items: center; padding: var(--mat-space-2) 0; border-bottom: 1px solid var(--mat-border); }
 .im-step:last-child { border-bottom: 0; }
