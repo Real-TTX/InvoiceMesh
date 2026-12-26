@@ -125,5 +125,6 @@ public class ValueTextTests
         Assert.Equal("Name", ValueText.ShortLabel("BT-27"));
         Assert.Equal("Land", ValueText.ShortLabel("BT-40"));
         Assert.Equal("Rechnungsart", ValueText.ShortLabel("BT-3"));
+        Assert.Equal(("Grund", "Grund (Auswahl)"), (ValueText.ShortLabel("BT-139"), ValueText.ShortLabel("BT-140"))); // both stand in one form
     }
 }

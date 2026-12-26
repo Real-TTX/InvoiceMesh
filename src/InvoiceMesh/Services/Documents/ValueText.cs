@@ -8,10 +8,16 @@ namespace InvoiceMesh.Services.Documents;
 /// <summary>A value of the semantic model as a person reads it: "2026-10-01" is 01.10.2026, "1243.5" is 1.243,50 €, "HUR" is Std.</summary>
 public static partial class ValueText
 {
-    /// <summary>The label of a term without what the section around it says already ("Verkäufer: Name" → "Name") and without "(Code)".</summary>
+    /// <summary>The reasons that exist twice, as a text and as a code of a list: the labels have to tell them apart.</summary>
+    private static readonly HashSet<string> CodesBesideText = ["BT-98", "BT-105", "BT-121", "BT-140", "BT-145"];
+
+    /// <summary>
+    /// The label of a term without what the section around it says already ("Verkäufer: Name" → "Name") and without "(Code)": what is chosen is words. Only where the same thing can also be
+    /// written as text the label says which one it is.
+    /// </summary>
     public static string ShortLabel(string id)
     {
-        var label = SemanticCatalog.LabelOf(id).Replace(" (Code)", "", StringComparison.Ordinal);
+        var label = SemanticCatalog.LabelOf(id).Replace(" (Code)", CodesBesideText.Contains(id) ? " (Auswahl)" : "", StringComparison.Ordinal);
         var colon = label.IndexOf(": ", StringComparison.Ordinal);
         return colon > 0 ? label[(colon + 2)..] : label;
     }

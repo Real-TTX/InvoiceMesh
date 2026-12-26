@@ -40,8 +40,7 @@ public sealed partial class InvoicePdf
                     row.RelativeItem(2).Column(facts =>
                     {
                         Fact(facts, "Fehler", about[true].Count(f => f.Severity == Severity.Error).ToString(CultureInfo.InvariantCulture));
-                        Fact(facts, "Warnungen", about[true].Count(f => f.Severity == Severity.Warning).ToString(CultureInfo.InvariantCulture));
-                        Fact(facts, "Hinweise", report.Infos.ToString(CultureInfo.InvariantCulture));
+                        Fact(facts, "Hinweise", about[true].Count(f => f.Severity == Severity.Warning).ToString(CultureInfo.InvariantCulture));
                         Fact(facts, "XRechnung möglich", c.Validation?.XRechnungReady == true ? "ja" : "nein");
                     });
                 });
@@ -64,7 +63,7 @@ public sealed partial class InvoicePdf
                 Findings(col, [.. about[true]], "Keine Befunde.");
                 if (about[false].Any())
                 {
-                    Heading(col, "Zieldaten");
+                    Heading(col, "Meine Felder");
                     Findings(col, [.. about[false]], "");
                 }
 
@@ -115,7 +114,7 @@ public sealed partial class InvoicePdf
         {
             col.Item().PaddingTop(3).Row(row =>
             {
-                row.ConstantItem(18, Unit.Millimetre).Text(f.Severity switch { Severity.Error => "Fehler", Severity.Warning => "Warnung", _ => "Hinweis" })
+                row.ConstantItem(18, Unit.Millimetre).Text(f.Severity switch { Severity.Error => "Fehler", Severity.Warning => "Hinweis", _ => "Info" })
                     .FontColor(f.Severity switch { Severity.Error => "#b3261e", Severity.Warning => "#8a5300", _ => Muted }).SemiBold();
                 row.ConstantItem(38, Unit.Millimetre).PaddingRight(4).Text(f.RuleId).FontSize(8).FontColor(Muted);
                 row.RelativeItem().Text(f.Message);

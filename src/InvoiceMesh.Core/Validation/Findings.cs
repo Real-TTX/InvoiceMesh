@@ -65,7 +65,7 @@ public sealed class ValidationReport
     public static string ScopeLabel(CheckScope scope) => scope switch
     {
         CheckScope.Format => "Format",
-        CheckScope.Structure => "Struktur (XSD)",
+        CheckScope.Structure => "Aufbau der Datei",
         CheckScope.Extraction => "Auslesen",
         CheckScope.Content => "Rechnungsinhalt",
         CheckScope.En16931 => "EN 16931",

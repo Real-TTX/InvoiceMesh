@@ -22,6 +22,9 @@ public static class CodeNames
         ("L", "Kanarische Inseln (IGIC)"), ("M", "Ceuta und Melilla (IPSI)"),
     ];
 
+    /// <summary>What an electronic address is: the kinds that occur in Germany.</summary>
+    public static readonly IReadOnlyList<(string Code, string Name)> AddressKinds = [("EM", "E-Mail"), ("0204", "Leitweg-ID"), ("0088", "GLN"), ("9930", "USt-IdNr. (Deutschland)")];
+
     /// <summary>The means of payment of UNCL 4461 that occur in practice.</summary>
     public static readonly IReadOnlyList<(string Code, string Name)> PaymentMeans =
     [
@@ -64,6 +67,7 @@ public static class CodeNames
         "BT-98" or "BT-140" => AllowanceReasons,
         "BT-105" or "BT-145" => ChargeReasons,
         "BT-95" or "BT-102" or "BT-118" or "BT-151" => VatCategories,
+        "BT-34-scheme" or "BT-49-scheme" => AddressKinds,
         _ => null,
     };
 
