@@ -199,6 +199,7 @@ public class RecognitionTests
         Assert.Contains("233,35", warnings[1]);
 
         var same = await ReadAsync(TestPdf.Hybrid(xml, ["Facture N° FA 2026-117", "Total TTC  233,35 EUR", .. Terms(1)]));
+        Assert.Equal(["BT-1", "BT-112"], different.Messages.Where(m => m.Code == HybridCheck.Code).Select(m => m.Key).Order());
         Assert.DoesNotContain(same.Messages, m => m.Code == HybridCheck.Code);
         Assert.Equal("factur-x.xml", same.Format.EmbeddedFileName);
     }

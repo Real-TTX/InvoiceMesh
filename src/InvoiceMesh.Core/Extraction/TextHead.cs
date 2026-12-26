@@ -354,7 +354,7 @@ internal sealed partial class TextHead
         _doc.Set(id, SemanticDocument.Format(date.Date), ambiguous ? Confidence.Low : confidence, source);
         if (ambiguous)
         {
-            _messages.Add(new ExtractionMessage(MessageSeverity.Warning, "DATE-AMBIGUOUS", $"{SemanticCatalog.Describe(id)}: Tag und Monat sind nicht eindeutig ({source})."));
+            _messages.Add(new ExtractionMessage(MessageSeverity.Warning, "DATE-AMBIGUOUS", $"{SemanticCatalog.Describe(id)}: Tag und Monat sind nicht eindeutig ({source}).", Key: id));
         }
     }
 
@@ -575,7 +575,7 @@ internal sealed partial class TextHead
                 if (TextValues.TryRepairIban(row.Text, out var iban, out var changed))
                 {
                     _doc.Set("BT-84", iban, Confidence.Low, TextPage.Where(row) + $" (Lesefehler ersetzt: {changed}; danach stimmt die Prüfziffer)");
-                    _messages.Add(new ExtractionMessage(MessageSeverity.Warning, "OCR-IBAN", $"In der IBAN wurden Lesefehler ersetzt ({changed}). Danach stimmt die Prüfziffer. Bitte mit dem Original vergleichen."));
+                    _messages.Add(new ExtractionMessage(MessageSeverity.Warning, "OCR-IBAN", $"In der IBAN wurden Lesefehler ersetzt ({changed}). Danach stimmt die Prüfziffer. Bitte mit dem Original vergleichen.", Key: "BT-84"));
                     break;
                 }
             }

@@ -30,7 +30,8 @@ public enum MessageSeverity
 
 /// <summary>A remark of the reader: what it could not read, what it chose, what it guessed.</summary>
 /// <param name="Detail">What the library or the program said (English, technical): for the history of the document, never beside the text.</param>
-public sealed record ExtractionMessage(MessageSeverity Severity, string Code, string Text, string? Detail = null);
+/// <param name="Key">The value it is about ("BT-2", "BG-25[1]/BT-131"): the message is settled as soon as a person corrects that value or deletes its line. Null for one about the whole file.</param>
+public sealed record ExtractionMessage(MessageSeverity Severity, string Code, string Text, string? Detail = null, string? Key = null);
 
 /// <summary>
 /// A raw field of the source, as it is: an XML path (<c>/Invoice/cac:InvoiceLine[2]/cbc:ID</c>) or a label found in the text (<c>text:Rechnungsnummer</c>).
