@@ -406,7 +406,7 @@ public sealed class DefinitionTests(AppFixture app) : IClassFixture<AppFixture>
             Assert.Equal(before.Id, (await app.WithScopeAsync(sp => sp.GetRequiredService<DefinitionService>().DefaultSchemaAsync())).Id);
 
             // With a later version the switch is there too, and off: the person decided before.
-            await EditorAsync(e => e.EditAsync(schema, null, edit => edit.Schema.Group("totals")!.Label = "Beträge"));
+            await EditorAsync(e => e.EditAsync(schema, null, edit => edit.Schema.Group("totals")!.Label = "Endbeträge"));
             Assert.DoesNotMatch("name=\"forNew\"[^>]*checked", await AppFixture.TextAsync(client, $"/Schemas/Activate?id={schema}"));
             await AppFixture.PostFormAsync(client, $"/Schemas/Activate?id={schema}", new Dictionary<string, string> { ["forNew"] = "true" });
             Assert.Equal(schema, (await app.WithScopeAsync(sp => sp.GetRequiredService<DefinitionService>().DefaultSchemaAsync())).Id);
